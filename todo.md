@@ -16,3 +16,13 @@
     - Points critiques 80–100 ≠ note utilisateur Vincent (/5) — affichage informatif seulement, ne pas écraser `Bottle.rating`.
     - Licence / usage commercial du dataset Kaggle à valider avant publication Play Store ; UI : « catalogue archive (2017) », pas « Wine Enthusiast officiel ».
     - Pas de barcode, pas de prix fiable (prix 2017 USD).
+
+- [ ] LWIN (Liv-ex) — identifiants stables
+  - [ ] Intégrer la base LWIN (Liv-ex Wine Identification Number) comme **référentiel d’IDs** : LWIN7 (produit) / LWIN11 (produit + millésime), pas comme catalogue enrichi type grapeminds.
+  - [ ] Import local (dump CC BY 4.0) et/ou matching à l’ajout / import CSV : dédoublonnage cross-sources (grapeminds, WineMag, OFF) via un `lwin` stable sur `Bottle` / catalogue Room.
+  - [ ] Optionnel plus tard : APIs LWIN Search / View (sync incrémentale) ; **ne pas** brancher les APIs prix Liv-ex (licence pro séparée).
+  - **Limitations**
+    - Métadonnées légères (noms normalisés, région, couleur, classification) — pas de cépages, accords, fenêtre de garde ni profil aromatique.
+    - Licence dump : **CC BY 4.0** (attribution Liv-ex obligatoire) ; les flux prix / Professional Data Service restent hors scope.
+    - Couverture fine wine / trade-oriented — moins utile pour vins de table / EAN grand public (OFF reste le barcode).
+    - Pas un `WineDataProvider` `ENRICH` ; rôle principal = **clé de matching**, badge « LWIN » si exposé en UI.
