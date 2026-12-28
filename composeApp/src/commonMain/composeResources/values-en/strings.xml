@@ -179,8 +179,27 @@
     <string name="cellar_empty_title">No racks configured</string>
     <string name="cellar_empty_desc">Create your first rack or import data to get started.</string>
     <string name="cellar_subtitle_format">%1$d spots · %2$d occupied</string>
+    <string name="cellar_occupancy_format">%1$d / %2$d spots occupied</string>
+    <string name="cellar_rack_occupancy_format">%1$d / %2$d</string>
     <string name="cellar_edit_rack">Edit rack</string>
+    <string name="cellar_rename_rack">Rename / edit</string>
     <string name="cellar_add_rack">Add rack</string>
+    <string name="cellar_choose_rack">Choose a rack</string>
+    <string name="cellar_view_chip">View: %1$s</string>
+    <string name="cellar_filters_chip">Filters</string>
+    <string name="cellar_filters_title">Filters</string>
+    <string name="cellar_filters_reset">Reset</string>
+    <string name="cellar_filter_section_vintage">Vintage</string>
+    <string name="cellar_filter_section_price">Price</string>
+    <string name="cellar_filter_section_color">Color</string>
+    <string name="cellar_filter_section_category">Provenance</string>
+    <string name="cellar_hint_color">Border = wine color</string>
+    <string name="cellar_hint_price">Border = wine color • Fill = price band</string>
+    <string name="cellar_hint_vintage">Border = wine color • Fill = vintage band</string>
+    <string name="cellar_hint_category">Border = wine color • Fill = provenance</string>
+    <string name="cellar_case_badge">Slot %s</string>
+    <string name="cellar_open_full_sheet">View full details →</string>
+    <string name="cellar_action_edit_short">Edit</string>
     <string name="cellar_drag_drop_hint">Drop on an empty spot</string>
     <string name="cellar_move_hint">Move — tap an empty spot</string>
     <string name="cellar_paste_hint">Clipboard active — tap an empty spot to paste</string>

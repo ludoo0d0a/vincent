@@ -188,8 +188,27 @@
     <string name="cellar_empty_title">Aucun casier configuré</string>
     <string name="cellar_empty_desc">Créez votre premier casier ou importez vos données pour commencer.</string>
     <string name="cellar_subtitle_format">%1$d emplacements · %2$d occupés</string>
+    <string name="cellar_occupancy_format">%1$d / %2$d emplacements occupés</string>
+    <string name="cellar_rack_occupancy_format">%1$d / %2$d</string>
     <string name="cellar_edit_rack">Éditer le casier</string>
+    <string name="cellar_rename_rack">Renommer / éditer</string>
     <string name="cellar_add_rack">Ajouter un casier</string>
+    <string name="cellar_choose_rack">Choisir un casier</string>
+    <string name="cellar_view_chip">Vue : %1$s</string>
+    <string name="cellar_filters_chip">Filtres</string>
+    <string name="cellar_filters_title">Filtres</string>
+    <string name="cellar_filters_reset">Réinitialiser</string>
+    <string name="cellar_filter_section_vintage">Millésime</string>
+    <string name="cellar_filter_section_price">Prix</string>
+    <string name="cellar_filter_section_color">Couleur</string>
+    <string name="cellar_filter_section_category">Provenance</string>
+    <string name="cellar_hint_color">Contour = couleur du vin</string>
+    <string name="cellar_hint_price">Contour = couleur du vin • Fond = tranche de prix</string>
+    <string name="cellar_hint_vintage">Contour = couleur du vin • Fond = tranche de millésime</string>
+    <string name="cellar_hint_category">Contour = couleur du vin • Fond = provenance</string>
+    <string name="cellar_case_badge">Case %s</string>
+    <string name="cellar_open_full_sheet">Voir la fiche complète →</string>
+    <string name="cellar_action_edit_short">Éditer</string>
     <string name="cellar_drag_drop_hint">Déposez sur une case vide</string>
     <string name="cellar_move_hint">Déplacement — touchez une case vide</string>
     <string name="cellar_paste_hint">Presse-papiers actif — touchez une case vide pour coller</string>
