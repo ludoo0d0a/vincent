@@ -92,9 +92,17 @@
 -dontwarn com.google.crypto.tink.**
 
 # --- RevenueCat / Play Billing ---
--keep class com.revenuecat.purchases.** { *; }
+# RevenueCat maps JSON onto enum constant names reflectively; a renamed constant
+# silently falls back to a default value.
+-keepclassmembers enum com.revenuecat.purchases.** {
+    <fields>;
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+-keepclassmembers class com.revenuecat.purchases.** implements android.os.Parcelable {
+    public static final android.os.Parcelable$Creator CREATOR;
+}
 -dontwarn com.revenuecat.purchases.**
--keep class com.android.billingclient.** { *; }
 -dontwarn com.android.billingclient.**
 
 # --- App entry / BuildConfig ---

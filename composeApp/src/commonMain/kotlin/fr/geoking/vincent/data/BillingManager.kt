@@ -1,27 +1,140 @@
 package fr.geoking.vincent.data
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** Active entitlement identifiers for the current billing user. */
+data class BillingCustomer(val activeEntitlements: Set<String>) {
+    val isPro: Boolean get() = PRO_ENTITLEMENT_ID in activeEntitlements
+}
+
+sealed interface BackendPurchase {
+    data class Completed(val customer: BillingCustomer) : BackendPurchase
+    data object Cancelled : BackendPurchase
+    data object Unavailable : BackendPurchase
+}
+
+/** Store-facing billing calls. Implemented by RevenueCat on Android and by fakes in tests. */
+interface BillingBackend {
+    suspend fun customer(): BillingCustomer
+    suspend fun packages(): List<ProPackage>
+    suspend fun purchase(packageId: String): BackendPurchase
+    suspend fun restore(): BillingCustomer
+
+    /** Identifier of a signed-in (non-anonymous) user, or null for an anonymous one. */
+    fun identifiedUserId(): String?
+    suspend fun logIn(userId: String): BillingCustomer
+    suspend fun logOut(): BillingCustomer
+}
+
+/** Application-wide Vincent billing and entitlement state. */
+object ProEntitlementManager : BillingManager({ Features.monetizationEnabled })
+
 /**
- * Platform billing entry point (RevenueCat on Android).
- *
- * Call [start] once at app launch. When the API key is blank or monetization is
- * disabled, methods no-op and the app stays in free fallback without crashing.
+ * Owns Vincent Pro entitlement state. Without a [BillingBackend] it stays in
+ * free fallback mode and never throws.
  */
-expect object BillingManager {
-    /** True when monetization is on and RevenueCat was configured. */
-    val isReady: Boolean
+open class BillingManager(private val monetizationEnabled: () -> Boolean = { true }) {
+    private val _isPro = MutableStateFlow(false)
+    val isPro: StateFlow<Boolean> = _isPro.asStateFlow()
 
-    /** Configure SDK (no-op when key blank / monetization off). Safe to call once. */
-    fun start()
+    private val _packages = MutableStateFlow(ProPackageFallbacks.all())
+    val packages: StateFlow<List<ProPackage>> = _packages.asStateFlow()
 
-    /** Refresh customer info + offerings (no-op when not ready). */
-    suspend fun refresh()
+    private val _configured = MutableStateFlow(false)
+    /** True once a store backend with a real API key is attached. */
+    val isConfigured: StateFlow<Boolean> = _configured.asStateFlow()
 
-    /** Launch Play Billing for [packageId] (RevenueCat package id). */
-    suspend fun purchase(packageId: String): PurchaseOutcome
+    private var backend: BillingBackend? = null
+    private var userId: String? = null
+    private val identityLock = Mutex()
 
-    /** Restore previous purchases and refresh entitlement. */
-    suspend fun restorePurchases(): PurchaseOutcome
+    fun attach(backend: BillingBackend) {
+        this.backend = backend
+        _configured.value = true
+    }
 
-    /** Sync RevenueCat app user id with Firebase Auth uid (null = anonymous / logOut). */
-    fun syncUser(uid: String?)
+    /** Pushes a customer update received from the store listener. */
+    fun onCustomerUpdated(customer: BillingCustomer) {
+        _isPro.value = customer.isPro
+    }
+
+    suspend fun refresh() {
+        val b = backend ?: return
+        attempt { refreshCustomer(b) }
+        attempt {
+            val live = b.packages()
+                .distinctBy { it.kind }
+                .sortedBy { it.kind.ordinal }
+            _packages.value = live.ifEmpty { ProPackageFallbacks.all() }
+        }
+    }
+
+    suspend fun purchase(packageId: String): PurchaseOutcome {
+        val b = backend ?: return PurchaseOutcome.Unavailable
+        return attempt(PurchaseOutcome.Error) {
+            val pkg = _packages.value.firstOrNull { it.id == packageId }
+            if (pkg == null || !pkg.purchasable) {
+                // Reload live prices so the user confirms the real store price on the next tap.
+                refresh()
+                return@attempt PurchaseOutcome.Unavailable
+            }
+            when (val result = b.purchase(pkg.id)) {
+                BackendPurchase.Cancelled -> PurchaseOutcome.Cancelled
+                BackendPurchase.Unavailable -> PurchaseOutcome.Unavailable
+                is BackendPurchase.Completed -> applyOutcome(result.customer)
+            }
+        }
+    }
+
+    suspend fun restorePurchases(): PurchaseOutcome {
+        val b = backend ?: return PurchaseOutcome.Unavailable
+        return attempt(PurchaseOutcome.Error) { applyOutcome(b.restore()) }
+    }
+
+    /** Aligns the store identity with the Firebase Auth uid; null returns to an anonymous user. */
+    suspend fun syncUser(uid: String?) {
+        userId = uid?.takeIf { it.isNotBlank() }
+        val b = backend ?: return
+        attempt { refreshCustomer(b) }
+    }
+
+    private suspend fun refreshCustomer(b: BillingBackend) = identityLock.withLock {
+        val target = userId
+        val current = b.identifiedUserId()
+        val customer = when {
+            target == current -> b.customer()
+            target == null -> b.logOut()
+            else -> b.logIn(target)
+        }
+        onCustomerUpdated(customer)
+    }
+
+    private fun applyOutcome(customer: BillingCustomer): PurchaseOutcome {
+        onCustomerUpdated(customer)
+        return if (customer.isPro) PurchaseOutcome.Success else PurchaseOutcome.NotEntitled
+    }
+
+    /** Whether Pro features are available (always, when monetization is off). */
+    fun hasProAccess(isPro: Boolean = _isPro.value): Boolean = !monetizationEnabled() || isPro
+
+    fun canAddBottles(adding: Int, currentTotal: Int = Cellar.totalBottles()): Boolean =
+        FreeTier.canAddBottles(currentTotal, adding, hasProAccess())
+
+    fun wouldExceedCap(adding: Int, currentTotal: Int = Cellar.totalBottles()): Boolean =
+        !canAddBottles(adding, currentTotal)
+
+    private suspend fun attempt(block: suspend () -> Unit) = attempt(Unit, block)
+
+    private suspend fun <T> attempt(fallback: T, block: suspend () -> T): T = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        fallback
+    }
 }

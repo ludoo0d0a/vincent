@@ -1,52 +1,55 @@
 package fr.geoking.vincent.data
 
 import fr.geoking.vincent.model.Bottle
-import fr.geoking.vincent.model.WineColor
 
 /**
- * Pro-tier valued cellar export: CSV of bottles with per-line valuation plus a
- * short summary preamble (totals by colour / overall value).
+ * Pro valued cellar export: one row per reference with its line value and share
+ * of the cellar, followed by a summary section (totals, by colour, by region).
+ * This is a report for spreadsheets; [CsvFormat.toCsv] remains the re-importable export.
  */
 object ValuedCsvExport {
 
-    fun toCsv(bottles: List<Bottle>): String = buildString {
-        val totalBottles = bottles.sumOf { it.quantity }
-        val totalValue = bottles.sumOf { it.price * it.quantity }
-        val refs = bottles.size
-        appendLine("# Vincent — export valorisé")
-        appendLine("# references=$refs")
-        appendLine("# bottles=$totalBottles")
-        appendLine("# estimated_value_eur=$totalValue")
-        WineColor.entries.forEach { color ->
-            val qty = bottles.filter { it.color == color }.sumOf { it.quantity }
-            val value = bottles.filter { it.color == color }.sumOf { it.price * it.quantity }
-            if (qty > 0) appendLine("# ${color.name.lowercase()}: bottles=$qty value_eur=$value")
-        }
-        appendLine("# ---")
-        appendLine(
-            listOf(
-                "id", "domain", "appellation", "color", "category", "vintage",
-                "unit_price_eur", "quantity", "line_value_eur", "rating", "cellarSpot",
-                "merchant", "drinkFrom", "drinkTo",
-            ).joinToString(",") { CsvFormatPublic.esc(it) },
-        )
-        bottles.forEach { b ->
-            val lineValue = b.price * b.quantity
-            val row = listOf(
-                b.id, b.domain, b.appellation, b.color.name, b.category.name, b.vintage,
-                b.price.toString(), b.quantity.toString(), lineValue.toString(),
-                b.rating.toString(), b.cellarSpot, b.merchant,
-                b.drinkFrom.toString(), b.drinkTo.toString(),
-            )
-            appendLine(row.joinToString(",") { CsvFormatPublic.esc(it) })
-        }
-    }
-}
+    private val HEADER = listOf(
+        "domaine", "appellation", "couleur", "region", "millesime",
+        "prix_unitaire_eur", "quantite", "valeur_ligne_eur", "part_cave_pct",
+        "casier", "caviste", "a_boire_de", "a_boire_a",
+    )
 
-/** Narrow escape helper so valued export stays independent of CsvFormat internals. */
-internal object CsvFormatPublic {
-    fun esc(s: String): String {
-        val needs = s.contains(',') || s.contains('"') || s.contains('\n') || s.contains('\r')
-        return if (!needs) s else "\"" + s.replace("\"", "\"\"") + "\""
+    fun toCsv(bottles: List<Bottle>): String = buildString {
+        val v = CellarValuation.of(bottles)
+        fun row(vararg cells: Any) = appendLine(cells.joinToString(",") { esc(it.toString()) })
+        fun share(value: Int): String {
+            val tenths = if (v.totalEur == 0) 0L else value * 1000L / v.totalEur
+            return "${tenths / 10}.${tenths % 10}"
+        }
+
+        appendLine(HEADER.joinToString(","))
+        bottles.filter { it.quantity > 0 }
+            .sortedByDescending { it.lineValue() }
+            .forEach { b ->
+                row(
+                    b.domain, b.appellation, b.color.name, b.category.name, b.vintage,
+                    b.price, b.quantity, b.lineValue(), share(b.lineValue()),
+                    b.cellarSpot, b.merchant,
+                    b.drinkFrom.takeIf { it > 0 } ?: "", b.drinkTo.takeIf { it > 0 } ?: "",
+                )
+            }
+
+        appendLine()
+        row("synthese_cave", "bouteilles", "valeur_eur")
+        row("total", v.bottles, v.totalEur)
+        row("references", v.references, "")
+        row("sans_prix", v.unpricedReferences, "")
+        row("prix_moyen", "", v.averageEur)
+        row("prix_median", "", v.medianEur)
+        v.byColor.forEach { row("couleur_${it.key.name}", it.bottles, it.valueEur) }
+        v.byRegion.forEach { row("region_${it.key.name}", it.bottles, it.valueEur) }
     }
+
+    private fun esc(s: String): String =
+        if (s.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) {
+            "\"" + s.replace("\"", "\"\"") + "\""
+        } else {
+            s
+        }
 }

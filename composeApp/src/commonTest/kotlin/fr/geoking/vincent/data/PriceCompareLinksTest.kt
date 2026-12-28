@@ -1,98 +1,57 @@
 package fr.geoking.vincent.data
 
-import fr.geoking.vincent.model.AddSource
-import fr.geoking.vincent.model.Bottle
-import fr.geoking.vincent.model.SugarLevel
-import fr.geoking.vincent.model.WineCategory
-import fr.geoking.vincent.model.WineColor
+import fr.geoking.vincent.model.SampleData
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class PriceCompareLinksTest {
 
-    private fun sampleBottle(
-        domain: String = "Chateau Margaux",
-        vintage: String = "2015",
-        appellation: String = "Margaux",
-    ) = Bottle(
-        id = "t1",
-        domain = domain,
-        appellation = appellation,
-        color = WineColor.RED,
-        category = WineCategory.OTHER,
-        vintage = vintage,
-        price = 100,
-        quantity = 1,
-        rating = 0.0,
-        cellarSpot = "",
-        provenance = "",
-        merchant = "—",
-        purchaseDate = "",
-        occasion = "",
-        alcoholLevel = 13.0,
-        sugarLevel = SugarLevel.SEC,
-        favorite = false,
-        pairings = emptyList(),
-        drinkFrom = 0,
-        drinkTo = 0,
-        drinkNow = 0f,
-        agingPotential = 0,
-        tastingNotes = "",
-        source = AddSource.MANUAL,
-        addedLabel = "",
-        addedAt = 0L,
-    )
+    private val bottle = SampleData.bottles.first().copy(domain = "Chateau Margaux", vintage = "2015", appellation = "Margaux")
 
     @Test
-    fun buildsCleanUrlsWithoutAffiliateIds() {
-        val links = bottlePriceCompareLinks(sampleBottle(), AffiliateIds())
-        assertEquals(7, links.size)
-        val amazon = links.first { it.label == "Amazon" }.url
-        val ws = links.first { it.label == "Wine-Searcher" }.url
+    fun defaultLinksAreCleanNonAffiliateUrls() {
+        val urls = PriceCompareUrlBuilder().links(bottle).associate { it.label to it.url }
         assertEquals(
-            "https://www.amazon.fr/s?k=Chateau+Margaux+2015+Margaux+vin",
-            amazon,
+            mapOf(
+                "Nicolas" to "https://www.nicolas.com/fr/search?text=Chateau+Margaux+2015+Margaux",
+                "Vinatis" to "https://www.vinatis.com/?s=Chateau+Margaux+2015+Margaux",
+                "Amazon" to "https://www.amazon.fr/s?k=Chateau+Margaux+2015+Margaux+vin",
+                "Lavinia" to "https://www.lavinia.com/fr-fr/catalogsearch/result/?q=Chateau+Margaux+2015+Margaux",
+                "Vivino" to "https://www.vivino.com/search/wines?q=Chateau%20Margaux%202015%20Margaux",
+                "Wine-Searcher" to "https://www.wine-searcher.com/find/Chateau+Margaux+2015+Margaux",
+                "Google" to "https://www.google.com/search?q=Chateau%20Margaux%202015%20Margaux+prix+vin",
+            ),
+            urls,
         )
-        assertFalse(amazon.contains("tag="), "must not invent Amazon affiliate tags")
-        assertEquals(
-            "https://www.wine-searcher.com/find/Chateau+Margaux+2015+Margaux",
-            ws,
-        )
-        assertFalse(ws.contains("referring_site="))
     }
 
     @Test
-    fun appendsAffiliateParamsOnlyWhenConfigured() {
-        val affiliates = AffiliateIds(amazonTag = "vincent-21", wineSearcherId = "partner42")
-        val links = bottlePriceCompareLinks(sampleBottle(), affiliates)
-        val amazon = links.first { it.label == "Amazon" }.url
-        val ws = links.first { it.label == "Wine-Searcher" }.url
-        assertTrue(amazon.endsWith("&tag=vincent-21"))
-        assertTrue(ws.endsWith("?syn=1&referring_site=partner42"))
+    fun blankConfigMatchesCleanUrls() {
+        val blank = AffiliateConfig.parse(amazonTag = " ", spec = "vinatis:ref=;unknown:x=1;garbage")
+        assertEquals(PriceCompareUrlBuilder().links(bottle), bottlePriceCompareLinks(bottle, blank))
+    }
+
+    @Test
+    fun configuredAffiliateParamsAreAppended() {
+        val config = AffiliateConfig.parse(amazonTag = "test-21", spec = "wine-searcher:ref=abc;vinatis:utm_source=vincent")
+        val builder = PriceCompareUrlBuilder(config)
+        assertEquals("https://www.amazon.fr/s?k=Margaux+vin&tag=test-21", builder.url(PriceRetailer.AMAZON, "Margaux"))
+        assertEquals("https://www.wine-searcher.com/find/Margaux?ref=abc", builder.url(PriceRetailer.WINE_SEARCHER, "Margaux"))
+        assertEquals("https://www.vinatis.com/?s=Margaux&utm_source=vincent", builder.url(PriceRetailer.VINATIS, "Margaux"))
+        assertEquals("https://www.nicolas.com/fr/search?text=Margaux", builder.url(PriceRetailer.NICOLAS, "Margaux"))
+    }
+
+    @Test
+    fun queryIsEncoded() {
+        assertEquals(
+            "https://www.amazon.fr/s?k=Mo%C3%ABt+%26+Chandon+vin",
+            PriceCompareUrlBuilder().url(PriceRetailer.AMAZON, "MoÃ«t & Chandon"),
+        )
     }
 
     @Test
     fun blankBottleReturnsNoLinks() {
-        val links = bottlePriceCompareLinks(
-            sampleBottle(domain = "  ", vintage = "NM", appellation = ""),
-            AffiliateIds(),
-        )
-        assertTrue(links.isEmpty())
-    }
-
-    @Test
-    fun amazonAndWineSearcherHelpers() {
-        assertEquals("https://www.amazon.fr/s?k=Margaux+vin", amazonSearchUrl("Margaux"))
-        assertEquals(
-            "https://www.amazon.fr/s?k=Margaux+vin&tag=my-tag",
-            amazonSearchUrl("Margaux", "my-tag"),
-        )
-        assertEquals("https://www.wine-searcher.com/find/Margaux", wineSearcherUrl("Margaux"))
-        assertEquals(
-            "https://www.wine-searcher.com/find/Margaux?syn=1&referring_site=abc",
-            wineSearcherUrl("Margaux", "abc"),
-        )
+        assertTrue(PriceCompareUrlBuilder().links(bottle.copy(domain = " ", vintage = "NM", appellation = "")).isEmpty())
     }
 }

@@ -39,6 +39,6 @@ expect object Features {
     /** Optional Amazon Associates tag for comparator links (blank = none). */
     val affiliateAmazonTag: String
 
-    /** Optional Wine-Searcher partner id for comparator links (blank = none). */
-    val affiliateWineSearcherId: String
+    /** Optional per-retailer affiliate query params, `retailer:param=value;…` (blank = none). */
+    val affiliateComparatorParams: String
 }

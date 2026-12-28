@@ -1,55 +1,54 @@
 package fr.geoking.vincent.data
 
-/** Paywall package kinds mapped from RevenueCat PackageType. */
-enum class ProPackageKind {
-    MONTHLY,
-    ANNUAL,
-    LIFETIME,
+/** Paywall plan kinds, mapped from the RevenueCat package type or the Play product ID. */
+enum class ProPackageKind(val productId: String, val fallbackPrice: String) {
+    MONTHLY("vincent_pro_monthly", "2,99 â‚¬"),
+    ANNUAL("vincent_pro_annual", "19,99 â‚¬"),
+    LIFETIME("vincent_pro_lifetime", "49,99 â‚¬"),
+    ;
+
+    companion object {
+        /** Play subscription IDs may carry a base plan suffix (`product:basePlan`). */
+        fun fromProductId(storeProductId: String): ProPackageKind? {
+            val base = storeProductId.substringBefore(':')
+            return entries.firstOrNull { it.productId == base }
+        }
+    }
 }
 
 /**
- * Display model for a purchasable Vincent Pro package.
- * [id] is the RevenueCat package identifier (or a stable fallback id when offline).
- * [priceLabel] is a localized store price when available, else a FR fallback.
+ * A purchasable Vincent Pro plan.
+ * [id] is the RevenueCat package identifier. [price] is the localized store price;
+ * fallback plans ([purchasable] = false) only display indicative prices.
  */
 data class ProPackage(
     val id: String,
     val kind: ProPackageKind,
-    val title: String,
-    val priceLabel: String,
-    val storeProductId: String = "",
+    val price: String,
+    val storeProductId: String,
+    val purchasable: Boolean = true,
 )
 
-/** Fallback copy shown when offerings cannot be fetched / key not configured. */
 object ProPackageFallbacks {
-    val MONTHLY = ProPackage(
-        id = "fallback_monthly",
-        kind = ProPackageKind.MONTHLY,
-        title = "Mensuel",
-        priceLabel = "2,99 €/mois",
-    )
-    val ANNUAL = ProPackage(
-        id = "fallback_annual",
-        kind = ProPackageKind.ANNUAL,
-        title = "Annuel",
-        priceLabel = "19,99 €/an",
-    )
-    val LIFETIME = ProPackage(
-        id = "fallback_lifetime",
-        kind = ProPackageKind.LIFETIME,
-        title = "À vie",
-        priceLabel = "49,99 € à vie",
+    fun forKind(kind: ProPackageKind) = ProPackage(
+        id = "fallback_${kind.name.lowercase()}",
+        kind = kind,
+        price = kind.fallbackPrice,
+        storeProductId = kind.productId,
+        purchasable = false,
     )
 
-    fun all(): List<ProPackage> = listOf(MONTHLY, ANNUAL, LIFETIME)
+    fun all(): List<ProPackage> = ProPackageKind.entries.map(::forKind)
 }
 
 /** RevenueCat entitlement identifier for Vincent Pro. */
 const val PRO_ENTITLEMENT_ID = "pro"
 
-sealed class PurchaseOutcome {
-    data object Success : PurchaseOutcome()
-    data object Cancelled : PurchaseOutcome()
-    data object Unavailable : PurchaseOutcome()
-    data class Error(val message: String) : PurchaseOutcome()
+sealed interface PurchaseOutcome {
+    data object Success : PurchaseOutcome
+    data object Cancelled : PurchaseOutcome
+    data object Unavailable : PurchaseOutcome
+    /** The operation completed but the `pro` entitlement is not active (pending payment, nothing to restore). */
+    data object NotEntitled : PurchaseOutcome
+    data object Error : PurchaseOutcome
 }

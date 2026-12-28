@@ -15,11 +15,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,17 +43,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import fr.geoking.vincent.data.BillingManager
+import fr.geoking.vincent.data.FreeTier
 import fr.geoking.vincent.data.ProEntitlementManager
 import fr.geoking.vincent.data.ProPackage
 import fr.geoking.vincent.data.ProPackageKind
-import fr.geoking.vincent.data.PurchaseOutcome
 import fr.geoking.vincent.theme.VincentColors
+import fr.geoking.vincent.ui.PaywallReason
+import fr.geoking.vincent.ui.purchaseMessage
+import fr.geoking.vincent.ui.restoreMessage
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import vincent.composeapp.generated.resources.*
 
@@ -58,174 +66,128 @@ private const val TERMS_URL = "https://vincent.geoking.fr/terms.html"
 
 @Composable
 fun PaywallScreen(
-    onBack: () -> Unit,
-    onUnlocked: () -> Unit = onBack,
+    reason: PaywallReason = PaywallReason.UPGRADE,
+    onClose: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
     val isPro by ProEntitlementManager.isPro.collectAsState()
     val packages by ProEntitlementManager.packages.collectAsState()
-    val configured by ProEntitlementManager.isConfigured.collectAsState()
-    var selectedId by remember { mutableStateOf<String?>(null) }
+    var selectedKind by remember { mutableStateOf(ProPackageKind.ANNUAL) }
     var busy by remember { mutableStateOf(false) }
-    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf<StringResource?>(null) }
+    val close by rememberUpdatedState(onClose)
 
-    LaunchedEffect(Unit) {
-        BillingManager.refresh()
-    }
+    LaunchedEffect(Unit) { ProEntitlementManager.refresh() }
+    LaunchedEffect(isPro) { if (isPro) close() }
 
-    LaunchedEffect(packages) {
-        if (selectedId == null || packages.none { it.id == selectedId }) {
-            selectedId = packages.firstOrNull { it.kind == ProPackageKind.ANNUAL }?.id
-                ?: packages.firstOrNull()?.id
+    val selected = packages.firstOrNull { it.kind == selectedKind } ?: packages.firstOrNull()
+    val liveOffers = packages.any { it.purchasable }
+
+    fun runBilling(block: suspend () -> StringResource?) {
+        if (busy) return
+        busy = true
+        status = null
+        scope.launch {
+            try {
+                status = block()
+            } finally {
+                busy = false
+            }
         }
     }
 
-    LaunchedEffect(isPro) {
-        if (isPro) onUnlocked()
-    }
-
-    val benefits = listOf(
-        stringResource(Res.string.paywall_benefit_unlimited),
-        stringResource(Res.string.paywall_benefit_valuation),
-        stringResource(Res.string.paywall_benefit_export),
-        stringResource(Res.string.paywall_benefit_support),
-    )
-    val unavailableMsg = stringResource(Res.string.paywall_purchase_unavailable)
-    val restoreOkMsg = stringResource(Res.string.paywall_restore_success)
-
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(VincentColors.Bg)
-            .verticalScroll(rememberScrollState()),
-    ) {
+    Column(Modifier.fillMaxSize().background(VincentColors.Bg).verticalScroll(rememberScrollState())) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 14.dp, end = 18.dp, top = 10.dp, bottom = 6.dp),
+            Modifier.fillMaxWidth().padding(start = 14.dp, end = 18.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(VincentColors.Surface2)
-                    .border(1.dp, VincentColors.Border, RoundedCornerShape(12.dp))
-                    .clickable(onClick = onBack),
+                Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(VincentColors.Surface2)
+                    .border(1.dp, VincentColors.Border, RoundedCornerShape(12.dp)).clickable(onClick = onClose),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(Res.string.back),
-                    modifier = Modifier.size(18.dp),
-                    tint = VincentColors.Fg,
-                )
+                Icon(Icons.Filled.Close, contentDescription = stringResource(Res.string.back), modifier = Modifier.size(18.dp), tint = VincentColors.Fg)
             }
             Spacer(Modifier.width(12.dp))
-            Text(
-                stringResource(Res.string.paywall_title),
-                fontSize = 20.sp,
-                fontWeight = FontWeight.W800,
-                color = VincentColors.Fg,
-            )
+            Text(stringResource(Res.string.paywall_title), fontSize = 20.sp, fontWeight = FontWeight.W800, color = VincentColors.Fg)
         }
 
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(Brush.linearGradient(listOf(VincentColors.AccentDeep, VincentColors.Accent)))
-                .padding(20.dp),
-        ) {
-            Column {
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            if (reason == PaywallReason.BOTTLE_LIMIT) {
                 Text(
-                    stringResource(Res.string.paywall_hero_title),
-                    color = Color.White,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.W800,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    stringResource(Res.string.paywall_hero_subtitle),
-                    color = Color.White.copy(alpha = 0.9f),
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
+                    stringResource(Res.string.paywall_limit_reached, FreeTier.BOTTLE_LIMIT),
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.sp,
+                    color = VincentColors.Fg,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(12.dp))
+                        .background(VincentColors.AccentSoft).padding(12.dp),
                 )
             }
-        }
 
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
-            benefits.forEach { text ->
-                Row(
-                    Modifier.padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                    .background(Brush.linearGradient(listOf(VincentColors.AccentDeep, VincentColors.Accent)))
+                    .padding(20.dp),
+            ) {
+                Text(stringResource(Res.string.paywall_hero_title), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.W800)
+                Spacer(Modifier.height(4.dp))
+                Text(stringResource(Res.string.paywall_hero_subtitle), color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp)
+            }
+
+            Spacer(Modifier.height(12.dp))
+            listOf(
+                Res.string.paywall_benefit_unlimited,
+                Res.string.paywall_benefit_valuation,
+                Res.string.paywall_benefit_export,
+                Res.string.paywall_benefit_support,
+            ).forEach { benefit ->
+                Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        Modifier
-                            .size(22.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(VincentColors.AccentSoft),
+                        Modifier.size(22.dp).clip(RoundedCornerShape(7.dp)).background(VincentColors.AccentSoft),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(Icons.Filled.Check, null, tint = VincentColors.Accent, modifier = Modifier.size(14.dp))
                     }
                     Spacer(Modifier.width(10.dp))
-                    Text(text, fontSize = 14.sp, fontWeight = FontWeight.W600, color = VincentColors.Fg)
+                    Text(stringResource(benefit), fontSize = 14.sp, fontWeight = FontWeight.W600, color = VincentColors.Fg)
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
-            Text(
-                stringResource(Res.string.paywall_choose_plan),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.W800,
-                color = VincentColors.Muted,
-            )
+            Spacer(Modifier.height(14.dp))
+            Text(stringResource(Res.string.paywall_choose_plan), fontSize = 13.sp, fontWeight = FontWeight.W800, color = VincentColors.Muted)
             Spacer(Modifier.height(10.dp))
-
-            packages.forEach { pkg ->
-                PackageRow(
-                    pkg = pkg,
-                    selected = pkg.id == selectedId,
-                    onClick = { selectedId = pkg.id },
-                )
-                Spacer(Modifier.height(8.dp))
+            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                packages.forEach { pkg ->
+                    PackageRow(pkg, selected = pkg.kind == selected?.kind, enabled = !busy) { selectedKind = pkg.kind }
+                }
             }
-
-            if (!configured) {
+            if (!liveOffers) {
                 Text(
                     stringResource(Res.string.paywall_prices_fallback_hint),
                     fontSize = 11.sp,
                     color = VincentColors.Muted,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+                    modifier = Modifier.padding(top = 8.dp),
                 )
             }
 
-            statusMessage?.let { msg ->
+            Spacer(Modifier.height(16.dp))
+            status?.let { msg ->
                 Text(
-                    msg,
-                    fontSize = 12.sp,
+                    stringResource(msg),
+                    fontSize = 12.5.sp,
                     color = VincentColors.Accent,
-                    modifier = Modifier.padding(vertical = 8.dp),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
                 )
             }
 
             Button(
                 onClick = {
-                    val id = selectedId ?: return@Button
-                    busy = true
-                    statusMessage = null
-                    scope.launch {
-                        when (val outcome = BillingManager.purchase(id)) {
-                            PurchaseOutcome.Success -> onUnlocked()
-                            PurchaseOutcome.Cancelled -> Unit
-                            PurchaseOutcome.Unavailable -> statusMessage = unavailableMsg
-                            is PurchaseOutcome.Error -> statusMessage = outcome.message
-                        }
-                        busy = false
-                    }
+                    val id = selected?.id ?: return@Button
+                    runBilling { ProEntitlementManager.purchase(id).purchaseMessage() }
                 },
-                enabled = !busy && selectedId != null,
+                enabled = !busy && selected != null,
                 modifier = Modifier.fillMaxWidth().height(50.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -236,81 +198,58 @@ fun PaywallScreen(
                 ),
             ) {
                 if (busy) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = Color.White,
-                        strokeWidth = 2.dp,
-                    )
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = VincentColors.Accent, strokeWidth = 2.dp)
                 } else {
                     Text(stringResource(Res.string.paywall_subscribe), fontWeight = FontWeight.W700)
                 }
             }
 
             TextButton(
-                onClick = {
-                    busy = true
-                    statusMessage = null
-                    scope.launch {
-                        when (val outcome = BillingManager.restorePurchases()) {
-                            PurchaseOutcome.Success -> {
-                                statusMessage = restoreOkMsg
-                                if (ProEntitlementManager.isPro.value) onUnlocked()
-                            }
-                            PurchaseOutcome.Cancelled -> Unit
-                            PurchaseOutcome.Unavailable -> statusMessage = unavailableMsg
-                            is PurchaseOutcome.Error -> statusMessage = outcome.message
-                        }
-                        busy = false
-                    }
-                },
+                onClick = { runBilling { ProEntitlementManager.restorePurchases().restoreMessage() } },
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(stringResource(Res.string.paywall_restore), color = VincentColors.Fg, fontWeight = FontWeight.W600)
+                Text(stringResource(Res.string.settings_plan_restore), color = VincentColors.Fg, fontWeight = FontWeight.W600)
             }
 
-            Text(
-                stringResource(Res.string.paywall_legal),
+            if (selected?.kind != ProPackageKind.LIFETIME) Text(
+                stringResource(Res.string.paywall_renewal_notice),
                 fontSize = 11.sp,
+                lineHeight = 15.sp,
                 color = VincentColors.Muted,
                 textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp, bottom = 24.dp)
-                    .clickable { uriHandler.openUri(TERMS_URL) },
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            )
+            Text(
+                stringResource(Res.string.paywall_legal),
+                fontSize = 11.5.sp,
+                color = VincentColors.Accent,
+                textDecoration = TextDecoration.Underline,
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 20.dp)
+                    .clickable(role = Role.Button) { runCatching { uriHandler.openUri(TERMS_URL) } }
+                    .padding(10.dp),
             )
         }
     }
 }
 
 @Composable
-private fun PackageRow(pkg: ProPackage, selected: Boolean, onClick: () -> Unit) {
+private fun PackageRow(pkg: ProPackage, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val (title, price) = when (pkg.kind) {
+        ProPackageKind.MONTHLY -> Res.string.paywall_plan_monthly to Res.string.paywall_price_monthly
+        ProPackageKind.ANNUAL -> Res.string.paywall_plan_annual to Res.string.paywall_price_annual
+        ProPackageKind.LIFETIME -> Res.string.paywall_plan_lifetime to Res.string.paywall_price_lifetime
+    }
+    val shape = RoundedCornerShape(14.dp)
     Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+        Modifier.fillMaxWidth().clip(shape)
             .background(if (selected) VincentColors.AccentSoft else VincentColors.Surface)
-            .border(
-                if (selected) 1.5.dp else 1.dp,
-                if (selected) VincentColors.Accent else VincentColors.Border,
-                RoundedCornerShape(14.dp),
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .border(if (selected) 1.5.dp else 1.dp, if (selected) VincentColors.Accent else VincentColors.Border, shape)
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(pkg.title, fontSize = 15.sp, fontWeight = FontWeight.W800, color = VincentColors.Fg)
-            if (pkg.kind == ProPackageKind.ANNUAL) {
-                Text(
-                    stringResource(Res.string.paywall_best_value),
-                    fontSize = 11.sp,
-                    color = VincentColors.Accent,
-                    fontWeight = FontWeight.W600,
-                )
-            }
-        }
-        Text(pkg.priceLabel, fontSize = 14.sp, fontWeight = FontWeight.W700, color = VincentColors.Fg)
+        Text(stringResource(title), Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.W800, color = VincentColors.Fg)
+        Text(stringResource(price, pkg.price), fontSize = 14.sp, fontWeight = FontWeight.W700, color = VincentColors.Fg)
     }
 }

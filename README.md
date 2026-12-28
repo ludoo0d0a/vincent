@@ -180,7 +180,7 @@ Resolved by the `secret()` function in `composeApp/build.gradle.kts`, in order:
 | `MONETIZATION_ENABLED` | Free-tier cap + Pro paywall (V1.1) | `true` |
 | `REVENUECAT_GOOGLE_API_KEY` | RevenueCat public Google API key | blank (free fallback) |
 | `AFFILIATE_AMAZON_TAG` | Optional Amazon Associates tag for comparator links | blank |
-| `AFFILIATE_WINE_SEARCHER_ID` | Optional Wine-Searcher partner id | blank |
+| `AFFILIATE_COMPARATOR_PARAMS` | Optional affiliate query params: `retailer:param=value;...` | blank |
 
 Keys present in `local.properties` but **not read by the app code** (used by CI/deploy or to integrate):
 `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `NETLIFY_TOKEN`.
@@ -224,11 +224,16 @@ Keys present in `local.properties` but **not read by the app code** (used by CI/
   **not** expose AI/LLM recognition, price estimation, generative food pairings,
   AR cellar, or the origins map. Code for those paths remains in the tree for later
   releases; gate via `FeatureFlags` / `BuildConfig`.
-- **V1.1 monetization (RevenueCat).** Free tier = **50 bottles** total (quantity sum);
-  Pro (`entitlement` id `pro`) unlocks unlimited bottles, valued CSV export, and
-  upgrade CTAs. Configure `REVENUECAT_GOOGLE_API_KEY` (blank → crash-safe free
-  fallback with FR price copy). Optional affiliate tags stay blank until real IDs
-  are set. No AI/LLM on the paywall.
+- **V1.1 monetization (RevenueCat).** The free tier allows **50 bottles** total
+  (sum of quantities); existing bottles above that stay editable, drinkable and
+  removable. The `pro` entitlement unlocks unlimited bottles, advanced cellar
+  valuation on the dashboard and a valued CSV export. Products: `vincent_pro_monthly`,
+  `vincent_pro_annual` and `vincent_pro_lifetime`, grouped in the current RevenueCat
+  offering as the monthly, annual and lifetime packages. Without `REVENUECAT_GOOGLE_API_KEY`
+  the app stays on the free tier and the paywall shows indicative prices with
+  purchases disabled. `MONETIZATION_ENABLED=false` removes every limit and Pro prompt.
+  `PriceCompareUrlBuilder` only adds affiliate parameters when they are configured
+  (retailer keys: `nicolas`, `vinatis`, `amazon`, `lavinia`, `vivino`, `wine-searcher`, `google`).
 - **Barcode (wired, V1).** `ai/Barcode.kt` (expect) + `Barcode.android.kt`: **Google Code
   Scanner** (`play-services-code-scanner`, no camera permission, module preloaded via
   the manifest `mlkit.vision.DEPENDENCIES` meta-data) reads the EAN/UPC. `data/ProductLookup.kt`

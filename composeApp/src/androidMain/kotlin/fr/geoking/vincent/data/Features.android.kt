@@ -11,5 +11,5 @@ actual object Features {
     actual val monetizationEnabled: Boolean get() = BuildConfig.MONETIZATION_ENABLED
     actual val revenueCatGoogleApiKey: String get() = BuildConfig.REVENUECAT_GOOGLE_API_KEY
     actual val affiliateAmazonTag: String get() = BuildConfig.AFFILIATE_AMAZON_TAG
-    actual val affiliateWineSearcherId: String get() = BuildConfig.AFFILIATE_WINE_SEARCHER_ID
+    actual val affiliateComparatorParams: String get() = BuildConfig.AFFILIATE_COMPARATOR_PARAMS
 }

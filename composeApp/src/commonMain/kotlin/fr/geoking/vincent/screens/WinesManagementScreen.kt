@@ -1,40 +1,34 @@
 package fr.geoking.vincent.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import fr.geoking.vincent.FeatureFlags
 import fr.geoking.vincent.data.Cellar
 import fr.geoking.vincent.data.CsvFormat
-import fr.geoking.vincent.data.ProEntitlementManager
 import fr.geoking.vincent.data.ProviderCapability
-import fr.geoking.vincent.data.ValuedCsvExport
 import fr.geoking.vincent.data.WineDataSource
 import fr.geoking.vincent.data.rememberCsvExport
 import fr.geoking.vincent.data.rememberCsvImport
+import fr.geoking.vincent.data.FreeTier
+import fr.geoking.vincent.data.ValuedCsvExport
 import fr.geoking.vincent.theme.VincentColors
+import fr.geoking.vincent.ui.ProCtaCard
+import fr.geoking.vincent.ui.hasProAccess
+import fr.geoking.vincent.ui.rememberBottleCapGate
 import fr.geoking.vincent.ui.ImportSourceButtons
 import fr.geoking.vincent.ui.DataExportCard
 import fr.geoking.vincent.ui.DataImportCard
@@ -53,18 +47,13 @@ private sealed interface WineImportStatus {
 }
 
 @Composable
-fun WinesManagementScreen(
-    onBack: () -> Unit,
-    onOpenPaywall: () -> Unit = {},
-) {
+fun WinesManagementScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var importStatus by remember { mutableStateOf<WineImportStatus?>(null) }
     var exportOk by remember { mutableStateOf<Boolean?>(null) }
-    var valuedExportOk by remember { mutableStateOf<Boolean?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val isPro by ProEntitlementManager.isPro.collectAsState()
-    val monetizationEnabled = FeatureFlags.MONETIZATION_ENABLED
-    val canValuedExport = isPro || !monetizationEnabled
+    val allowAdding = rememberBottleCapGate()
+    val proAccess = hasProAccess()
     val externalProviders = remember(FeatureFlags.AI_ENABLED) {
         if (FeatureFlags.AI_ENABLED) WineDataSource.supporting(ProviderCapability.LIST_WINES) else emptyList()
     }
@@ -72,6 +61,10 @@ fun WinesManagementScreen(
 
     val importCsv = rememberCsvImport(onLoading = { busy = it }) { text ->
         val result = CsvFormat.parse(text)
+        if (result.type == CsvFormat.ImportType.BOTTLES && !allowAdding(FreeTier.importDelta(Cellar.bottles, result.bottles))) {
+            importStatus = null
+            return@rememberCsvImport
+        }
         val count = if (result.type == CsvFormat.ImportType.BOTTLES) {
             Cellar.importBottles(result.bottles)
         } else 0
@@ -82,11 +75,8 @@ fun WinesManagementScreen(
         exportOk = ok
     }
 
-    val exportValuedCsv = rememberCsvExport(
-        "vincent-valorisation.csv",
-        { ValuedCsvExport.toCsv(Cellar.bottles.toList()) },
-    ) { ok ->
-        valuedExportOk = ok
+    val exportValued = rememberCsvExport("vincent-cave-valorisee.csv", { ValuedCsvExport.toCsv(Cellar.bottles.toList()) }) { ok ->
+        exportOk = ok
     }
 
     Column(Modifier.fillMaxSize().background(VincentColors.Bg).verticalScroll(rememberScrollState())) {
@@ -117,7 +107,9 @@ fun WinesManagementScreen(
                         importStatus = null
                         scope.launch {
                             val items = WineDataSource.listWines(provider.id)
-                            importStatus = if (items.isNotEmpty()) {
+                            importStatus = if (items.isNotEmpty() && !allowAdding(FreeTier.importDelta(Cellar.bottles, items))) {
+                                null
+                            } else if (items.isNotEmpty()) {
                                 WineImportStatus.Success(Cellar.importBottles(items), provider.displayName)
                             } else {
                                 WineImportStatus.ExternalEmpty
@@ -153,43 +145,28 @@ fun WinesManagementScreen(
                 onExport = exportCsv,
             )
 
+            if (FeatureFlags.MONETIZATION_ENABLED) {
+                Spacer(Modifier.height(14.dp))
+                if (proAccess) {
+                    DataExportCard(
+                        title = stringResource(Res.string.export_valued_title),
+                        description = stringResource(Res.string.export_valued_desc),
+                        buttonLabel = stringResource(Res.string.export_valued_button),
+                        onExport = exportValued,
+                    )
+                } else {
+                    ProCtaCard(
+                        title = stringResource(Res.string.export_valued_title),
+                        description = stringResource(Res.string.export_valued_locked),
+                    )
+                }
+            }
+
             exportOk?.let { ok ->
                 Spacer(Modifier.height(14.dp))
                 ImportStatusBanner(
                     stringResource(if (ok) Res.string.transfer_export_success else Res.string.transfer_export_canceled),
                 )
-            }
-
-            if (monetizationEnabled) {
-                Spacer(Modifier.height(14.dp))
-                if (canValuedExport) {
-                    DataExportCard(
-                        title = stringResource(Res.string.pro_cta_export),
-                        description = stringResource(Res.string.paywall_benefit_export),
-                        buttonLabel = stringResource(Res.string.export_valued_button),
-                        onExport = exportValuedCsv,
-                    )
-                    valuedExportOk?.let { ok ->
-                        Spacer(Modifier.height(14.dp))
-                        ImportStatusBanner(
-                            stringResource(if (ok) Res.string.transfer_export_success else Res.string.transfer_export_canceled),
-                        )
-                    }
-                } else {
-                    Text(
-                        stringResource(Res.string.export_valued_locked),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.W600,
-                        color = VincentColors.Fg,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(VincentColors.Surface)
-                            .border(1.dp, VincentColors.Border, RoundedCornerShape(13.dp))
-                            .clickable(onClick = onOpenPaywall)
-                            .padding(14.dp),
-                    )
-                }
             }
 
             Spacer(Modifier.height(24.dp))

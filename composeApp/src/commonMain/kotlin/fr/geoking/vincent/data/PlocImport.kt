@@ -110,14 +110,54 @@ object PlocImport {
         )
     }
 
+    /** Net bottles [applyBundle] would add to the cellar, without importing anything. */
+    fun bundleBottleDelta(files: List<PlocCsvFile>): Int {
+        var preview = Cellar.bottles.toList()
+        files.mapNotNull { f -> classifyPlocFile(f.name, f.text)?.let { it to f } }
+            .sortedBy { it.first.order }
+            .forEach { (kind, file) ->
+                when (kind) {
+                    PlocKnownFile.VINS -> {
+                        val result = CsvFormat.parse(file.text)
+                        if (result.type == CsvFormat.ImportType.BOTTLES) {
+                            val merged = preview.associateBy { it.id }.toMutableMap()
+                            result.bottles.forEach { merged[it.id] = it }
+                            preview = merged.values.toList()
+                        }
+                    }
+                    PlocKnownFile.CAVES -> {
+                        val byId = preview.associateBy { it.id }
+                        val byKey = preview.associateBy { "${it.domain.trim().lowercase()}|${it.vintage}" }
+                        val result = CsvFormat.parse(file.text, wineLookup = { id, name, vintage ->
+                            id?.takeIf { it.isNotBlank() }?.let { byId[it] }
+                                ?: byKey["${name.trim().lowercase()}|${vintage?.trim()?.ifBlank { "NM" } ?: "NM"}"]
+                        })
+                        if (result.type == CsvFormat.ImportType.RACKS) {
+                            preview = preview + missingBottles(result.referencedWines, 1, preview)
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+        return FreeTier.importDelta(Cellar.bottles, preview)
+    }
+
+    /** Bottles [ensureBottlesFromRacks] would create. */
+    fun rackBottleDelta(refs: List<PlocWineRef>): Int = missingBottles(refs, 1, Cellar.bottles).size
+
     /** Creates cellar bottles that are referenced but not yet present (merge-safe). */
     fun ensureBottles(refs: List<PlocWineRef>, quantity: Int = 0): Int {
         if (refs.isEmpty()) return 0
-        val existingIds = Cellar.bottles.map { it.id }.toSet()
-        val existingKeys = Cellar.bottles
+        return Cellar.importBottles(missingBottles(refs, quantity, Cellar.bottles))
+    }
+
+    private fun missingBottles(refs: List<PlocWineRef>, quantity: Int, existing: List<Bottle>): List<Bottle> {
+        if (refs.isEmpty()) return emptyList()
+        val existingIds = existing.map { it.id }.toSet()
+        val existingKeys = existing
             .map { "${it.domain.trim().lowercase()}|${it.vintage}" }
             .toSet()
-        val toCreate = refs
+        return refs
             .filter { it.wineName.isNotBlank() }
             .distinctBy { it.key }
             .filter { ref ->
@@ -125,7 +165,6 @@ object PlocImport {
                     "${ref.wineName.trim().lowercase()}|${ref.vintage?.trim()?.ifBlank { "NM" } ?: "NM"}" !in existingKeys
             }
             .map { it.toBottle(quantity) }
-        return Cellar.importBottles(toCreate)
     }
 
     fun ensureBottlesFromTastings(tastings: List<Tasting>): Int =

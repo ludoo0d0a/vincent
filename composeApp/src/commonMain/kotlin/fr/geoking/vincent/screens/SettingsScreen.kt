@@ -51,19 +51,21 @@ import androidx.compose.ui.unit.sp
 import fr.geoking.vincent.FeatureFlags
 import fr.geoking.vincent.ai.GemmaModel
 import fr.geoking.vincent.ai.GemmaModelState
-import fr.geoking.vincent.data.BillingManager
+import fr.geoking.vincent.data.SUPPORTED_LANGUAGES
 import fr.geoking.vincent.data.Cellar
 import fr.geoking.vincent.data.FreeTier
 import fr.geoking.vincent.data.ProEntitlementManager
-import fr.geoking.vincent.data.PurchaseOutcome
-import fr.geoking.vincent.data.SUPPORTED_LANGUAGES
 import fr.geoking.vincent.data.Settings
 import fr.geoking.vincent.data.Updater
 import fr.geoking.vincent.debug.InternalLog
 import fr.geoking.vincent.getAppVersion
 import fr.geoking.vincent.theme.VincentColors
 import fr.geoking.vincent.ui.ConfirmDeleteDialog
+import fr.geoking.vincent.ui.LocalOpenPaywall
+import fr.geoking.vincent.ui.PaywallReason
 import fr.geoking.vincent.ui.SectionHeader
+import fr.geoking.vincent.ui.restoreMessage
+import org.jetbrains.compose.resources.StringResource
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import vincent.composeapp.generated.resources.*
@@ -73,24 +75,16 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenLogcat: () -> Unit,
     onOpenDataManagement: () -> Unit,
-    onOpenPaywall: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val aiEnabled = FeatureFlags.AI_ENABLED
-    val monetizationEnabled = FeatureFlags.MONETIZATION_ENABLED
-    val isPro by ProEntitlementManager.isPro.collectAsState()
     var showConfirmDialog by remember { mutableStateOf(false) }
     var showSuccessDialog by remember { mutableStateOf(false) }
     var showGemmaDeleteConfirm by remember { mutableStateOf(false) }
     var geminiDraft by remember { mutableStateOf(Settings.geminiApiKey) }
     var hfDraft by remember { mutableStateOf(Settings.huggingFaceToken) }
     var showGeminiKey by remember { mutableStateOf(false) }
-    var restoreMessage by remember { mutableStateOf<String?>(null) }
-    var restoreBusy by remember { mutableStateOf(false) }
     val gemmaState = if (aiEnabled) GemmaModel.state else GemmaModelState.Missing
-    val restoreOk = stringResource(Res.string.settings_plan_restore_ok)
-    val restoreNone = stringResource(Res.string.settings_plan_restore_none)
-    val restoreUnavailable = stringResource(Res.string.settings_plan_restore_unavailable)
 
     if (aiEnabled && showGemmaDeleteConfirm) {
         ConfirmDeleteDialog(
@@ -171,61 +165,9 @@ fun SettingsScreen(
         }
 
         Column(Modifier.padding(horizontal = 16.dp)) {
-            if (monetizationEnabled) {
+            if (FeatureFlags.MONETIZATION_ENABLED) {
                 SectionHeader(stringResource(Res.string.settings_section_plan))
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(VincentColors.Surface)
-                        .border(1.dp, VincentColors.Border, RoundedCornerShape(13.dp)).padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        if (isPro) {
-                            stringResource(Res.string.settings_plan_pro)
-                        } else {
-                            stringResource(
-                                Res.string.settings_plan_free,
-                                Cellar.totalBottles(),
-                                FreeTier.BOTTLE_LIMIT,
-                            )
-                        },
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.W800,
-                        color = VincentColors.Fg,
-                    )
-                    if (!isPro) {
-                        SettingsActionChip(stringResource(Res.string.settings_plan_upgrade)) {
-                            onOpenPaywall()
-                        }
-                    }
-                    SettingsActionChip(stringResource(Res.string.settings_plan_restore)) {
-                        if (restoreBusy) return@SettingsActionChip
-                        restoreBusy = true
-                        restoreMessage = null
-                        scope.launch {
-                            restoreMessage = when (val outcome = BillingManager.restorePurchases()) {
-                                PurchaseOutcome.Success -> restoreOk
-                                PurchaseOutcome.Unavailable -> restoreUnavailable
-                                PurchaseOutcome.Cancelled -> null
-                                is PurchaseOutcome.Error -> outcome.message.ifBlank { restoreNone }
-                            }
-                            restoreBusy = false
-                        }
-                    }
-                    if (restoreBusy) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = VincentColors.Accent,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(Res.string.settings_plan_restore), fontSize = 12.sp, color = VincentColors.Muted)
-                        }
-                    }
-                    restoreMessage?.let { msg ->
-                        Text(msg, fontSize = 12.sp, color = VincentColors.Muted)
-                    }
-                }
+                PlanCard()
             }
 
             SectionHeader(stringResource(Res.string.settings_language_section))
@@ -421,6 +363,54 @@ private fun SettingsSecretField(
             ),
         )
         SettingsActionChip(stringResource(Res.string.settings_gemini_key_saved), onClick = onSave)
+    }
+}
+
+@Composable
+private fun PlanCard() {
+    val scope = rememberCoroutineScope()
+    val openPaywall = LocalOpenPaywall.current
+    val isPro by ProEntitlementManager.isPro.collectAsState()
+    var restoring by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<StringResource?>(null) }
+
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(VincentColors.Surface)
+            .border(1.dp, VincentColors.Border, RoundedCornerShape(13.dp)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            stringResource(if (isPro) Res.string.settings_plan_pro else Res.string.settings_plan_free),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.W800,
+            color = if (isPro) VincentColors.Accent else VincentColors.Fg,
+        )
+        Text(
+            if (isPro) stringResource(Res.string.settings_plan_pro_desc)
+            else stringResource(Res.string.settings_plan_bottles, Cellar.totalBottles(), FreeTier.BOTTLE_LIMIT),
+            fontSize = 12.sp,
+            color = VincentColors.Muted,
+        )
+        if (!isPro) SettingsActionChip(stringResource(Res.string.settings_plan_upgrade)) { openPaywall(PaywallReason.UPGRADE) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SettingsActionChip(stringResource(Res.string.settings_plan_restore)) {
+                if (restoring) return@SettingsActionChip
+                restoring = true
+                message = null
+                scope.launch {
+                    try {
+                        message = ProEntitlementManager.restorePurchases().restoreMessage()
+                    } finally {
+                        restoring = false
+                    }
+                }
+            }
+            if (restoring) {
+                Spacer(Modifier.width(10.dp))
+                CircularProgressIndicator(Modifier.size(16.dp), color = VincentColors.Accent, strokeWidth = 2.dp)
+            }
+        }
+        message?.let { Text(stringResource(it), fontSize = 12.sp, color = VincentColors.Muted) }
     }
 }
 

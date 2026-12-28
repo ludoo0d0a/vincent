@@ -28,6 +28,9 @@ fun secret(key: String): String {
     return ""
 }
 
+fun buildConfigString(value: String): String =
+    "\"" + value.trim().replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
 fun secretFlag(key: String): Boolean =
     when (secret(key).trim().lowercase()) {
         "true", "1", "yes" -> true
@@ -140,11 +143,11 @@ android {
         buildConfigField("Boolean", "CLOUD_SYNC", secret("CLOUD_SYNC").ifBlank { "false" })
         // V1.1 monetization (RevenueCat). Blank API key → free fallback, no crash.
         // MONETIZATION_ENABLED defaults on; set false to disable free-tier caps / paywall.
-        buildConfigField("String", "REVENUECAT_GOOGLE_API_KEY", "\"${secret("REVENUECAT_GOOGLE_API_KEY")}\"")
-        buildConfigField("Boolean", "MONETIZATION_ENABLED", secret("MONETIZATION_ENABLED").ifBlank { "true" })
-        // Optional affiliate IDs for price-comparator links (blank = clean non-affiliate URLs).
-        buildConfigField("String", "AFFILIATE_AMAZON_TAG", "\"${secret("AFFILIATE_AMAZON_TAG")}\"")
-        buildConfigField("String", "AFFILIATE_WINE_SEARCHER_ID", "\"${secret("AFFILIATE_WINE_SEARCHER_ID")}\"")
+        buildConfigField("String", "REVENUECAT_GOOGLE_API_KEY", buildConfigString(secret("REVENUECAT_GOOGLE_API_KEY")))
+        buildConfigField("Boolean", "MONETIZATION_ENABLED", secret("MONETIZATION_ENABLED").let { it.isBlank() || secretFlag("MONETIZATION_ENABLED") }.toString())
+        // Optional affiliate settings for price-comparator links (blank = clean non-affiliate URLs).
+        buildConfigField("String", "AFFILIATE_AMAZON_TAG", buildConfigString(secret("AFFILIATE_AMAZON_TAG")))
+        buildConfigField("String", "AFFILIATE_COMPARATOR_PARAMS", buildConfigString(secret("AFFILIATE_COMPARATOR_PARAMS")))
         // Wine data provider credentials/source. "xxx" placeholders mean "not
         // configured": the matching providers stay inert until a real value is set
         // via local.properties / gradle properties / CI env.
