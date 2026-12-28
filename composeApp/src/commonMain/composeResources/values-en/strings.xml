@@ -103,8 +103,14 @@
     <string name="detail_qty">Quantity</string>
     <string name="detail_value">Value</string>
     <string name="detail_spot">Rack</string>
-    <string name="detail_compare_prices">Compare prices</string>
-    <string name="detail_compare_desc">AI estimate (Gemini), Nicolas, Vivino, Wine-Searcher… — Vincent does not collect or store these prices.</string>
+    <string name="detail_compare_prices">Quick buy &amp; comparators</string>
+    <string name="detail_compare_desc">Partner wine shops (Nicolas, Vinatis, Lavinia, Millésima, iDealwine) and comparators (Vivino, Wine-Searcher) — Vincent does not collect or store these prices.</string>
+    <string name="detail_partners_label">Partner shops</string>
+    <string name="detail_comparators_label">Comparators</string>
+    <string name="detail_restock_cta">Buy this bottle again</string>
+    <string name="detail_restock_hint_empty">Out of stock — find it at a partner wine shop.</string>
+    <string name="detail_restock_hint_last">Last bottle — restock ahead of time.</string>
+    <string name="detail_restock_sheet_title">Where to buy?</string>
     <string name="detail_pairings_title">Food-wine pairings</string>
     <string name="detail_description">Description</string>
     <string name="detail_grapes">Grape varieties</string>

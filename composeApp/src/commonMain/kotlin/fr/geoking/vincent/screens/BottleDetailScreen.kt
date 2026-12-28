@@ -20,20 +20,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.filled.LocalBar
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,8 +66,12 @@ import fr.geoking.vincent.ai.foodPairer
 import fr.geoking.vincent.ai.priceSearcher
 import fr.geoking.vincent.ai.rememberPhotoCapture
 import fr.geoking.vincent.data.Cellar
+import fr.geoking.vincent.data.PriceCompareLink
+import fr.geoking.vincent.data.PriceRetailer
+import fr.geoking.vincent.data.PriceRetailerRole
 import fr.geoking.vincent.data.Tastings
 import fr.geoking.vincent.data.bottlePriceCompareLinks
+import fr.geoking.vincent.data.bottleQuickBuyLinks
 import fr.geoking.vincent.data.rememberLabelImageSaver
 import fr.geoking.vincent.model.Bottle
 import fr.geoking.vincent.model.BottlePhotoKind
@@ -119,6 +128,31 @@ fun BottleDetailScreen(
 
     val uriHandler = LocalUriHandler.current
     val compareLinks = remember(live.domain, live.vintage, live.appellation) { bottlePriceCompareLinks(live) }
+    val quickBuyLinks = remember(live.domain, live.vintage, live.appellation) { bottleQuickBuyLinks(live) }
+    val partnerLinks = remember(compareLinks) {
+        compareLinks.filter { link ->
+            PriceRetailer.entries.any { it.label == link.label && it.role == PriceRetailerRole.PARTNER }
+        }
+    }
+    val comparatorLinks = remember(compareLinks) {
+        compareLinks.filter { link ->
+            PriceRetailer.entries.any { it.label == link.label && it.role == PriceRetailerRole.COMPARATOR }
+        }
+    }
+    var showRestockSheet by remember { mutableStateOf(false) }
+    val needsRestock = qty <= 1 && quickBuyLinks.isNotEmpty()
+
+    if (showRestockSheet && quickBuyLinks.isNotEmpty()) {
+        QuickBuyPartnerSheet(
+            links = quickBuyLinks,
+            onOpen = { url ->
+                showRestockSheet = false
+                uriHandler.openUri(url)
+            },
+            onDismiss = { showRestockSheet = false },
+        )
+    }
+
     Column(Modifier.fillMaxSize().background(VincentColors.Bg).verticalScroll(rememberScrollState())) {
         // Top actions
         Row(
@@ -251,57 +285,83 @@ fun BottleDetailScreen(
             }
 
             Section(stringResource(Res.string.detail_compare_prices)) {
-                Column(Modifier.padding(top = 8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (aiEnabled && searcher != null) {
-                            OutlinedButton(
-                                onClick = {
-                                    searchResults = emptyList()
-                                    scope.launch {
-                                        searcher.search(live)
-                                            .onStart { searching = true }
-                                            .onCompletion { searching = false }
-                                            .collect { res ->
-                                                searchResults = searchResults + res
-                                            }
-                                    }
-                                },
-                                modifier = Modifier.height(34.dp),
-                                enabled = !searching,
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = VincentColors.Accent),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 0.dp)
-                            ) {
-                                if (searching) {
-                                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = VincentColors.Accent)
-                                } else {
-                                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp))
-                                }
-                                Spacer(Modifier.width(4.dp))
-                                Text(stringResource(Res.string.detail_price_auto), fontSize = 11.sp, fontWeight = FontWeight.W700)
-                            }
-                        }
+                Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        stringResource(Res.string.detail_compare_desc),
+                        fontSize = 11.sp,
+                        color = VincentColors.Muted,
+                        lineHeight = 15.sp,
+                    )
 
-                        compareLinks.forEach { link ->
+                    if (needsRestock) {
+                        RestockBanner(
+                            quantity = qty,
+                            onClick = { showRestockSheet = true },
+                        )
+                    }
+
+                    if (partnerLinks.isNotEmpty()) {
+                        Text(
+                            stringResource(Res.string.detail_partners_label),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.W700,
+                            color = VincentColors.Muted,
+                        )
+                        RetailerChipRow(partnerLinks) { uriHandler.openUri(it) }
+                    }
+
+                    if ((aiEnabled && searcher != null) || comparatorLinks.isNotEmpty()) {
+                        Text(
+                            stringResource(Res.string.detail_comparators_label),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.W700,
+                            color = VincentColors.Muted,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (aiEnabled && searcher != null) {
                                 OutlinedButton(
-                                    onClick = { uriHandler.openUri(link.url) },
+                                    onClick = {
+                                        searchResults = emptyList()
+                                        scope.launch {
+                                            searcher.search(live)
+                                                .onStart { searching = true }
+                                                .onCompletion { searching = false }
+                                                .collect { res ->
+                                                    searchResults = searchResults + res
+                                                }
+                                        }
+                                    },
                                     modifier = Modifier.height(34.dp),
+                                    enabled = !searching,
                                     shape = RoundedCornerShape(10.dp),
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 0.dp)
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = VincentColors.Accent),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                                 ) {
-                                    Text(link.label, fontSize = 11.sp, fontWeight = FontWeight.W700, color = VincentColors.Accent)
+                                    if (searching) {
+                                        androidx.compose.material3.CircularProgressIndicator(
+                                            Modifier.size(14.dp),
+                                            strokeWidth = 2.dp,
+                                            color = VincentColors.Accent,
+                                        )
+                                    } else {
+                                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    }
                                     Spacer(Modifier.width(4.dp))
-                                    Icon(Icons.Filled.OpenInNew, contentDescription = null, tint = VincentColors.Accent, modifier = Modifier.size(12.dp))
+                                    Text(stringResource(Res.string.detail_price_auto), fontSize = 11.sp, fontWeight = FontWeight.W700)
                                 }
+                            }
+                            comparatorLinks.forEach { link ->
+                                RetailerChip(link) { uriHandler.openUri(link.url) }
+                            }
                         }
                     }
 
                     if (aiEnabled && (searching || searchResults.isNotEmpty())) {
-                        VCard(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                        VCard(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(8.dp)) {
                                 if (searching) {
                                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
@@ -314,7 +374,7 @@ fun BottleDetailScreen(
                                     Row(
                                         Modifier.fillMaxWidth().padding(vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                        horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
                                         Column(Modifier.weight(1f)) {
                                             Text(res.label, fontSize = 12.sp, fontWeight = FontWeight.W700, color = VincentColors.Fg)
@@ -337,7 +397,7 @@ fun BottleDetailScreen(
                                                         .clip(RoundedCornerShape(6.dp))
                                                         .background(VincentColors.AccentSoft)
                                                         .clickable { Cellar.updateBottle(live.copy(price = res.price)) }
-                                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                                        .padding(horizontal = 8.dp, vertical = 4.dp),
                                                 )
                                             }
                                         }
@@ -462,6 +522,134 @@ fun BottleDetailScreen(
                 ) { Text(stringResource(Res.string.detail_add_plus)) }
             }
             Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun RestockBanner(quantity: Int, onClick: () -> Unit) {
+    val hint = if (quantity <= 0) {
+        stringResource(Res.string.detail_restock_hint_empty)
+    } else {
+        stringResource(Res.string.detail_restock_hint_last)
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(VincentColors.AccentSoft)
+            .border(1.dp, VincentColors.Accent.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Filled.ShoppingCart,
+                contentDescription = null,
+                tint = VincentColors.Accent,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                stringResource(Res.string.detail_restock_cta),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.W800,
+                color = VincentColors.AccentDeep,
+                modifier = Modifier.weight(1f),
+            )
+            Text("›", fontSize = 18.sp, color = VincentColors.Accent)
+        }
+        Text(hint, fontSize = 11.sp, color = VincentColors.Muted, lineHeight = 15.sp)
+    }
+}
+
+@Composable
+private fun RetailerChipRow(links: List<PriceCompareLink>, onOpen: (String) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        links.forEach { link -> RetailerChip(link) { onOpen(link.url) } }
+    }
+}
+
+@Composable
+private fun RetailerChip(link: PriceCompareLink, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier.height(34.dp),
+        shape = RoundedCornerShape(10.dp),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = VincentColors.Accent),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+    ) {
+        Text(link.label, fontSize = 11.sp, fontWeight = FontWeight.W700, color = VincentColors.Accent)
+        Spacer(Modifier.width(4.dp))
+        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = VincentColors.Accent, modifier = Modifier.size(12.dp))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuickBuyPartnerSheet(
+    links: List<PriceCompareLink>,
+    onOpen: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = VincentColors.Surface,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = VincentColors.Border) },
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                stringResource(Res.string.detail_restock_sheet_title),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.W800,
+                color = VincentColors.Fg,
+            )
+            Spacer(Modifier.height(8.dp))
+            links.forEach { link ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onOpen(link.url) }
+                        .padding(horizontal = 4.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Filled.Storefront,
+                        contentDescription = null,
+                        tint = VincentColors.Accent,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        link.label,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.W700,
+                        color = VincentColors.Fg,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = null,
+                        tint = VincentColors.Muted,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(VincentColors.Border))
+            }
         }
     }
 }
