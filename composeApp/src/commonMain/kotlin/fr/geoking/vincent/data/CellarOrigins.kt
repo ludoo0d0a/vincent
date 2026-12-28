@@ -7,7 +7,33 @@ data class OriginAggregate(
     val origin: ResolvedOrigin,
     val bottleCount: Int,
     val bottles: List<Bottle>,
-)
+) {
+    /** Distinct non-blank domaines / producers in this aggregate. */
+    val domains: List<String>
+        get() = bottles
+            .map { it.domain.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .sorted()
+
+    val domainCount: Int get() = domains.size
+
+    /** Distinct non-blank provenance strings. */
+    val provenances: List<String>
+        get() = bottles
+            .map { it.provenance.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .sorted()
+
+    /** Bottles grouped by domain (blank domains last under "—"). */
+    fun bottlesByDomain(): List<Pair<String, List<Bottle>>> =
+        bottles
+            .groupBy { it.domain.trim().ifBlank { "—" } }
+            .entries
+            .sortedWith(compareBy({ it.key == "—" }, { it.key.lowercase() }))
+            .map { it.key to it.value.sortedByDescending { b -> b.quantity } }
+}
 
 object CellarOrigins {
 
@@ -26,8 +52,8 @@ object CellarOrigins {
             .sortedByDescending { it.bottleCount }
     }
 
-    fun distinctOriginCount(): Int =
-        Cellar.bottles.map { OriginGeocoder.resolveOrigin(it).key }.distinct().size
+    fun distinctOriginCount(colorFilter: WineColor? = null): Int =
+        Cellar.matching(colorFilter).map { OriginGeocoder.resolveOrigin(it).key }.distinct().size
 
     fun bottlesForOrigin(originKey: String, colorFilter: WineColor? = null): List<Bottle> =
         Cellar.matching(colorFilter).filter { OriginGeocoder.resolveOrigin(it).key == originKey }
