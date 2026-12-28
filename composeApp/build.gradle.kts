@@ -107,7 +107,10 @@ android {
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
     // deepboof:io (via BoofCV) pulls protobuf-java, which clashes with Firestore's protobuf-javalite.
+    // Skip lint* configurations: AGP lint's GooglePlaySdkIndex needs protobuf-java
+    // (ProtocolMessageEnum). A blanket exclude breaks lintVitalAnalyzeRelease on AGP 9.4+.
     configurations.configureEach {
+        if (name.contains("lint", ignoreCase = true)) return@configureEach
         exclude(group = "com.google.protobuf", module = "protobuf-java")
     }
 

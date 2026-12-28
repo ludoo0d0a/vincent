@@ -43,6 +43,13 @@ jobs:
           gradle-version: wrapper
           java-version: '21'
 
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+
       - name: Write google-services.json (optional on fork PRs)
         run: |
           if [ -z "$GOOGLE_SERVICES_JSON" ]; then
@@ -50,6 +57,39 @@ jobs:
             exit 0
           fi
           bash geoking-ci/scripts/write-google-services.sh composeApp/google-services.json
+
+      - name: Cache Robolectric Maven artifacts
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-m2-${{ runner.os }}-${{ hashFiles('**/libs.versions.toml', '**/gradle/libs.versions.toml') }}
+          restore-keys: |
+            robolectric-m2-${{ runner.os }}-
+
+      - name: Kotlin unit tests
+        env:
+          GK_TOOLS: ${{ github.workspace }}/geoking-tools
+        run: |
+          set -euo pipefail
+          # Robolectric / Maven flakiness: retry a couple of times like release CI.
+          attempts=3
+          for i in $(seq 1 "$attempts"); do
+            if ./gradlew :composeApp:testDebugUnitTest --no-daemon --stacktrace; then
+              exit 0
+            fi
+            if [ "$i" -eq "$attempts" ]; then
+              echo "::error::Unit tests failed after ${attempts} attempts"
+              exit 1
+            fi
+            echo "::warning::Unit tests failed (attempt $i/$attempts); retrying in 20s…"
+            sleep 20
+          done
+
+      - name: Worker unit tests
+        working-directory: worker
+        run: |
+          npm ci
+          npm test
 
       - name: Assemble debug APK
         env:
@@ -61,4 +101,14 @@ jobs:
         with:
           name: vincent-debug-apk
           path: composeApp/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn
+
+      - name: Upload unit test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vincent-unit-test-results
+          path: |
+            composeApp/build/reports/tests/testDebugUnitTest/
+            composeApp/build/test-results/testDebugUnitTest/
           if-no-files-found: warn
