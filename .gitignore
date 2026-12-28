@@ -41,9 +41,8 @@ docs/
 http/http-client.private.env.json
 **/http-client.private.env.json
 
-# Local symlink / CI checkout of shared tools (not part of this repo)
+# Local symlink to shared tools (link-scripts.sh; CI checks out the repo here)
 /geoking-tools
-/geoking-ci
 
 # Logs and Python bytecode
 *.log
