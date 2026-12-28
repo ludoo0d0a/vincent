@@ -32,6 +32,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,13 +52,21 @@ import fr.geoking.vincent.FeatureFlags
 import fr.geoking.vincent.ai.GemmaModel
 import fr.geoking.vincent.ai.GemmaModelState
 import fr.geoking.vincent.data.SUPPORTED_LANGUAGES
+import fr.geoking.vincent.data.Cellar
+import fr.geoking.vincent.data.FreeTier
+import fr.geoking.vincent.data.ProEntitlementManager
 import fr.geoking.vincent.data.Settings
 import fr.geoking.vincent.data.Updater
 import fr.geoking.vincent.debug.InternalLog
 import fr.geoking.vincent.getAppVersion
 import fr.geoking.vincent.theme.VincentColors
 import fr.geoking.vincent.ui.ConfirmDeleteDialog
+import fr.geoking.vincent.ui.LocalOpenPaywall
+import fr.geoking.vincent.ui.PaywallReason
 import fr.geoking.vincent.ui.SectionHeader
+import fr.geoking.vincent.ui.isMonetizationActive
+import fr.geoking.vincent.ui.restoreMessage
+import org.jetbrains.compose.resources.StringResource
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import vincent.composeapp.generated.resources.*
@@ -157,6 +166,11 @@ fun SettingsScreen(
         }
 
         Column(Modifier.padding(horizontal = 16.dp)) {
+            if (isMonetizationActive()) {
+                SectionHeader(stringResource(Res.string.settings_section_plan))
+                PlanCard()
+            }
+
             SectionHeader(stringResource(Res.string.settings_language_section))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 LanguageRow(
@@ -350,6 +364,54 @@ private fun SettingsSecretField(
             ),
         )
         SettingsActionChip(stringResource(Res.string.settings_gemini_key_saved), onClick = onSave)
+    }
+}
+
+@Composable
+private fun PlanCard() {
+    val scope = rememberCoroutineScope()
+    val openPaywall = LocalOpenPaywall.current
+    val isPro by ProEntitlementManager.isPro.collectAsState()
+    var restoring by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<StringResource?>(null) }
+
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(VincentColors.Surface)
+            .border(1.dp, VincentColors.Border, RoundedCornerShape(13.dp)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            stringResource(if (isPro) Res.string.settings_plan_pro else Res.string.settings_plan_free),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.W800,
+            color = if (isPro) VincentColors.Accent else VincentColors.Fg,
+        )
+        Text(
+            if (isPro) stringResource(Res.string.settings_plan_pro_desc)
+            else stringResource(Res.string.settings_plan_bottles, Cellar.totalBottles(), FreeTier.BOTTLE_LIMIT),
+            fontSize = 12.sp,
+            color = VincentColors.Muted,
+        )
+        if (!isPro) SettingsActionChip(stringResource(Res.string.settings_plan_upgrade)) { openPaywall(PaywallReason.UPGRADE) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SettingsActionChip(stringResource(Res.string.settings_plan_restore)) {
+                if (restoring) return@SettingsActionChip
+                restoring = true
+                message = null
+                scope.launch {
+                    try {
+                        message = ProEntitlementManager.restorePurchases().restoreMessage()
+                    } finally {
+                        restoring = false
+                    }
+                }
+            }
+            if (restoring) {
+                Spacer(Modifier.width(10.dp))
+                CircularProgressIndicator(Modifier.size(16.dp), color = VincentColors.Accent, strokeWidth = 2.dp)
+            }
+        }
+        message?.let { Text(stringResource(it), fontSize = 12.sp, color = VincentColors.Muted) }
     }
 }
 

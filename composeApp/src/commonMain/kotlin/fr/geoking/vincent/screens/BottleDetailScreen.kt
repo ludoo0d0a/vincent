@@ -76,6 +76,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import fr.geoking.vincent.theme.MonoNumber
 import fr.geoking.vincent.theme.VincentColors
+import fr.geoking.vincent.ui.rememberBottleCapGate
 import fr.geoking.vincent.ui.BottlePhotosRow
 import fr.geoking.vincent.ui.BottleThumb
 import fr.geoking.vincent.ui.ColorTag
@@ -96,6 +97,7 @@ fun BottleDetailScreen(
     val qty = live.quantity
     val fav = live.favorite
     val aiEnabled = FeatureFlags.AI_ENABLED
+    val allowAdding = rememberBottleCapGate()
     val originsMapEnabled = FeatureFlags.ORIGINS_MAP_ENABLED
     val pairer = if (aiEnabled) foodPairer() else null
     val searcher = if (aiEnabled) priceSearcher() else null
@@ -454,7 +456,7 @@ fun BottleDetailScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 OutlinedButton(onClick = { Cellar.adjustQuantity(live.id, -1) }, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.detail_serve_minus)) }
                 Button(
-                    onClick = { Cellar.adjustQuantity(live.id, +1) },
+                    onClick = { if (allowAdding(1)) Cellar.adjustQuantity(live.id, +1) },
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(containerColor = VincentColors.Accent, contentColor = Color.White),
                 ) { Text(stringResource(Res.string.detail_add_plus)) }

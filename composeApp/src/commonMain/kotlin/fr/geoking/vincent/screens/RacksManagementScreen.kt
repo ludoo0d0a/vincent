@@ -25,6 +25,7 @@ import fr.geoking.vincent.ui.DataPreviewList
 import fr.geoking.vincent.ui.RedImportButton
 import fr.geoking.vincent.ui.DataScreenHeader
 import fr.geoking.vincent.ui.ImportStatusBanner
+import fr.geoking.vincent.ui.rememberBottleCapGate
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import vincent.composeapp.generated.resources.*
@@ -38,9 +39,14 @@ private sealed interface RackImportStatus {
 fun RacksManagementScreen(onBack: () -> Unit) {
     var importStatus by remember { mutableStateOf<RackImportStatus?>(null) }
     var busy by remember { mutableStateOf(false) }
+    val allowAdding = rememberBottleCapGate()
 
     val importCsv = rememberCsvImport(onLoading = { busy = it }) { text ->
         val result = CsvFormat.parse(text, wineLookup = PlocImport.wineLookup())
+        if (result.type == CsvFormat.ImportType.RACKS && !allowAdding(PlocImport.rackBottleDelta(result.referencedWines))) {
+            importStatus = null
+            return@rememberCsvImport
+        }
         importStatus = if (result.type == CsvFormat.ImportType.RACKS) {
             PlocImport.ensureBottlesFromRacks(result.referencedWines)
             Racks.import(result.racks)

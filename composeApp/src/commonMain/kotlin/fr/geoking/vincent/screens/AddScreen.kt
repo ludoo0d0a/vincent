@@ -103,6 +103,7 @@ import fr.geoking.vincent.ui.PlacementCellHighlight
 import fr.geoking.vincent.ui.PlacementRackGrid
 import fr.geoking.vincent.ui.SpeechTextInput
 import fr.geoking.vincent.ui.VCard
+import fr.geoking.vincent.ui.rememberBottleCapGate
 import fr.geoking.vincent.ui.AlcoholQuickPicker
 import fr.geoking.vincent.ui.QuickChipPicker
 import fr.geoking.vincent.ui.QuickRegionPicker
@@ -130,6 +131,7 @@ private sealed interface ScanMessage {
 @Composable
 fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, editingBottle: Bottle? = null) {
     val aiEnabled = FeatureFlags.AI_ENABLED
+    val allowAdding = rememberBottleCapGate()
     // V1 (AI off): open on the manual form. With AI: identify unless opened from a rack cell / edit.
     var mode by remember {
         mutableStateOf(
@@ -605,9 +607,12 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
         Button(
             onClick = {
                 ready?.let { b ->
-                    if (editingBottle != null) {
+                    val previous = editingBottle?.let { Cellar.bottle(it.id) ?: it }
+                    if (previous != null) {
+                        if (!allowAdding(b.quantity - previous.quantity)) return@let
                         Cellar.updateBottle(b)
                     } else {
+                        if (!allowAdding(b.quantity)) return@let
                         Cellar.addBottle(b)
                     }
                     // Place into the chosen empty rack cell, if any. The new cell is
@@ -659,9 +664,11 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
             confirmButton = {
                 TextButton(
                     onClick = {
-                        Cellar.adjustQuantity(b.id, 1)
                         cellarPick = null
-                        onClose()
+                        if (allowAdding(1)) {
+                            Cellar.adjustQuantity(b.id, 1)
+                            onClose()
+                        }
                     },
                 ) { Text(stringResource(Res.string.add_cellar_add_one)) }
             },

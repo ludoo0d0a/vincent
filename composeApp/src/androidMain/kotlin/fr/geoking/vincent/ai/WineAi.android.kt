@@ -45,7 +45,7 @@ object WineAiEngine : WineRecognizer, PriceEstimator, PriceSearcher, FoodPairer 
         estimate(bottle)?.let { est ->
             emit(PriceSearchResult(est.source.ifBlank { geminiLabel }, est.amountEur, "", true))
         }
-        val links = bottlePriceCompareLinks(bottle)
+        val links = bottlePriceCompareLinks(bottle, fr.geoking.vincent.data.AffiliateConfig())
         for (link in links) {
             val content = fetchText(link.url)
             if (content.isBlank()) {

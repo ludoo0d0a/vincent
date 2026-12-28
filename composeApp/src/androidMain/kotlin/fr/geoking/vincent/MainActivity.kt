@@ -34,6 +34,8 @@ import fr.geoking.vincent.data.cloudSyncOnReady
 import fr.geoking.vincent.data.initCloudSync
 import fr.geoking.vincent.data.loadBundledOriginCentroids
 import fr.geoking.vincent.data.loadBundledPopularGrapes
+import fr.geoking.vincent.data.startBilling
+import fr.geoking.vincent.data.stopBilling
 import fr.geoking.vincent.db.RoomAppellationRepository
 import fr.geoking.vincent.db.RoomCellarRepository
 import fr.geoking.vincent.db.RoomGrapeRepository
@@ -207,6 +209,7 @@ class MainActivity : ComponentActivity() {
         }
         FirebaseAppCheck.getInstance().installAppCheckProviderFactory(appCheckFactory)
 
+        startBilling(this)
         bootstrapAuth()
 
         inAppUpdateHelper.consumeLaunchIntent(intent)
@@ -279,6 +282,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         inAppUpdateHelper.unregister()
         Updater.triggerUpdate = null
+        stopBilling(this)
         super.onDestroy()
     }
 }

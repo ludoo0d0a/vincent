@@ -54,6 +54,7 @@ import fr.geoking.vincent.data.Appellations
 import fr.geoking.vincent.data.Suppliers
 import fr.geoking.vincent.data.Tastings
 import fr.geoking.vincent.data.PlocImport
+import fr.geoking.vincent.data.ProEntitlementManager
 import fr.geoking.vincent.data.PlocBundleResult
 import fr.geoking.vincent.data.VincentBackup
 import fr.geoking.vincent.data.VincentImportMode
@@ -73,6 +74,7 @@ import fr.geoking.vincent.ui.ImportStatusBanner
 import fr.geoking.vincent.ui.RedImportButton
 import fr.geoking.vincent.ui.SectionHeader
 import fr.geoking.vincent.ui.VCard
+import fr.geoking.vincent.ui.rememberBottleCapGate
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -115,6 +117,7 @@ fun DataManagementScreen(
     var importMode by remember { mutableStateOf(VincentImportMode.MERGE) }
     var showResetDialog by remember { mutableStateOf(false) }
     var showDemoDialog by remember { mutableStateOf(false) }
+    val allowAdding = rememberBottleCapGate()
 
     val exportSummary = stringResource(
         Res.string.vincent_backup_export_summary,
@@ -136,6 +139,10 @@ fun DataManagementScreen(
 
     val importPlocBundle = rememberPlocBundleImport(onLoading = { busy = it }) { files ->
         status = null
+        if (!ProEntitlementManager.hasProAccess() && !allowAdding(PlocImport.bundleBottleDelta(files))) {
+            plocImportStatus = null
+            return@rememberPlocBundleImport
+        }
         val result = PlocImport.applyBundle(files)
         plocImportStatus = if (result.isEmpty) PlocImportStatus.Empty else PlocImportStatus.Success(result)
     }

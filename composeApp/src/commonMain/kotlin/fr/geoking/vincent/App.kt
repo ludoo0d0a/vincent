@@ -28,6 +28,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -36,10 +37,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import vincent.composeapp.generated.resources.*
 import fr.geoking.vincent.data.Auth
+import fr.geoking.vincent.data.ProEntitlementManager
 import fr.geoking.vincent.data.ProvideAppLocale
 import fr.geoking.vincent.data.UpdateState
 import fr.geoking.vincent.data.rememberGoogleSignIn
@@ -59,8 +64,11 @@ import fr.geoking.vincent.screens.WinesManagementScreen
 import fr.geoking.vincent.screens.RacksManagementScreen
 import fr.geoking.vincent.screens.LogcatScreen
 import fr.geoking.vincent.screens.LoginScreen
+import fr.geoking.vincent.screens.PaywallScreen
 import fr.geoking.vincent.screens.RecentScreen
 import fr.geoking.vincent.screens.SettingsScreen
+import fr.geoking.vincent.ui.LocalOpenPaywall
+import fr.geoking.vincent.ui.PaywallReason
 import fr.geoking.vincent.screens.DataManagementScreen
 import fr.geoking.vincent.screens.RegionsManagementScreen
 import fr.geoking.vincent.screens.GrapesManagementScreen
@@ -140,7 +148,22 @@ fun App() = VincentTheme {
     )
 
     // System back button: while screens are stacked, pop instead of exiting.
-    NavBackHandler(enabled = loggedIn && stack.isNotEmpty()) { pop() }
+    // The paywall is layered above the current screen so an in-progress form survives.
+    var paywall by remember { mutableStateOf<PaywallReason?>(null) }
+    val focusManager = LocalFocusManager.current
+    val openPaywall: (PaywallReason) -> Unit = remember(focusManager) {
+        { reason ->
+            // Caps / paywall stay off until RevenueCat is configured (blank key = unrestricted).
+            if (ProEntitlementManager.isMonetizationActive()) {
+                focusManager.clearFocus()
+                paywall = reason
+            }
+        }
+    }
+
+    NavBackHandler(enabled = loggedIn && (stack.isNotEmpty() || paywall != null)) {
+        if (paywall != null) paywall = null else pop()
+    }
 
     Surface(color = VincentColors.Bg, modifier = Modifier.fillMaxSize()) {
       // Applies the user's chosen language to all string resources below.
@@ -148,6 +171,8 @@ fun App() = VincentTheme {
         // No fullscreen: keep all content within the system bars so the top
         // back button and the bottom navigation are never hidden behind them.
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
+          Box(Modifier.fillMaxSize().then(if (paywall != null) Modifier.clearAndSetSemantics {} else Modifier)) {
+          CompositionLocalProvider(LocalOpenPaywall provides openPaywall) {
             if (!loggedIn) {
                 LoginScreen(onGuest = { guest = true })
             } else when (val top = stack.lastOrNull()) {
@@ -165,8 +190,12 @@ fun App() = VincentTheme {
                     onOpenBottle = { stack.add(Dest.Detail(it)) },
                     onEditBottle = { stack.add(Dest.Edit(it)) },
                     onOpenRecent = { stack.add(Dest.Recent) },
-                    onAdd = { stack.add(Dest.Add()) },
-                    onAddToCell = { stack.add(Dest.Add(it)) },
+                    onAdd = {
+                        if (ProEntitlementManager.canAddBottles(1)) stack.add(Dest.Add()) else openPaywall(PaywallReason.BOTTLE_LIMIT)
+                    },
+                    onAddToCell = {
+                        if (ProEntitlementManager.canAddBottles(1)) stack.add(Dest.Add(it)) else openPaywall(PaywallReason.BOTTLE_LIMIT)
+                    },
                     onAccount = { stack.add(Dest.Account) },
                     onOpenOriginsMap = {
                         if (FeatureFlags.ORIGINS_MAP_ENABLED) stack.add(Dest.OriginsMap())
@@ -211,7 +240,7 @@ fun App() = VincentTheme {
                     onOpenDataManagement = { stack.add(Dest.DataManagement) },
                     onOpenSettings = { stack.add(Dest.Settings) },
                     onOpenBottle = { stack.add(Dest.Detail(it)) },
-                    onSignOut = { Auth.signOut(); guest = false; stack.clear() },
+                    onSignOut = { Auth.signOut(); guest = false; stack.clear(); paywall = null },
                 )
 
                 Dest.Settings -> SettingsScreen(
@@ -329,6 +358,14 @@ fun App() = VincentTheme {
                     onBack = { stack.clear() },
                     onOpenBottle = { stack.add(Dest.Detail(it)) },
                 )
+            }
+          }
+          }
+            paywall?.let { reason ->
+                // Blocks touches from reaching the screen underneath.
+                Box(Modifier.fillMaxSize().pointerInput(Unit) {}) {
+                    PaywallScreen(reason = reason, onClose = { paywall = null })
+                }
             }
             HttpDebugBar(
                 modifier = Modifier

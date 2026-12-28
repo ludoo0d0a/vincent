@@ -28,11 +28,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.stringResource
 import vincent.composeapp.generated.resources.*
+import fr.geoking.vincent.FeatureFlags
 import fr.geoking.vincent.data.Cellar
+import fr.geoking.vincent.data.CellarValuation
 import fr.geoking.vincent.data.CellarOrigins
 import fr.geoking.vincent.model.WineColor
 import fr.geoking.vincent.theme.VincentColors
@@ -40,7 +43,10 @@ import fr.geoking.vincent.ui.BrandAvatar
 import fr.geoking.vincent.ui.RecentRow
 import fr.geoking.vincent.ui.ScreenHeader
 import fr.geoking.vincent.ui.SectionHeader
+import fr.geoking.vincent.ui.ProCtaCard
 import fr.geoking.vincent.ui.VCard
+import fr.geoking.vincent.ui.hasProAccess
+import fr.geoking.vincent.ui.isMonetizationActive
 
 @Composable
 fun DashboardScreen(
@@ -66,6 +72,20 @@ fun DashboardScreen(
             }
             SectionHeader(stringResource(Res.string.breakdown_by_color), stringResource(Res.string.details))
             BreakdownCard()
+            if (isMonetizationActive()) {
+                if (hasProAccess()) {
+                    if (Cellar.totalBottles() > 0) {
+                        SectionHeader(stringResource(Res.string.valuation_title))
+                        ValuationCard()
+                    }
+                } else {
+                    ProCtaCard(
+                        title = stringResource(Res.string.pro_cta_valuation),
+                        description = stringResource(Res.string.pro_cta_valuation_desc),
+                        modifier = Modifier.padding(top = 10.dp),
+                    )
+                }
+            }
             if (fr.geoking.vincent.FeatureFlags.ORIGINS_MAP_ENABLED) {
                 OriginsCard(onClick = onOpenOriginsMap)
             }
@@ -119,6 +139,54 @@ private fun MiniStat(label: String, value: String, modifier: Modifier = Modifier
                     Text(" $suffix", color = VincentColors.Green, fontSize = 11.sp, fontWeight = FontWeight.W600, modifier = Modifier.padding(bottom = 2.dp))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ValuationCard() {
+    val v = CellarValuation.of(Cellar.bottles.toList())
+    VCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            ValuationRow(stringResource(Res.string.valuation_average), "${v.averageEur} €")
+            ValuationRow(stringResource(Res.string.valuation_median), "${v.medianEur} €")
+            v.topBottle?.let { b ->
+                ValuationRow(stringResource(Res.string.valuation_top), "${b.domain} · ${b.price} €")
+            }
+            if (v.unpricedReferences > 0) {
+                ValuationRow(stringResource(Res.string.valuation_unpriced), "${v.unpricedReferences}")
+            }
+            if (v.byColor.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(stringResource(Res.string.valuation_by_color), fontSize = 12.sp, fontWeight = FontWeight.W800, color = VincentColors.Fg)
+                v.byColor.forEach { ValuationBar(stringResource(it.key.label), it.valueEur, v.totalEur, it.key.glass) }
+                Spacer(Modifier.height(4.dp))
+                Text(stringResource(Res.string.valuation_by_region), fontSize = 12.sp, fontWeight = FontWeight.W800, color = VincentColors.Fg)
+                v.byRegion.forEach { ValuationBar(stringResource(it.key.label), it.valueEur, v.totalEur, VincentColors.Accent) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ValuationRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, fontSize = 12.sp, color = VincentColors.Muted, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(10.dp))
+        Text(value, fontSize = 12.sp, fontWeight = FontWeight.W700, color = VincentColors.Fg, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+    }
+}
+
+@Composable
+private fun ValuationBar(label: String, value: Int, total: Int, color: Color) {
+    val ratio = if (total > 0) value.toFloat() / total else 0f
+    Column {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, fontSize = 12.sp, color = VincentColors.Fg)
+            Text("$value € · ${(ratio * 100).toInt()} %", fontSize = 12.sp, fontWeight = FontWeight.W600, color = VincentColors.Fg)
+        }
+        Box(Modifier.fillMaxWidth().padding(top = 3.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(VincentColors.Surface2)) {
+            Box(Modifier.fillMaxWidth(ratio.coerceIn(0f, 1f)).height(5.dp).background(color))
         }
     }
 }

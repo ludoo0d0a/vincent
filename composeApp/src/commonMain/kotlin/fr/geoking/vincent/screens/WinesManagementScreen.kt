@@ -23,7 +23,13 @@ import fr.geoking.vincent.data.ProviderCapability
 import fr.geoking.vincent.data.WineDataSource
 import fr.geoking.vincent.data.rememberCsvExport
 import fr.geoking.vincent.data.rememberCsvImport
+import fr.geoking.vincent.data.FreeTier
+import fr.geoking.vincent.data.ValuedCsvExport
 import fr.geoking.vincent.theme.VincentColors
+import fr.geoking.vincent.ui.ProCtaCard
+import fr.geoking.vincent.ui.hasProAccess
+import fr.geoking.vincent.ui.isMonetizationActive
+import fr.geoking.vincent.ui.rememberBottleCapGate
 import fr.geoking.vincent.ui.ImportSourceButtons
 import fr.geoking.vincent.ui.DataExportCard
 import fr.geoking.vincent.ui.DataImportCard
@@ -47,6 +53,8 @@ fun WinesManagementScreen(onBack: () -> Unit) {
     var importStatus by remember { mutableStateOf<WineImportStatus?>(null) }
     var exportOk by remember { mutableStateOf<Boolean?>(null) }
     var busy by remember { mutableStateOf(false) }
+    val allowAdding = rememberBottleCapGate()
+    val proAccess = hasProAccess()
     val externalProviders = remember(FeatureFlags.AI_ENABLED) {
         if (FeatureFlags.AI_ENABLED) WineDataSource.supporting(ProviderCapability.LIST_WINES) else emptyList()
     }
@@ -54,6 +62,10 @@ fun WinesManagementScreen(onBack: () -> Unit) {
 
     val importCsv = rememberCsvImport(onLoading = { busy = it }) { text ->
         val result = CsvFormat.parse(text)
+        if (result.type == CsvFormat.ImportType.BOTTLES && !allowAdding(FreeTier.importDelta(Cellar.bottles, result.bottles))) {
+            importStatus = null
+            return@rememberCsvImport
+        }
         val count = if (result.type == CsvFormat.ImportType.BOTTLES) {
             Cellar.importBottles(result.bottles)
         } else 0
@@ -61,6 +73,10 @@ fun WinesManagementScreen(onBack: () -> Unit) {
     }
 
     val exportCsv = rememberCsvExport("vincent-vins.csv", { Cellar.exportCsv() }) { ok ->
+        exportOk = ok
+    }
+
+    val exportValued = rememberCsvExport("vincent-cave-valorisee.csv", { ValuedCsvExport.toCsv(Cellar.bottles.toList()) }) { ok ->
         exportOk = ok
     }
 
@@ -92,7 +108,9 @@ fun WinesManagementScreen(onBack: () -> Unit) {
                         importStatus = null
                         scope.launch {
                             val items = WineDataSource.listWines(provider.id)
-                            importStatus = if (items.isNotEmpty()) {
+                            importStatus = if (items.isNotEmpty() && !allowAdding(FreeTier.importDelta(Cellar.bottles, items))) {
+                                null
+                            } else if (items.isNotEmpty()) {
                                 WineImportStatus.Success(Cellar.importBottles(items), provider.displayName)
                             } else {
                                 WineImportStatus.ExternalEmpty
@@ -127,6 +145,23 @@ fun WinesManagementScreen(onBack: () -> Unit) {
                 buttonLabel = stringResource(Res.string.export_wines_button),
                 onExport = exportCsv,
             )
+
+            if (isMonetizationActive()) {
+                Spacer(Modifier.height(14.dp))
+                if (proAccess) {
+                    DataExportCard(
+                        title = stringResource(Res.string.export_valued_title),
+                        description = stringResource(Res.string.export_valued_desc),
+                        buttonLabel = stringResource(Res.string.export_valued_button),
+                        onExport = exportValued,
+                    )
+                } else {
+                    ProCtaCard(
+                        title = stringResource(Res.string.export_valued_title),
+                        description = stringResource(Res.string.export_valued_locked),
+                    )
+                }
+            }
 
             exportOk?.let { ok ->
                 Spacer(Modifier.height(14.dp))

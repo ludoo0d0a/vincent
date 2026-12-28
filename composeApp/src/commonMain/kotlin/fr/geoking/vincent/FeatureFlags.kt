@@ -33,4 +33,11 @@ object FeatureFlags {
      * Driven by `CLOUD_SYNC` in local.properties / Gradle / env (default: false).
      */
     val CLOUD_SYNC: Boolean get() = Features.cloudSync
+
+    /**
+     * V1.1 monetization master switch (default: true). Runtime caps and Pro
+     * gates also require a configured RevenueCat key — see
+     * [fr.geoking.vincent.data.BillingManager.isMonetizationActive].
+     */
+    val MONETIZATION_ENABLED: Boolean get() = Features.monetizationEnabled
 }
