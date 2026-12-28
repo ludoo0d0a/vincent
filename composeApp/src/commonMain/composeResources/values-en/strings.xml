@@ -486,6 +486,40 @@
     <string name="settings_language_section">Language</string>
     <string name="settings_language_system">System default</string>
 
+    <string name="settings_section_plan">Subscription</string>
+    <string name="settings_plan_free">Free · %1$d/%2$d bottles</string>
+    <string name="settings_plan_pro">Vincent Pro</string>
+    <string name="settings_plan_upgrade">Upgrade to Vincent Pro</string>
+    <string name="settings_plan_restore">Restore purchases</string>
+    <string name="settings_plan_restore_ok">Purchases restored.</string>
+    <string name="settings_plan_restore_none">No purchases to restore.</string>
+    <string name="settings_plan_restore_unavailable">Purchases unavailable right now.</string>
+
+    <string name="paywall_title">Vincent Pro</string>
+    <string name="paywall_hero_title">Go Vincent Pro</string>
+    <string name="paywall_hero_subtitle">Unlock an unlimited cellar and valuation tools.</string>
+    <string name="paywall_benefit_unlimited">Unlimited bottles</string>
+    <string name="paywall_benefit_valuation">Advanced cellar valuation and stats</string>
+    <string name="paywall_benefit_export">Valued export (CSV with estimates)</string>
+    <string name="paywall_benefit_support">Support the Vincent project</string>
+    <string name="paywall_choose_plan">Choose a plan</string>
+    <string name="paywall_best_value">Best value</string>
+    <string name="paywall_subscribe">Continue</string>
+    <string name="paywall_restore">Restore purchases</string>
+    <string name="paywall_restore_success">Purchases restored.</string>
+    <string name="paywall_purchase_unavailable">Purchases unavailable (Play / RevenueCat not configured).</string>
+    <string name="paywall_prices_fallback_hint">Indicative prices — Play Store prices appear once the store is configured.</string>
+    <string name="paywall_legal">Terms of use and privacy</string>
+
+    <string name="free_tier_limit_title">Free plan limit</string>
+    <string name="free_tier_limit_message">The free plan is limited to %1$d bottles. Upgrade to Vincent Pro to continue.</string>
+    <string name="free_tier_see_pro">See Vincent Pro</string>
+
+    <string name="pro_cta_valuation">Detailed valuation — Vincent Pro</string>
+    <string name="pro_cta_export">Valued export — Vincent Pro</string>
+    <string name="export_valued_button">Valued export (Pro)</string>
+    <string name="export_valued_locked">Available with Vincent Pro</string>
+
     <string name="log_empty">No logs</string>
     <string name="log_no_result">No result</string>
     <string name="debug_clear_logs_confirm_title">Clear logs?</string>

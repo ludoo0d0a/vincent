@@ -26,4 +26,19 @@ expect object Features {
 
     /** Master switch for Firestore cloud sync when signed in with Google. */
     val cloudSync: Boolean
+
+    /**
+     * Master switch for V1.1 monetization (free-tier cap, paywall, Pro gates).
+     * When false, bottle caps and upgrade CTAs are disabled.
+     */
+    val monetizationEnabled: Boolean
+
+    /** RevenueCat Google API key (blank = unconfigured free fallback). */
+    val revenueCatGoogleApiKey: String
+
+    /** Optional Amazon Associates tag for comparator links (blank = none). */
+    val affiliateAmazonTag: String
+
+    /** Optional Wine-Searcher partner id for comparator links (blank = none). */
+    val affiliateWineSearcherId: String
 }

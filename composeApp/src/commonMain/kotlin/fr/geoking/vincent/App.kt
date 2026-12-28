@@ -61,6 +61,7 @@ import fr.geoking.vincent.screens.LogcatScreen
 import fr.geoking.vincent.screens.LoginScreen
 import fr.geoking.vincent.screens.RecentScreen
 import fr.geoking.vincent.screens.SettingsScreen
+import fr.geoking.vincent.screens.PaywallScreen
 import fr.geoking.vincent.screens.DataManagementScreen
 import fr.geoking.vincent.screens.RegionsManagementScreen
 import fr.geoking.vincent.screens.GrapesManagementScreen
@@ -91,6 +92,7 @@ private sealed interface Dest {
     data class Edit(val bottle: Bottle) : Dest
     data object Account : Dest
     data object Settings : Dest
+    data object Paywall : Dest
     data object DataManagement : Dest
     data object Recent : Dest
     data object WinesManagement : Dest
@@ -176,6 +178,7 @@ fun App() = VincentTheme {
                         if (FeatureFlags.AR_ENABLED) stack.add(Dest.Ar(it))
                     },
                     onEditRack = { stack.add(Dest.RackEdit(it)) },
+                    onOpenPaywall = { stack.add(Dest.Paywall) },
                 )
 
                 is Dest.Detail -> BottleDetailScreen(
@@ -184,6 +187,7 @@ fun App() = VincentTheme {
                     onEdit = { stack.add(Dest.Edit(it)) },
                     onOpenTastings = { stack.add(Dest.BottleTastings(it)) },
                     onMove = { stack.add(Dest.Placement(it)) },
+                    onOpenPaywall = { stack.add(Dest.Paywall) },
                     onOpenOnMap = { b ->
                         if (FeatureFlags.ORIGINS_MAP_ENABLED) {
                             val key = fr.geoking.vincent.data.OriginGeocoder.resolveOrigin(b).key
@@ -192,7 +196,11 @@ fun App() = VincentTheme {
                     },
                 )
 
-                is Dest.Add -> AddScreen(onClose = { stack.clear() }, initialPlacement = top.placement)
+                is Dest.Add -> AddScreen(
+                    onClose = { stack.clear() },
+                    initialPlacement = top.placement,
+                    onOpenPaywall = { stack.add(Dest.Paywall) },
+                )
 
                 is Dest.Edit -> BottleEditScreen(
                     bottle = top.bottle,
@@ -218,6 +226,12 @@ fun App() = VincentTheme {
                     onBack = { stack.clear() },
                     onOpenLogcat = { stack.add(Dest.Logcat) },
                     onOpenDataManagement = { stack.add(Dest.DataManagement) },
+                    onOpenPaywall = { stack.add(Dest.Paywall) },
+                )
+
+                Dest.Paywall -> PaywallScreen(
+                    onBack = ::pop,
+                    onUnlocked = { stack.clear() },
                 )
 
                 Dest.DataManagement -> DataManagementScreen(
@@ -238,7 +252,10 @@ fun App() = VincentTheme {
                     },
                 )
 
-                Dest.WinesManagement -> WinesManagementScreen(onBack = ::pop)
+                Dest.WinesManagement -> WinesManagementScreen(
+                    onBack = ::pop,
+                    onOpenPaywall = { stack.add(Dest.Paywall) },
+                )
                 Dest.RacksManagement -> RacksManagementScreen(onBack = ::pop)
                 Dest.RegionsManagement -> {
                     if (FeatureFlags.REFERENCE_CATALOGS_ENABLED) {
@@ -322,7 +339,8 @@ fun App() = VincentTheme {
 
                 is Dest.Placement -> AddScreen(
                     onClose = { stack.removeAt(stack.lastIndex) },
-                    editingBottle = top.bottle
+                    editingBottle = top.bottle,
+                    onOpenPaywall = { stack.add(Dest.Paywall) },
                 )
 
                 Dest.Recent -> RecentScreen(
@@ -411,6 +429,7 @@ private fun MainScaffold(
     onOpenDataManagement: () -> Unit,
     onOpenAr: (Int) -> Unit,
     onEditRack: (Int) -> Unit,
+    onOpenPaywall: () -> Unit,
 ) {
     Scaffold(
         containerColor = VincentColors.Bg,
@@ -456,6 +475,7 @@ private fun MainScaffold(
                 onOpenRecent = onOpenRecent,
                 onAccount = onAccount,
                 onOpenOriginsMap = onOpenOriginsMap,
+                onOpenPaywall = onOpenPaywall,
             )
             Tab.CELLAR -> CellarScreen(
                 content,

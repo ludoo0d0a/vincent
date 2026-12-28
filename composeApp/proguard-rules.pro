@@ -91,6 +91,12 @@
 -keep class com.google.crypto.tink.** { *; }
 -dontwarn com.google.crypto.tink.**
 
+# --- RevenueCat / Play Billing ---
+-keep class com.revenuecat.purchases.** { *; }
+-dontwarn com.revenuecat.purchases.**
+-keep class com.android.billingclient.** { *; }
+-dontwarn com.android.billingclient.**
+
 # --- App entry / BuildConfig ---
 -keep class fr.geoking.vincent.MainActivity { *; }
 -keep class fr.geoking.vincent.BuildConfig { *; }

@@ -29,11 +29,13 @@ import androidx.compose.material.icons.filled.LocalBar
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,6 +63,8 @@ import fr.geoking.vincent.ai.foodPairer
 import fr.geoking.vincent.ai.priceSearcher
 import fr.geoking.vincent.ai.rememberPhotoCapture
 import fr.geoking.vincent.data.Cellar
+import fr.geoking.vincent.data.FreeTier
+import fr.geoking.vincent.data.ProEntitlementManager
 import fr.geoking.vincent.data.Tastings
 import fr.geoking.vincent.data.bottlePriceCompareLinks
 import fr.geoking.vincent.data.rememberLabelImageSaver
@@ -91,6 +95,7 @@ fun BottleDetailScreen(
     onOpenTastings: (Bottle) -> Unit,
     onMove: (Bottle) -> Unit,
     onOpenOnMap: (Bottle) -> Unit = {},
+    onOpenPaywall: () -> Unit = {},
 ) {
     val live = Cellar.bottle(bottle.id) ?: bottle
     val qty = live.quantity
@@ -114,6 +119,7 @@ fun BottleDetailScreen(
     var pairingBusy by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
     var searchResults by remember { mutableStateOf<List<PriceSearchResult>>(emptyList()) }
+    var showFreeTierLimit by remember { mutableStateOf(false) }
 
     val uriHandler = LocalUriHandler.current
     val compareLinks = remember(live.domain, live.vintage, live.appellation) { bottlePriceCompareLinks(live) }
@@ -454,13 +460,46 @@ fun BottleDetailScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 OutlinedButton(onClick = { Cellar.adjustQuantity(live.id, -1) }, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.detail_serve_minus)) }
                 Button(
-                    onClick = { Cellar.adjustQuantity(live.id, +1) },
+                    onClick = {
+                        if (ProEntitlementManager.wouldExceedCap(1)) {
+                            showFreeTierLimit = true
+                        } else {
+                            Cellar.adjustQuantity(live.id, +1)
+                        }
+                    },
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(containerColor = VincentColors.Accent, contentColor = Color.White),
                 ) { Text(stringResource(Res.string.detail_add_plus)) }
             }
             Spacer(Modifier.height(8.dp))
         }
+    }
+
+    if (showFreeTierLimit) {
+        AlertDialog(
+            onDismissRequest = { showFreeTierLimit = false },
+            title = { Text(stringResource(Res.string.free_tier_limit_title)) },
+            text = {
+                Text(
+                    stringResource(Res.string.free_tier_limit_message, FreeTier.BOTTLE_LIMIT),
+                    fontSize = 13.sp,
+                    color = VincentColors.Fg,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showFreeTierLimit = false
+                        onOpenPaywall()
+                    },
+                ) { Text(stringResource(Res.string.free_tier_see_pro)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFreeTierLimit = false }) {
+                    Text(stringResource(Res.string.cellar_action_cancel))
+                }
+            },
+        )
     }
 }
 

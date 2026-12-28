@@ -76,6 +76,8 @@ import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.stringResource
 import vincent.composeapp.generated.resources.*
 import fr.geoking.vincent.data.Cellar
+import fr.geoking.vincent.data.FreeTier
+import fr.geoking.vincent.data.ProEntitlementManager
 import fr.geoking.vincent.data.Racks
 import fr.geoking.vincent.data.WineDataSource
 import fr.geoking.vincent.data.WineEnrichment
@@ -128,8 +130,14 @@ private sealed interface ScanMessage {
 }
 
 @Composable
-fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, editingBottle: Bottle? = null) {
+fun AddScreen(
+    onClose: () -> Unit,
+    initialPlacement: RackPlacement? = null,
+    editingBottle: Bottle? = null,
+    onOpenPaywall: () -> Unit = {},
+) {
     val aiEnabled = FeatureFlags.AI_ENABLED
+    var showFreeTierLimit by remember { mutableStateOf(false) }
     // V1 (AI off): open on the manual form. With AI: identify unless opened from a rack cell / edit.
     var mode by remember {
         mutableStateOf(
@@ -606,8 +614,18 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
             onClick = {
                 ready?.let { b ->
                     if (editingBottle != null) {
+                        val delta = b.quantity - editingBottle.quantity
+                        if (delta > 0 && ProEntitlementManager.wouldExceedCap(delta)) {
+                            showFreeTierLimit = true
+                            return@let
+                        }
                         Cellar.updateBottle(b)
                     } else {
+                        val adding = b.quantity.coerceAtLeast(1)
+                        if (ProEntitlementManager.wouldExceedCap(adding)) {
+                            showFreeTierLimit = true
+                            return@let
+                        }
                         Cellar.addBottle(b)
                     }
                     // Place into the chosen empty rack cell, if any. The new cell is
@@ -659,9 +677,14 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
             confirmButton = {
                 TextButton(
                     onClick = {
-                        Cellar.adjustQuantity(b.id, 1)
-                        cellarPick = null
-                        onClose()
+                        if (ProEntitlementManager.wouldExceedCap(1)) {
+                            cellarPick = null
+                            showFreeTierLimit = true
+                        } else {
+                            Cellar.adjustQuantity(b.id, 1)
+                            cellarPick = null
+                            onClose()
+                        }
                     },
                 ) { Text(stringResource(Res.string.add_cellar_add_one)) }
             },
@@ -687,6 +710,33 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
                     TextButton(onClick = { cellarPick = null }) {
                         Text(stringResource(Res.string.cellar_action_cancel))
                     }
+                }
+            },
+        )
+    }
+
+    if (showFreeTierLimit) {
+        AlertDialog(
+            onDismissRequest = { showFreeTierLimit = false },
+            title = { Text(stringResource(Res.string.free_tier_limit_title)) },
+            text = {
+                Text(
+                    stringResource(Res.string.free_tier_limit_message, FreeTier.BOTTLE_LIMIT),
+                    fontSize = 13.sp,
+                    color = VincentColors.Fg,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showFreeTierLimit = false
+                        onOpenPaywall()
+                    },
+                ) { Text(stringResource(Res.string.free_tier_see_pro)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFreeTierLimit = false }) {
+                    Text(stringResource(Res.string.cellar_action_cancel))
                 }
             },
         )

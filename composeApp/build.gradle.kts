@@ -98,6 +98,7 @@ kotlin {
             implementation(libs.google.mediapipe.tasks.genai)
             implementation(libs.androidx.security.crypto)
             implementation(libs.osmdroid.android)
+            implementation(libs.revenuecat.purchases)
         }
     }
 }
@@ -108,10 +109,13 @@ android {
 
     // deepboof:io (via BoofCV) pulls protobuf-java, which clashes with Firestore's protobuf-javalite.
     // Keep it on androidLintTool: lint's GooglePlaySdkIndex needs protobuf-java.
+    // fuel-android (via SceneView) pulls kotlin-android-extensions-runtime, which clashes with
+    // kotlin-parcelize-runtime from RevenueCat.
     configurations.configureEach {
         if (name != "androidLintTool") {
             exclude(group = "com.google.protobuf", module = "protobuf-java")
         }
+        exclude(group = "org.jetbrains.kotlin", module = "kotlin-android-extensions-runtime")
     }
 
     defaultConfig {
@@ -134,6 +138,13 @@ android {
         // Cloud Firestore sync (bottles/racks/…). Optional CLOUD_SYNC in
         // local.properties / CI env (true|false); defaults to disabled.
         buildConfigField("Boolean", "CLOUD_SYNC", secret("CLOUD_SYNC").ifBlank { "false" })
+        // V1.1 monetization (RevenueCat). Blank API key → free fallback, no crash.
+        // MONETIZATION_ENABLED defaults on; set false to disable free-tier caps / paywall.
+        buildConfigField("String", "REVENUECAT_GOOGLE_API_KEY", "\"${secret("REVENUECAT_GOOGLE_API_KEY")}\"")
+        buildConfigField("Boolean", "MONETIZATION_ENABLED", secret("MONETIZATION_ENABLED").ifBlank { "true" })
+        // Optional affiliate IDs for price-comparator links (blank = clean non-affiliate URLs).
+        buildConfigField("String", "AFFILIATE_AMAZON_TAG", "\"${secret("AFFILIATE_AMAZON_TAG")}\"")
+        buildConfigField("String", "AFFILIATE_WINE_SEARCHER_ID", "\"${secret("AFFILIATE_WINE_SEARCHER_ID")}\"")
         // Wine data provider credentials/source. "xxx" placeholders mean "not
         // configured": the matching providers stay inert until a real value is set
         // via local.properties / gradle properties / CI env.

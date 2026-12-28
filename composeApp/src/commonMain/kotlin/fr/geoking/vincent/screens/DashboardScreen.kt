@@ -2,6 +2,7 @@ package fr.geoking.vincent.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,8 +35,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.stringResource
 import vincent.composeapp.generated.resources.*
+import fr.geoking.vincent.FeatureFlags
 import fr.geoking.vincent.data.Cellar
 import fr.geoking.vincent.data.CellarOrigins
+import fr.geoking.vincent.data.ProEntitlementManager
 import fr.geoking.vincent.model.WineColor
 import fr.geoking.vincent.theme.VincentColors
 import fr.geoking.vincent.ui.BrandAvatar
@@ -49,7 +54,11 @@ fun DashboardScreen(
     onOpenRecent: () -> Unit,
     onAccount: () -> Unit,
     onOpenOriginsMap: () -> Unit,
+    onOpenPaywall: () -> Unit = {},
 ) {
+    val isPro by ProEntitlementManager.isPro.collectAsState()
+    val showProCta = FeatureFlags.MONETIZATION_ENABLED && !isPro
+
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         ScreenHeader(
             title = stringResource(Res.string.my_cellar),
@@ -59,6 +68,10 @@ fun DashboardScreen(
 
         Column(Modifier.padding(horizontal = 16.dp)) {
             HeroStat()
+            if (showProCta) {
+                Spacer(Modifier.height(10.dp))
+                ProValuationCta(onClick = onOpenPaywall)
+            }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MiniStat(stringResource(Res.string.avg_price), "${Cellar.averagePrice()} €", Modifier.weight(1f))
@@ -97,6 +110,35 @@ private fun HeroStat() {
                 HeroFig("${Cellar.readyToDrink()}", stringResource(Res.string.ready_to_drink))
             }
         }
+    }
+}
+
+@Composable
+private fun ProValuationCta(onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(13.dp))
+            .background(VincentColors.Surface)
+            .border(1.dp, VincentColors.Border, RoundedCornerShape(13.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            stringResource(Res.string.pro_cta_valuation),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.W600,
+            color = VincentColors.Fg,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            stringResource(Res.string.settings_plan_upgrade),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.W700,
+            color = VincentColors.Accent,
+        )
     }
 }
 

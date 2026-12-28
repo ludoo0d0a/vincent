@@ -502,6 +502,40 @@
     <string name="settings_language_section">Langue</string>
     <string name="settings_language_system">Langue du système</string>
 
+    <string name="settings_section_plan">Abonnement</string>
+    <string name="settings_plan_free">Gratuit · %1$d/%2$d bouteilles</string>
+    <string name="settings_plan_pro">Vincent Pro</string>
+    <string name="settings_plan_upgrade">Passer à Vincent Pro</string>
+    <string name="settings_plan_restore">Restaurer mes achats</string>
+    <string name="settings_plan_restore_ok">Achats restaurés.</string>
+    <string name="settings_plan_restore_none">Aucun achat à restaurer.</string>
+    <string name="settings_plan_restore_unavailable">Achats indisponibles pour le moment.</string>
+
+    <string name="paywall_title">Vincent Pro</string>
+    <string name="paywall_hero_title">Passez à Vincent Pro</string>
+    <string name="paywall_hero_subtitle">Débloquez une cave sans limite et les outils de valorisation.</string>
+    <string name="paywall_benefit_unlimited">Bouteilles illimitées</string>
+    <string name="paywall_benefit_valuation">Valorisation et statistiques avancées de cave</string>
+    <string name="paywall_benefit_export">Export valorisé (CSV avec estimations)</string>
+    <string name="paywall_benefit_support">Soutien au projet Vincent</string>
+    <string name="paywall_choose_plan">Choisir une formule</string>
+    <string name="paywall_best_value">Meilleur rapport</string>
+    <string name="paywall_subscribe">Continuer</string>
+    <string name="paywall_restore">Restaurer mes achats</string>
+    <string name="paywall_restore_success">Achats restaurés.</string>
+    <string name="paywall_purchase_unavailable">Achats indisponibles (configuration Play / RevenueCat manquante).</string>
+    <string name="paywall_prices_fallback_hint">Prix indicatifs — les tarifs Play Store s\'afficheront une fois la boutique configurée.</string>
+    <string name="paywall_legal">Conditions d\'utilisation et confidentialité</string>
+
+    <string name="free_tier_limit_title">Limite du plan gratuit</string>
+    <string name="free_tier_limit_message">Le plan gratuit est limité à %1$d bouteilles. Passez à Vincent Pro pour continuer.</string>
+    <string name="free_tier_see_pro">Voir Vincent Pro</string>
+
+    <string name="pro_cta_valuation">Valorisation détaillée — Vincent Pro</string>
+    <string name="pro_cta_export">Export valorisé — Vincent Pro</string>
+    <string name="export_valued_button">Exporter valorisé (Pro)</string>
+    <string name="export_valued_locked">Disponible avec Vincent Pro</string>
+
     <string name="log_empty">Aucun log</string>
     <string name="log_no_result">Aucun résultat</string>
 

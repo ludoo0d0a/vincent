@@ -18,6 +18,7 @@ import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import fr.geoking.tools.inappupdate.UpdateNotificationSpec
 import fr.geoking.vincent.data.Appellations
+import fr.geoking.vincent.data.BillingManager
 import fr.geoking.vincent.data.Cellar
 import fr.geoking.vincent.data.CloudSyncRepos
 import fr.geoking.vincent.data.Grapes
@@ -165,6 +166,8 @@ class MainActivity : ComponentActivity() {
         val appellationRepo = RoomAppellationRepository(db.appellationDao())
 
         Settings.init(applicationContext)
+        BillingManager.bindActivity(this)
+        BillingManager.start()
         if (fr.geoking.vincent.BuildConfig.AI_ENABLED) {
             fr.geoking.vincent.ai.GemmaModel.init(applicationContext)
             fr.geoking.vincent.ai.GemmaLlm.init(applicationContext)

@@ -19,6 +19,7 @@ actual fun bootstrapAuth() {
         authScope.launch {
             Auth.account = user?.toGoogleAccount()
             cloudSyncOnAuthChanged(user?.uid)
+            BillingManager.syncUser(user?.uid)
         }
     }
 }

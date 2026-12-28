@@ -177,6 +177,10 @@ Resolved by the `secret()` function in `composeApp/build.gradle.kts`, in order:
 | `ORIGINS_MAP_ENABLED` | Origins map (carte des origines) | `false` |
 | `REFERENCE_CATALOGS_ENABLED` | Reference catalogues (cépages / appellations / régions) | `false` |
 | `CLOUD_SYNC` | Firestore cloud sync feature flag | `false` |
+| `MONETIZATION_ENABLED` | Free-tier cap + Pro paywall (V1.1) | `true` |
+| `REVENUECAT_GOOGLE_API_KEY` | RevenueCat public Google API key | blank (free fallback) |
+| `AFFILIATE_AMAZON_TAG` | Optional Amazon Associates tag for comparator links | blank |
+| `AFFILIATE_WINE_SEARCHER_ID` | Optional Wine-Searcher partner id | blank |
 
 Keys present in `local.properties` but **not read by the app code** (used by CI/deploy or to integrate):
 `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `NETLIFY_TOKEN`.
@@ -220,6 +224,11 @@ Keys present in `local.properties` but **not read by the app code** (used by CI/
   **not** expose AI/LLM recognition, price estimation, generative food pairings,
   AR cellar, or the origins map. Code for those paths remains in the tree for later
   releases; gate via `FeatureFlags` / `BuildConfig`.
+- **V1.1 monetization (RevenueCat).** Free tier = **50 bottles** total (quantity sum);
+  Pro (`entitlement` id `pro`) unlocks unlimited bottles, valued CSV export, and
+  upgrade CTAs. Configure `REVENUECAT_GOOGLE_API_KEY` (blank → crash-safe free
+  fallback with FR price copy). Optional affiliate tags stay blank until real IDs
+  are set. No AI/LLM on the paywall.
 - **Barcode (wired, V1).** `ai/Barcode.kt` (expect) + `Barcode.android.kt`: **Google Code
   Scanner** (`play-services-code-scanner`, no camera permission, module preloaded via
   the manifest `mlkit.vision.DEPENDENCIES` meta-data) reads the EAN/UPC. `data/ProductLookup.kt`
