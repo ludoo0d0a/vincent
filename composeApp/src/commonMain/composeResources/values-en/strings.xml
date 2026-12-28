@@ -739,4 +739,20 @@
     <string name="export_valued_desc">CSV with each reference\'s value and a cellar summary.</string>
     <string name="export_valued_button">Export valued CSV</string>
     <string name="export_valued_locked">Available with Vincent Pro: value per reference and cellar summary.</string>
+
+    <!-- Food & wine pairings (offline) -->
+    <string name="pairings_title">Which wine for my dish?</string>
+    <string name="pairings_subtitle">Food &amp; wine pairings · 100% offline</string>
+    <string name="pairings_search_placeholder">Beef, salmon, raclette, chocolate…</string>
+    <string name="pairings_hint">Search for a dish or pick a category to see matching bottles from your cellar and recommended wine styles.</string>
+    <string name="pairings_cellar_section">In your cellar</string>
+    <string name="pairings_cellar_empty">No matching bottles in your cellar yet.</string>
+    <string name="pairings_styles_section">Recommended wine styles</string>
+    <string name="pairings_in_stock">×%1$d in stock</string>
+    <string name="pairings_out_of_stock">Out of stock</string>
+    <string name="pairings_suggested_label">Suggestions</string>
+    <string name="dashboard_pairings_title">Food &amp; wine pairings</string>
+    <string name="dashboard_pairings_subtitle">Which wine for your dish?</string>
+    <string name="dashboard_pairings_action">Open</string>
+    <string name="detail_pairings_auto">Automatic suggestions</string>
 </resources>

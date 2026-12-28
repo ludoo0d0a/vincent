@@ -55,6 +55,7 @@ fun DashboardScreen(
     onOpenRecent: () -> Unit,
     onAccount: () -> Unit,
     onOpenOriginsMap: () -> Unit,
+    onOpenFoodPairings: () -> Unit = {},
 ) {
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         ScreenHeader(
@@ -72,6 +73,7 @@ fun DashboardScreen(
             }
             SectionHeader(stringResource(Res.string.breakdown_by_color), stringResource(Res.string.details))
             BreakdownCard()
+            PairingsCard(onClick = onOpenFoodPairings)
             if (isMonetizationActive()) {
                 if (hasProAccess()) {
                     if (Cellar.totalBottles() > 0) {
@@ -187,6 +189,38 @@ private fun ValuationBar(label: String, value: Int, total: Int, color: Color) {
         }
         Box(Modifier.fillMaxWidth().padding(top = 3.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(VincentColors.Surface2)) {
             Box(Modifier.fillMaxWidth(ratio.coerceIn(0f, 1f)).height(5.dp).background(color))
+        }
+    }
+}
+
+@Composable
+private fun PairingsCard(onClick: () -> Unit) {
+    VCard(Modifier.fillMaxWidth().padding(top = 10.dp).clickable(onClick = onClick)) {
+        Row(
+            Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(Res.string.dashboard_pairings_title),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.W700,
+                    color = VincentColors.Fg,
+                )
+                Text(
+                    stringResource(Res.string.dashboard_pairings_subtitle),
+                    fontSize = 11.sp,
+                    color = VincentColors.Muted,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+            }
+            Text(
+                stringResource(Res.string.dashboard_pairings_action),
+                fontSize = 11.sp,
+                color = VincentColors.Accent,
+                fontWeight = FontWeight.W600,
+            )
         }
     }
 }

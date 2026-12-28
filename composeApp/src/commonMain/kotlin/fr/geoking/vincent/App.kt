@@ -60,6 +60,7 @@ import fr.geoking.vincent.screens.BottleTastingsScreen
 import fr.geoking.vincent.screens.BottlesScreen
 import fr.geoking.vincent.screens.CellarScreen
 import fr.geoking.vincent.screens.DashboardScreen
+import fr.geoking.vincent.screens.FoodPairingsScreen
 import fr.geoking.vincent.screens.WinesManagementScreen
 import fr.geoking.vincent.screens.RacksManagementScreen
 import fr.geoking.vincent.screens.LogcatScreen
@@ -122,6 +123,7 @@ private sealed interface Dest {
     /** Screen listing the tastings recorded for [bottle]. */
     data class BottleTastings(val bottle: Bottle) : Dest
     data class Placement(val bottle: Bottle) : Dest
+    data object FoodPairings : Dest
 }
 
 @Composable
@@ -200,6 +202,7 @@ fun App() = VincentTheme {
                     onOpenOriginsMap = {
                         if (FeatureFlags.ORIGINS_MAP_ENABLED) stack.add(Dest.OriginsMap())
                     },
+                    onOpenFoodPairings = { stack.add(Dest.FoodPairings) },
                     onOpenDataManagement = { stack.add(Dest.DataManagement) },
                     onOpenAr = {
                         if (FeatureFlags.AR_ENABLED) stack.add(Dest.Ar(it))
@@ -358,6 +361,11 @@ fun App() = VincentTheme {
                     onBack = { stack.clear() },
                     onOpenBottle = { stack.add(Dest.Detail(it)) },
                 )
+
+                Dest.FoodPairings -> FoodPairingsScreen(
+                    onBack = ::pop,
+                    onOpenBottle = { stack.add(Dest.Detail(it)) },
+                )
             }
           }
           }
@@ -445,6 +453,7 @@ private fun MainScaffold(
     onAddToCell: (RackPlacement) -> Unit,
     onAccount: () -> Unit,
     onOpenOriginsMap: () -> Unit,
+    onOpenFoodPairings: () -> Unit,
     onOpenDataManagement: () -> Unit,
     onOpenAr: (Int) -> Unit,
     onEditRack: (Int) -> Unit,
@@ -493,6 +502,7 @@ private fun MainScaffold(
                 onOpenRecent = onOpenRecent,
                 onAccount = onAccount,
                 onOpenOriginsMap = onOpenOriginsMap,
+                onOpenFoodPairings = onOpenFoodPairings,
             )
             Tab.CELLAR -> CellarScreen(
                 content,

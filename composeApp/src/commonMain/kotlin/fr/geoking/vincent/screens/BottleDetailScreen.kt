@@ -466,10 +466,27 @@ fun BottleDetailScreen(
                 if (live.pairingNotes.isNotBlank()) {
                     Text(live.pairingNotes, fontSize = 12.sp, color = VincentColors.Muted, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp))
                 }
-                val all = (live.pairings + suggested).distinct()
-                all.chunked(2).forEach { rowItems ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(top = 7.dp)) {
-                        rowItems.forEach { Pairing(it) }
+                val offlineSuggestions = remember(live.id, live.color, live.category, live.grapes, live.appellation, live.sugarLevel, live.pairings) {
+                    fr.geoking.vincent.data.FoodPairingEngine.suggestPairings(live)
+                }
+                // Manual pairings first, then offline engine, then optional AI — case-insensitive dedupe.
+                val all = (live.pairings + offlineSuggestions + suggested)
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinctBy { it.lowercase() }
+                if (all.isNotEmpty()) {
+                    if (live.pairings.isEmpty() && offlineSuggestions.isNotEmpty()) {
+                        Text(
+                            stringResource(Res.string.detail_pairings_auto),
+                            fontSize = 10.5.sp,
+                            color = VincentColors.Muted,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                    all.chunked(2).forEach { rowItems ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(top = 7.dp)) {
+                            rowItems.forEach { Pairing(it) }
+                        }
                     }
                 }
                 if (aiEnabled && pairer != null) {
