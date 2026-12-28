@@ -16,6 +16,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import fr.geoking.vincent.FeatureFlags
 import fr.geoking.vincent.data.Cellar
 import fr.geoking.vincent.data.CsvFormat
 import fr.geoking.vincent.data.ProviderCapability
@@ -46,7 +47,9 @@ fun WinesManagementScreen(onBack: () -> Unit) {
     var importStatus by remember { mutableStateOf<WineImportStatus?>(null) }
     var exportOk by remember { mutableStateOf<Boolean?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val externalProviders = remember { WineDataSource.supporting(ProviderCapability.LIST_WINES) }
+    val externalProviders = remember(FeatureFlags.AI_ENABLED) {
+        if (FeatureFlags.AI_ENABLED) WineDataSource.supporting(ProviderCapability.LIST_WINES) else emptyList()
+    }
     val emptyMsg = stringResource(Res.string.data_import_empty)
 
     val importCsv = rememberCsvImport(onLoading = { busy = it }) { text ->

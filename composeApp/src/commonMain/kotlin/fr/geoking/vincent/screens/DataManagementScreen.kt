@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import fr.geoking.vincent.FeatureFlags
 import fr.geoking.vincent.data.Cellar
 import fr.geoking.vincent.data.Producers
 import fr.geoking.vincent.data.Racks
@@ -420,21 +421,23 @@ fun DataManagementScreen(
                     sublabel = stringResource(Res.string.data_management_suppliers_subtitle, Suppliers.all.size),
                     onClick = onOpenSuppliers,
                 )
-                DataLink(
-                    label = stringResource(Res.string.data_management_regions),
-                    sublabel = pluralStringResource(Res.plurals.regions_management_subtitle, Regions.all.size, Regions.all.size),
-                    onClick = onOpenRegions,
-                )
-                DataLink(
-                    label = stringResource(Res.string.data_management_grapes),
-                    sublabel = pluralStringResource(Res.plurals.grapes_management_subtitle, Grapes.all.size, Grapes.all.size),
-                    onClick = onOpenGrapes,
-                )
-                DataLink(
-                    label = stringResource(Res.string.data_management_appellations),
-                    sublabel = pluralStringResource(Res.plurals.appellations_management_subtitle, Appellations.all.size, Appellations.all.size),
-                    onClick = onOpenAppellations,
-                )
+                if (FeatureFlags.REFERENCE_CATALOGS_ENABLED) {
+                    DataLink(
+                        label = stringResource(Res.string.data_management_regions),
+                        sublabel = pluralStringResource(Res.plurals.regions_management_subtitle, Regions.all.size, Regions.all.size),
+                        onClick = onOpenRegions,
+                    )
+                    DataLink(
+                        label = stringResource(Res.string.data_management_grapes),
+                        sublabel = pluralStringResource(Res.plurals.grapes_management_subtitle, Grapes.all.size, Grapes.all.size),
+                        onClick = onOpenGrapes,
+                    )
+                    DataLink(
+                        label = stringResource(Res.string.data_management_appellations),
+                        sublabel = pluralStringResource(Res.plurals.appellations_management_subtitle, Appellations.all.size, Appellations.all.size),
+                        onClick = onOpenAppellations,
+                    )
+                }
             }
 
             Spacer(Modifier.height(24.dp))

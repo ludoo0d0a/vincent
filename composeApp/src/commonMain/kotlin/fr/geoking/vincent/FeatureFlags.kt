@@ -5,6 +5,30 @@ import fr.geoking.vincent.data.Features
 /** Global feature switches. Compile-time values come from BuildConfig / env. */
 object FeatureFlags {
     /**
+     * AI/LLM and online enrichment catalogues (grapeminds / Wikidata / WineMag).
+     * Driven by `AI_ENABLED` in local.properties / Gradle / env (default: false).
+     */
+    val AI_ENABLED: Boolean get() = Features.aiEnabled
+
+    /**
+     * ARCore "AR cellar" screen.
+     * Driven by `AR_ENABLED` in local.properties / Gradle / env (default: false).
+     */
+    val AR_ENABLED: Boolean get() = Features.arEnabled
+
+    /**
+     * Origins map (carte des origines).
+     * Driven by `ORIGINS_MAP_ENABLED` in local.properties / Gradle / env (default: false).
+     */
+    val ORIGINS_MAP_ENABLED: Boolean get() = Features.originsMapEnabled
+
+    /**
+     * Reference catalogues (cépages / appellations / régions) management UI.
+     * Driven by `REFERENCE_CATALOGS_ENABLED` in local.properties / Gradle / env (default: false).
+     */
+    val REFERENCE_CATALOGS_ENABLED: Boolean get() = Features.referenceCatalogsEnabled
+
+    /**
      * Cloud sync of cellar metadata (no photos) via Firestore when signed in with Google.
      * Driven by `CLOUD_SYNC` in local.properties / Gradle / env (default: false).
      */

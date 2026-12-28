@@ -40,7 +40,13 @@ fun RegionsManagementScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<RegionImportStatus?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val providers = remember { WineDataSource.supporting(ProviderCapability.LIST_REGIONS) }
+    val providers = remember(fr.geoking.vincent.FeatureFlags.AI_ENABLED) {
+        if (fr.geoking.vincent.FeatureFlags.AI_ENABLED) {
+            WineDataSource.supporting(ProviderCapability.LIST_REGIONS)
+        } else {
+            emptyList()
+        }
+    }
     val emptyMsg = stringResource(Res.string.data_import_empty)
 
     Column(Modifier.fillMaxSize().background(VincentColors.Bg).verticalScroll(rememberScrollState())) {
@@ -56,17 +62,19 @@ fun RegionsManagementScreen(onBack: () -> Unit) {
                 description = stringResource(Res.string.regions_management_import_desc),
                 busy = busy,
             ) {
-                ExternalProviderButtons(providers, enabled = !busy) { provider ->
-                    busy = true
-                    status = null
-                    scope.launch {
-                        val items = WineDataSource.listRegions(provider.id)
-                        status = if (items.isNotEmpty()) {
-                            RegionImportStatus.Success(Regions.import(items), provider.displayName)
-                        } else {
-                            RegionImportStatus.Error(emptyMsg)
+                if (providers.isNotEmpty()) {
+                    ExternalProviderButtons(providers, enabled = !busy) { provider ->
+                        busy = true
+                        status = null
+                        scope.launch {
+                            val items = WineDataSource.listRegions(provider.id)
+                            status = if (items.isNotEmpty()) {
+                                RegionImportStatus.Success(Regions.import(items), provider.displayName)
+                            } else {
+                                RegionImportStatus.Error(emptyMsg)
+                            }
+                            busy = false
                         }
-                        busy = false
                     }
                 }
             }
