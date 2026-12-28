@@ -1,9 +1,12 @@
 package fr.geoking.vincent.screens
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.drawable.ShapeDrawable
-import android.graphics.drawable.shapes.OvalShape
+import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -30,6 +34,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,9 +48,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import fr.geoking.vincent.data.Appellations
 import fr.geoking.vincent.data.CellarOrigins
 import fr.geoking.vincent.data.OriginAggregate
+import fr.geoking.vincent.data.OriginGeocoder
 import fr.geoking.vincent.data.OriginKind
 import fr.geoking.vincent.data.isMapPackInstalled
 import fr.geoking.vincent.data.loadBundledMacroRegionsGeoJson
@@ -149,6 +158,12 @@ private data class PinOverlay(
     val point: GeoPoint,
 )
 
+/** Geometry shown on the reference map (detailed polygon, macro fallback, or pin). */
+private sealed class ReferenceGeometry {
+    data class Polygon(val points: List<GeoPoint>, val approximate: Boolean) : ReferenceGeometry()
+    data class Pin(val point: GeoPoint, val approximate: Boolean) : ReferenceGeometry()
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CellarOriginsTab(
@@ -159,7 +174,7 @@ private fun CellarOriginsTab(
 ) {
     var colorFilter by remember { mutableStateOf<WineColor?>(null) }
     var selectedOriginKey by remember { mutableStateOf(highlightOriginKey) }
-    var sheetBottles by remember { mutableStateOf<List<Bottle>?>(null) }
+    var sheetAggregate by remember { mutableStateOf<OriginAggregate?>(null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val mapPackReady = isMapPackInstalled(context)
     val bottleCount = fr.geoking.vincent.data.Cellar.bottles.size
@@ -196,7 +211,6 @@ private fun CellarOriginsTab(
     }
 
     Column(Modifier.fillMaxSize()) {
-        // Fixed chrome above the map (hint + colour filters).
         Column(
             Modifier
                 .fillMaxWidth()
@@ -229,20 +243,12 @@ private fun CellarOriginsTab(
             }
         }
 
-        AndroidView(
+        OsmMapView(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .padding(horizontal = 16.dp),
-            factory = { ctx ->
-                Configuration.getInstance().userAgentValue = ctx.packageName
-                MapView(ctx).apply {
-                    setTileSource(TileSourceFactory.MAPNIK)
-                    setMultiTouchControls(true)
-                    controller.setZoom(5.5)
-                    controller.setCenter(GeoPoint(46.6, 2.2))
-                }
-            },
+                .padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(12.dp)),
             update = { map ->
                 map.overlays.clear()
                 val maxCount = aggregates.maxOfOrNull { it.bottleCount }?.coerceAtLeast(1) ?: 1
@@ -261,7 +267,7 @@ private fun CellarOriginsTab(
                         title = "${agg.origin.label} (${agg.bottleCount})"
                         setOnClickListener { _, _, _ ->
                             selectedOriginKey = agg.origin.key
-                            sheetBottles = agg.bottles
+                            sheetAggregate = agg
                             true
                         }
                     }
@@ -279,7 +285,7 @@ private fun CellarOriginsTab(
                         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                         setOnMarkerClickListener { _, _ ->
                             selectedOriginKey = agg.origin.key
-                            sheetBottles = agg.bottles
+                            sheetAggregate = agg
                             true
                         }
                     }
@@ -291,36 +297,18 @@ private fun CellarOriginsTab(
                         val highlight = choropleths.firstOrNull { it.agg.origin.key == selectedOriginKey }
                             ?: pins.firstOrNull { it.agg.origin.key == selectedOriginKey }
                         when (highlight) {
-                            is ChoroplethOverlay -> {
-                                val pts = highlight.points
-                                val lats = pts.map { it.latitude }
-                                val lons = pts.map { it.longitude }
-                                map.zoomToBoundingBox(
-                                    BoundingBox(lats.max(), lons.max(), lats.min(), lons.min()),
-                                    true,
-                                    80,
-                                )
-                            }
+                            is ChoroplethOverlay -> zoomToPoints(map, highlight.points, 80)
                             is PinOverlay -> map.controller.animateTo(highlight.point, 6.0, 400L)
                             null -> Unit
                         }
                     }
-                    allPoints.isNotEmpty() -> {
-                        val lats = allPoints.map { it.latitude }
-                        val lons = allPoints.map { it.longitude }
-                        map.zoomToBoundingBox(
-                            BoundingBox(lats.max(), lons.max(), lats.min(), lons.min()),
-                            true,
-                            64,
-                        )
-                    }
+                    allPoints.isNotEmpty() -> zoomToPoints(map, allPoints, 64)
                 }
 
                 map.invalidate()
             },
         )
 
-        // Fixed footer: unlocated origins only (scrollable, capped height).
         if (unmapped.isNotEmpty()) {
             Column(
                 Modifier
@@ -345,7 +333,7 @@ private fun CellarOriginsTab(
                             color = VincentColors.Fg,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { sheetBottles = agg.bottles }
+                                .clickable { sheetAggregate = agg }
                                 .padding(vertical = 6.dp),
                         )
                     }
@@ -354,24 +342,101 @@ private fun CellarOriginsTab(
         }
     }
 
-    if (sheetBottles != null) {
-        ModalBottomSheet(onDismissRequest = { sheetBottles = null }, sheetState = sheetState) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+    sheetAggregate?.let { agg ->
+        ModalBottomSheet(onDismissRequest = { sheetAggregate = null }, sheetState = sheetState) {
+            OriginDetailSheet(
+                aggregate = agg,
+                onOpenBottle = { bottle ->
+                    sheetAggregate = null
+                    onOpenBottle(bottle)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun OriginDetailSheet(
+    aggregate: OriginAggregate,
+    onOpenBottle: (Bottle) -> Unit,
+) {
+    val domains = aggregate.domains
+    val provenances = aggregate.provenances
+    val groups = remember(aggregate) { aggregate.bottlesByDomain() }
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Text(
+            aggregate.origin.label,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.W700,
+            color = VincentColors.Fg,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            stringResource(
+                Res.string.origins_map_sheet_summary,
+                aggregate.bottleCount,
+                aggregate.domainCount,
+            ),
+            fontSize = 13.sp,
+            color = VincentColors.Muted,
+        )
+        if (provenances.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(
+                    Res.string.origins_map_sheet_provenances,
+                    provenances.take(4).joinToString(" · ") +
+                        if (provenances.size > 4) " (+${provenances.size - 4})" else "",
+                ),
+                fontSize = 12.sp,
+                color = VincentColors.Fg,
+                lineHeight = 16.sp,
+            )
+        }
+        if (domains.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(
+                    Res.string.origins_map_sheet_domains,
+                    domains.take(6).joinToString(" · ") +
+                        if (domains.size > 6) " (+${domains.size - 6})" else "",
+                ),
+                fontSize = 12.sp,
+                color = VincentColors.Muted,
+                lineHeight = 16.sp,
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Text(
+            stringResource(Res.string.origins_map_bottles_title, aggregate.bottleCount),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.W700,
+            color = VincentColors.Fg,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+
+        groups.forEach { (domain, bottles) ->
+            if (groups.size > 1) {
                 Text(
-                    stringResource(Res.string.origins_map_bottles_title, sheetBottles!!.size),
-                    fontSize = 16.sp,
-                    color = VincentColors.Fg,
-                    modifier = Modifier.padding(bottom = 8.dp),
+                    domain,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.W700,
+                    color = VincentColors.AccentDeep,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
                 )
-                sheetBottles!!.forEach { bottle ->
-                    RecentRow(bottle, onOpenBottle = {
-                        sheetBottles = null
-                        onOpenBottle(bottle)
-                    })
-                }
-                Spacer(Modifier.height(24.dp))
+            }
+            bottles.forEach { bottle ->
+                RecentRow(bottle, onOpenBottle = { onOpenBottle(bottle) })
             }
         }
+        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -385,20 +450,21 @@ private fun ReferenceOriginsTab(
     val filtered = remember(query, Appellations.all.size) {
         Appellations.search(query, limit = 200)
     }
-    var geoPoints by remember { mutableStateOf<List<GeoPoint>?>(null) }
+    var geometry by remember { mutableStateOf<ReferenceGeometry?>(null) }
+    var macroGeoJson by remember { mutableStateOf<String?>(null) }
     val mapPackReady = isMapPackInstalled(context)
 
-    LaunchedEffect(selected, mapPackReady) {
-        geoPoints = null
+    LaunchedEffect(Unit) {
+        macroGeoJson = loadBundledMacroRegionsGeoJson()
+    }
+
+    LaunchedEffect(selected, mapPackReady, macroGeoJson) {
+        geometry = null
         val app = selected ?: return@LaunchedEffect
-        if (!mapPackReady || app.geoAsset.isBlank()) return@LaunchedEffect
-        geoPoints = withContext(Dispatchers.IO) {
-            readAppellationGeoJson(context, app.geoAsset)?.let { GeoJsonParser.parsePoints(it) }
-        }
+        geometry = resolveReferenceGeometry(context, app, mapPackReady, macroGeoJson)
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        // Fixed chrome above the map.
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -424,14 +490,27 @@ private fun ReferenceOriginsTab(
                 color = VincentColors.Fg,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
+            val approx = when (val g = geometry) {
+                is ReferenceGeometry.Polygon -> g.approximate
+                is ReferenceGeometry.Pin -> g.approximate
+                null -> false
+            }
+            if (approx) {
+                Text(
+                    stringResource(Res.string.origins_map_approx_location),
+                    fontSize = 11.sp,
+                    color = VincentColors.Muted,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                )
+            }
         }
 
         Spacer(Modifier.height(8.dp))
         ReferenceMapPanel(
             context = context,
-            points = geoPoints,
-            mapPackReady = mapPackReady,
+            geometry = geometry,
             hasSelection = selected != null,
+            macroGeoJson = macroGeoJson,
         )
 
         Spacer(Modifier.height(8.dp))
@@ -497,9 +576,9 @@ private fun MapPackHintBanner(onOpenSettings: () -> Unit) {
 @Composable
 private fun ReferenceMapPanel(
     context: Context,
-    points: List<GeoPoint>?,
-    mapPackReady: Boolean,
+    geometry: ReferenceGeometry?,
     hasSelection: Boolean,
+    macroGeoJson: String?,
 ) {
     val panelModifier = Modifier
         .fillMaxWidth()
@@ -507,58 +586,152 @@ private fun ReferenceMapPanel(
         .clip(RoundedCornerShape(12.dp))
         .background(VincentColors.Surface2)
 
-    when {
-        !mapPackReady -> Box(panelModifier.padding(16.dp), contentAlignment = Alignment.Center) {
-            Text(
-                stringResource(Res.string.origins_map_pack_missing),
-                fontSize = 12.sp,
-                color = VincentColors.Muted,
-                lineHeight = 16.sp,
-            )
-        }
-        !hasSelection || points == null -> Box(panelModifier.padding(16.dp), contentAlignment = Alignment.Center) {
-            Text(
-                stringResource(Res.string.origins_map_select_appellation),
-                fontSize = 12.sp,
-                color = VincentColors.Muted,
-            )
-        }
-        points.isEmpty() -> Box(panelModifier.padding(16.dp), contentAlignment = Alignment.Center) {
-            Text(
-                stringResource(Res.string.origins_map_no_geometry),
-                fontSize = 12.sp,
-                color = VincentColors.Red,
-            )
-        }
-        else -> AndroidView(
-            modifier = panelModifier,
-            factory = { ctx ->
-                Configuration.getInstance().userAgentValue = ctx.packageName
-                MapView(ctx).apply {
-                    setTileSource(TileSourceFactory.MAPNIK)
-                    setMultiTouchControls(true)
-                }
-            },
+    // Always host a live map so browsing works without the optional pack.
+    // Overlays show selection geometry / overview macros when available.
+    Box(panelModifier) {
+        OsmMapView(
+            modifier = Modifier.fillMaxSize(),
             update = { map ->
                 map.overlays.clear()
-                val polygon = Polygon(map).apply {
-                    this.points = points
-                    fillPaint.color = 0x33A04040
-                    outlinePaint.color = 0xFFA04040.toInt()
-                    outlinePaint.strokeWidth = 3f
+                when (val geo = geometry) {
+                    is ReferenceGeometry.Polygon -> {
+                        val polygon = Polygon(map).apply {
+                            points = geo.points
+                            fillPaint.color = if (geo.approximate) 0x22808080 else 0x33A04040
+                            outlinePaint.color = if (geo.approximate) 0xFF808080.toInt() else 0xFFA04040.toInt()
+                            outlinePaint.strokeWidth = 3f
+                        }
+                        map.overlays.add(polygon)
+                        zoomToPoints(map, geo.points, 48)
+                    }
+                    is ReferenceGeometry.Pin -> {
+                        val marker = Marker(map).apply {
+                            position = geo.point
+                            title = selectedTitlePlaceholder
+                            icon = countMarkerDrawable(context, 1, highlighted = true)
+                            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                        }
+                        map.overlays.add(marker)
+                        map.controller.animateTo(geo.point, if (geo.approximate) 6.5 else 8.0, 400L)
+                    }
+                    null -> {
+                        // Overview: draw bundled macro regions when nothing is selected,
+                        // or when selection has no geometry yet / failed to resolve.
+                        val overviewJson = macroGeoJson
+                        if (!hasSelection && overviewJson != null) {
+                            GeoJsonParser.parseFeatures(overviewJson).forEach { feature ->
+                                if (feature.points.isEmpty()) return@forEach
+                                map.overlays.add(
+                                    Polygon(map).apply {
+                                        points = feature.points
+                                        fillPaint.color = 0x18808080
+                                        outlinePaint.color = 0xFFB0B0B0.toInt()
+                                        outlinePaint.strokeWidth = 1.5f
+                                        title = feature.label
+                                    },
+                                )
+                            }
+                        }
+                        map.controller.setZoom(5.5)
+                        map.controller.setCenter(GeoPoint(46.6, 2.2))
+                    }
                 }
-                map.overlays.add(polygon)
-                val lats = points.map { it.latitude }
-                val lons = points.map { it.longitude }
-                map.zoomToBoundingBox(
-                    BoundingBox(lats.max(), lons.max(), lats.min(), lons.min()),
-                    true,
-                    48,
-                )
                 map.invalidate()
             },
         )
+
+        if (hasSelection && geometry == null) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(VincentColors.Surface2.copy(alpha = 0.55f))
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    stringResource(Res.string.origins_map_no_geometry),
+                    fontSize = 12.sp,
+                    color = VincentColors.Muted,
+                    lineHeight = 16.sp,
+                )
+            }
+        } else if (!hasSelection) {
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(8.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(VincentColors.Surface.copy(alpha = 0.92f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    stringResource(Res.string.origins_map_select_appellation),
+                    fontSize = 11.sp,
+                    color = VincentColors.Muted,
+                )
+            }
+        }
     }
+}
+
+/** Unused title placeholder — Marker requires a title field. */
+private const val selectedTitlePlaceholder = ""
+
+/**
+ * Compose-friendly osmdroid [MapView] that wires lifecycle [MapView.onResume] /
+ * [MapView.onPause] and detaches cleanly to avoid tile provider leaks.
+ */
+@Composable
+private fun OsmMapView(
+    modifier: Modifier = Modifier,
+    update: (MapView) -> Unit,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var mapView by remember { mutableStateOf<MapView?>(null) }
+
+    DisposableEffect(lifecycleOwner, mapView) {
+        val map = mapView
+        if (map == null) {
+            onDispose { }
+        } else {
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_RESUME -> map.onResume()
+                    Lifecycle.Event.ON_PAUSE -> map.onPause()
+                    else -> Unit
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                map.onResume()
+            }
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+                map.onPause()
+                map.onDetach()
+            }
+        }
+    }
+
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            Configuration.getInstance().userAgentValue = ctx.packageName
+            MapView(ctx).apply {
+                setTileSource(TileSourceFactory.MAPNIK)
+                setMultiTouchControls(true)
+                controller.setZoom(5.5)
+                controller.setCenter(GeoPoint(46.6, 2.2))
+                mapView = this
+            }
+        },
+        update = update,
+        onRelease = { map ->
+            if (mapView === map) mapView = null
+            map.onPause()
+            map.onDetach()
+        },
+    )
 }
 
 @Composable
@@ -576,6 +749,17 @@ private fun ColorFilterChip(label: String, selected: Boolean, onClick: () -> Uni
     )
 }
 
+private fun zoomToPoints(map: MapView, points: List<GeoPoint>, paddingPx: Int) {
+    if (points.isEmpty()) return
+    val lats = points.map { it.latitude }
+    val lons = points.map { it.longitude }
+    map.zoomToBoundingBox(
+        BoundingBox(lats.max(), lons.max(), lats.min(), lons.min()),
+        true,
+        paddingPx,
+    )
+}
+
 private suspend fun loadChoroplethPoints(
     context: Context,
     agg: OriginAggregate,
@@ -583,8 +767,9 @@ private suspend fun loadChoroplethPoints(
     mapPackReady: Boolean,
 ): List<GeoPoint> {
     val origin = agg.origin
-    if (origin.kind == OriginKind.Appellation && mapPackReady && !origin.geoAsset.isNullOrBlank()) {
-        val json = withContext(Dispatchers.IO) { readAppellationGeoJson(context, origin.geoAsset!!) }
+    val geoAsset = origin.geoAsset
+    if (origin.kind == OriginKind.Appellation && mapPackReady && !geoAsset.isNullOrBlank()) {
+        val json = withContext(Dispatchers.IO) { readAppellationGeoJson(context, geoAsset) }
         if (json != null) return GeoJsonParser.parsePoints(json)
     }
     if (origin.macroRegionKey != null && macroGeoJson != null) {
@@ -595,12 +780,74 @@ private suspend fun loadChoroplethPoints(
     return origin.latLon?.let { (lat, lon) -> listOf(GeoPoint(lat, lon)) } ?: emptyList()
 }
 
-private fun countMarkerDrawable(context: Context, count: Int, highlighted: Boolean): ShapeDrawable {
-    val size = (36 * context.resources.displayMetrics.density).toInt()
-    return ShapeDrawable(OvalShape()).apply {
-        intrinsicWidth = size
-        intrinsicHeight = size
-        paint.color = if (highlighted) 0xFF6B1515.toInt() else 0xFFA04040.toInt()
-        paint.style = Paint.Style.FILL
+private suspend fun resolveReferenceGeometry(
+    context: Context,
+    app: Appellation,
+    mapPackReady: Boolean,
+    macroGeoJson: String?,
+): ReferenceGeometry? {
+    if (mapPackReady && app.geoAsset.isNotBlank()) {
+        val points = withContext(Dispatchers.IO) {
+            readAppellationGeoJson(context, app.geoAsset)?.let { GeoJsonParser.parsePoints(it) }
+        }
+        if (!points.isNullOrEmpty()) return ReferenceGeometry.Polygon(points, approximate = false)
     }
+
+    val macroKey = OriginGeocoder.macroKeyForDepartment(app.department)
+    if (macroKey != null && macroGeoJson != null) {
+        val feature = GeoJsonParser.parseFeatures(macroGeoJson).firstOrNull { it.key == macroKey }
+        if (feature != null && feature.points.isNotEmpty()) {
+            return ReferenceGeometry.Polygon(feature.points, approximate = true)
+        }
+    }
+
+    val centroid = macroKey?.let { OriginGeocoder.centroidForMacro(it) }
+    if (centroid != null) {
+        return ReferenceGeometry.Pin(GeoPoint(centroid.first, centroid.second), approximate = true)
+    }
+    return null
+}
+
+/**
+ * Circular pin with the bottle [count] drawn centered in white.
+ * Caps display at "99+" so the glyph stays readable on the map.
+ */
+internal fun countMarkerDrawable(context: Context, count: Int, highlighted: Boolean): Drawable {
+    val density = context.resources.displayMetrics.density
+    val size = (36 * density).toInt().coerceAtLeast(24)
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+
+    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (highlighted) 0xFF6B1515.toInt() else 0xFFA04040.toInt()
+        style = Paint.Style.FILL
+    }
+    val cx = size / 2f
+    val cy = size / 2f
+    canvas.drawCircle(cx, cy, size / 2f, fill)
+
+    if (highlighted) {
+        val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFFFFFF.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = 2f * density
+        }
+        canvas.drawCircle(cx, cy, size / 2f - ring.strokeWidth, ring)
+    }
+
+    val label = if (count > 99) "99+" else count.coerceAtLeast(0).toString()
+    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFFFFFFF.toInt()
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.DEFAULT_BOLD
+        textSize = when {
+            label.length >= 3 -> 10f * density
+            label.length == 2 -> 12f * density
+            else -> 14f * density
+        }
+    }
+    val textY = cy - (textPaint.descent() + textPaint.ascent()) / 2f
+    canvas.drawText(label, cx, textY, textPaint)
+
+    return BitmapDrawable(context.resources, bitmap)
 }

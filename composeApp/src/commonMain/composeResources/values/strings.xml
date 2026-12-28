@@ -634,10 +634,14 @@
     <string name="origins_map_pack_hint">Carte macro-régions active. Téléchargez le pack carto pour le détail par appellation.</string>
     <string name="origins_map_select_appellation">Sélectionnez une appellation pour afficher son contour.</string>
     <string name="origins_map_no_geometry">Pas de géométrie cartographique pour cette appellation.</string>
+    <string name="origins_map_approx_location">Position approximative (macro-région) — téléchargez le pack carto pour le contour précis.</string>
     <string name="origins_map_loading">Chargement de la carte…</string>
     <string name="origins_map_filter_all">Toutes</string>
     <string name="origins_map_unmapped">Origines non localisées</string>
     <string name="origins_map_bottles_title">%1$d bouteille(s)</string>
+    <string name="origins_map_sheet_summary">%1$d bouteille(s) · %2$d domaine(s)</string>
+    <string name="origins_map_sheet_provenances">Provenance : %1$s</string>
+    <string name="origins_map_sheet_domains">Domaines : %1$s</string>
     <string name="dashboard_origins_title">Origines de ma cave</string>
     <string name="dashboard_origins_subtitle">%1$d origines distinctes</string>
     <string name="dashboard_origins_action">Voir la carte</string>

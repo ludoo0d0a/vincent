@@ -88,6 +88,7 @@ class OriginGeocoderTest {
         val aggregates = CellarOrigins.aggregate()
         assertEquals(1, aggregates.size)
         assertEquals(3, aggregates.first().bottleCount)
+        assertEquals(1, CellarOrigins.distinctOriginCount())
     }
 
     private fun sampleBottle(
