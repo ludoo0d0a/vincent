@@ -14,7 +14,7 @@ iOS/desktop later; only the **Android** target is wired for now.
 | Language | Kotlin 2.3.21 (KSP 2.3.9) |
 | UI | Compose Multiplatform 1.11.1 (Material 3) |
 | Build | AGP 8.13.2 · Gradle 8.13 |
-| Toolchain | JDK 21 (build via `jvmToolchain(21)` + daemon via `gradle/gradle-daemon-jvm.properties`, auto-provisioned by foojay) |
+| Toolchain | JDK 21 (build via `jvmToolchain(21)` + daemon via `gradle/gradle-daemon-jvm.properties`, requires an installed JDK 21) |
 | SDK | min 24 · compile/target 36 |
 
 ## Run
@@ -297,7 +297,7 @@ Workflows in `.github/workflows/` are thin callers to reusable workflows in publ
 **[geoking-ci](https://github.com/ludoo0d0a/geoking-ci)** (JDK 21 + Gradle 8.13,
 no wrapper jar committed → call `gradle …`):
 
-- **`android-ci.yml`** — on push / PR to `main`: `assembleDebug` + APK artifact.
+- **`android-ci.yml`** — on PR to `main`: `testDebugUnitTest` + `assembleDebug` + APK artifact.
 - **`release-play.yml`** — **on every push to `main`** (tracks **internal**), plus on
   `v*` tags and manual dispatch (tracks choice): builds a **signed AAB** and uploads
   to Google Play (`r0adkll/upload-google-play`). Deploys are serialized
