@@ -48,6 +48,7 @@ plus surfaces reached by navigation:
 | 7 | Google sign-in (cloud + favourites) | `screens/LoginScreen.kt` |
 | 8 | Account & favourites | `screens/AccountScreen.kt` |
 | 9 | Recently added (by date + source) | `screens/RecentScreen.kt` |
+| 10 | Wine guide (offline cépages & appellations) | `screens/WineGuideScreen.kt` + `data/WineGuideCatalog.kt` |
 
 ## Architecture
 
