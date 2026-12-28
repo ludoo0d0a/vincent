@@ -168,9 +168,13 @@ fun App() = VincentTheme {
                     onAdd = { stack.add(Dest.Add()) },
                     onAddToCell = { stack.add(Dest.Add(it)) },
                     onAccount = { stack.add(Dest.Account) },
-                    onOpenOriginsMap = { stack.add(Dest.OriginsMap()) },
+                    onOpenOriginsMap = {
+                        if (FeatureFlags.ORIGINS_MAP_ENABLED) stack.add(Dest.OriginsMap())
+                    },
                     onOpenDataManagement = { stack.add(Dest.DataManagement) },
-                    onOpenAr = { stack.add(Dest.Ar(it)) },
+                    onOpenAr = {
+                        if (FeatureFlags.AR_ENABLED) stack.add(Dest.Ar(it))
+                    },
                     onEditRack = { stack.add(Dest.RackEdit(it)) },
                 )
 
@@ -181,8 +185,10 @@ fun App() = VincentTheme {
                     onOpenTastings = { stack.add(Dest.BottleTastings(it)) },
                     onMove = { stack.add(Dest.Placement(it)) },
                     onOpenOnMap = { b ->
-                        val key = fr.geoking.vincent.data.OriginGeocoder.resolveOrigin(b).key
-                        stack.add(Dest.OriginsMap(highlightOriginKey = key))
+                        if (FeatureFlags.ORIGINS_MAP_ENABLED) {
+                            val key = fr.geoking.vincent.data.OriginGeocoder.resolveOrigin(b).key
+                            stack.add(Dest.OriginsMap(highlightOriginKey = key))
+                        }
                     },
                 )
 
@@ -221,33 +227,77 @@ fun App() = VincentTheme {
                     onOpenTastings = { stack.add(Dest.Tastings) },
                     onOpenProducers = { stack.add(Dest.Producers) },
                     onOpenSuppliers = { stack.add(Dest.Suppliers) },
-                    onOpenRegions = { stack.add(Dest.RegionsManagement) },
-                    onOpenGrapes = { stack.add(Dest.GrapesManagement) },
-                    onOpenAppellations = { stack.add(Dest.AppellationsManagement) },
+                    onOpenRegions = {
+                        if (FeatureFlags.REFERENCE_CATALOGS_ENABLED) stack.add(Dest.RegionsManagement)
+                    },
+                    onOpenGrapes = {
+                        if (FeatureFlags.REFERENCE_CATALOGS_ENABLED) stack.add(Dest.GrapesManagement)
+                    },
+                    onOpenAppellations = {
+                        if (FeatureFlags.REFERENCE_CATALOGS_ENABLED) stack.add(Dest.AppellationsManagement)
+                    },
                 )
 
                 Dest.WinesManagement -> WinesManagementScreen(onBack = ::pop)
                 Dest.RacksManagement -> RacksManagementScreen(onBack = ::pop)
-                Dest.RegionsManagement -> RegionsManagementScreen(onBack = ::pop)
-                Dest.GrapesManagement -> GrapesManagementScreen(onBack = ::pop)
-                Dest.AppellationsManagement -> AppellationsManagementScreen(
-                    onBack = ::pop,
-                    onOpenOriginsMap = { stack.add(Dest.OriginsMap(initialTab = OriginsMapTab.Reference)) },
-                )
-                is Dest.OriginsMap -> OriginsMapScreen(
-                    onBack = ::pop,
-                    initialTab = top.initialTab,
-                    highlightOriginKey = top.highlightOriginKey,
-                    onOpenBottle = { stack.add(Dest.Detail(it)) },
-                    onOpenMapPackSettings = { stack.add(Dest.AppellationsManagement) },
-                )
+                Dest.RegionsManagement -> {
+                    if (FeatureFlags.REFERENCE_CATALOGS_ENABLED) {
+                        RegionsManagementScreen(onBack = ::pop)
+                    } else {
+                        SideEffect { pop() }
+                    }
+                }
+                Dest.GrapesManagement -> {
+                    if (FeatureFlags.REFERENCE_CATALOGS_ENABLED) {
+                        GrapesManagementScreen(onBack = ::pop)
+                    } else {
+                        SideEffect { pop() }
+                    }
+                }
+                Dest.AppellationsManagement -> {
+                    if (FeatureFlags.REFERENCE_CATALOGS_ENABLED) {
+                        AppellationsManagementScreen(
+                            onBack = ::pop,
+                            onOpenOriginsMap = {
+                                if (FeatureFlags.ORIGINS_MAP_ENABLED) {
+                                    stack.add(Dest.OriginsMap(initialTab = OriginsMapTab.Reference))
+                                }
+                            },
+                        )
+                    } else {
+                        SideEffect { pop() }
+                    }
+                }
+                is Dest.OriginsMap -> {
+                    if (FeatureFlags.ORIGINS_MAP_ENABLED) {
+                        OriginsMapScreen(
+                            onBack = ::pop,
+                            initialTab = top.initialTab,
+                            highlightOriginKey = top.highlightOriginKey,
+                            onOpenBottle = { stack.add(Dest.Detail(it)) },
+                            onOpenMapPackSettings = {
+                                if (FeatureFlags.REFERENCE_CATALOGS_ENABLED) {
+                                    stack.add(Dest.AppellationsManagement)
+                                }
+                            },
+                        )
+                    } else {
+                        SideEffect { pop() }
+                    }
+                }
 
                 Dest.Tastings -> TastingsScreen(onBack = ::pop)
                 Dest.Producers -> ProducersScreen(onBack = ::pop)
                 Dest.Suppliers -> SuppliersScreen(onBack = ::pop)
                 Dest.Logcat -> LogcatScreen(onBack = { stack.clear() })
 
-                is Dest.Ar -> ArScreen(rackIndex = top.rackIndex, onBack = { stack.clear() })
+                is Dest.Ar -> {
+                    if (FeatureFlags.AR_ENABLED) {
+                        ArScreen(rackIndex = top.rackIndex, onBack = { stack.clear() })
+                    } else {
+                        SideEffect { stack.clear() }
+                    }
+                }
 
                 is Dest.RackEdit -> RackEditScreen(
                     rackIndex = top.rackIndex,

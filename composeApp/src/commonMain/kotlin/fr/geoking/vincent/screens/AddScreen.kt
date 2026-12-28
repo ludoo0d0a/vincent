@@ -46,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import fr.geoking.vincent.getCurrentYear
+import fr.geoking.vincent.FeatureFlags
 import fr.geoking.vincent.ai.AiUsage
 import fr.geoking.vincent.ai.PriceEstimate
 import fr.geoking.vincent.ai.priceEstimator
@@ -128,8 +129,16 @@ private sealed interface ScanMessage {
 
 @Composable
 fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, editingBottle: Bottle? = null) {
-    // Opened from an empty rack cell → start on the manual form with the spot pre-filled.
-    var mode by remember { mutableStateOf(if (initialPlacement != null || editingBottle != null) AddMode.MANUAL else AddMode.IDENTIFY) }
+    val aiEnabled = FeatureFlags.AI_ENABLED
+    // V1 (AI off): open on the manual form. With AI: identify unless opened from a rack cell / edit.
+    var mode by remember {
+        mutableStateOf(
+            when {
+                !aiEnabled || initialPlacement != null || editingBottle != null -> AddMode.MANUAL
+                else -> AddMode.IDENTIFY
+            },
+        )
+    }
     var identifyMethod by remember { mutableStateOf(IdentifyMethod.LABEL) }
     val recognizer = wineRecognizer()
     val estimator = priceEstimator()
@@ -437,22 +446,24 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
             Spacer(Modifier.width(38.dp))
         }
 
-        // mode selector
-        Row(
-            Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(11.dp))
-                .background(VincentColors.Surface2).border(1.dp, VincentColors.Border, RoundedCornerShape(11.dp)).padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            AddMode.entries.forEach { m ->
-                val on = m == mode
-                Box(
-                    Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (on) VincentColors.Surface else Color.Transparent)
-                        .clickable {
-                            mode = m
-                            if (m != AddMode.IDENTIFY && m != AddMode.VOICE) aiError = null
-                        }.padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text(stringResource(m.label), fontSize = 12.sp, fontWeight = FontWeight.W700, color = if (on) VincentColors.Accent else VincentColors.Muted) }
+        // Mode selector (Identify / Voice / Manual) only when AI features are enabled.
+        if (aiEnabled) {
+            Row(
+                Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(11.dp))
+                    .background(VincentColors.Surface2).border(1.dp, VincentColors.Border, RoundedCornerShape(11.dp)).padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                AddMode.entries.forEach { m ->
+                    val on = m == mode
+                    Box(
+                        Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (on) VincentColors.Surface else Color.Transparent)
+                            .clickable {
+                                mode = m
+                                if (m != AddMode.IDENTIFY && m != AddMode.VOICE) aiError = null
+                            }.padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(stringResource(m.label), fontSize = 12.sp, fontWeight = FontWeight.W700, color = if (on) VincentColors.Accent else VincentColors.Muted) }
+                }
             }
         }
 
@@ -469,20 +480,22 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
         }
 
         // Remaining daily AI allowance, reported by the proxy after each call.
-        AiUsage.quota?.let { q ->
-            Text(
-                stringResource(Res.string.ai_quota_remaining, q.remaining, q.limit),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.W600,
-                color = if (q.remaining == 0) VincentColors.Red else VincentColors.Muted,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            )
+        if (aiEnabled) {
+            AiUsage.quota?.let { q ->
+                Text(
+                    stringResource(Res.string.ai_quota_remaining, q.remaining, q.limit),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.W600,
+                    color = if (q.remaining == 0) VincentColors.Red else VincentColors.Muted,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+            }
         }
 
         Spacer(Modifier.height(12.dp))
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
-            when (mode) {
-                AddMode.IDENTIFY -> Column(Modifier.fillMaxSize()) {
+            when {
+                aiEnabled && mode == AddMode.IDENTIFY -> Column(Modifier.fillMaxSize()) {
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(VincentColors.Surface2)
                             .border(1.dp, VincentColors.Border, RoundedCornerShape(10.dp)).padding(3.dp),
@@ -528,7 +541,7 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
                         onSwitchToManual = onSwitchToManual,
                     )
                 }
-                AddMode.VOICE -> VoicePane(
+                aiEnabled && mode == AddMode.VOICE -> VoicePane(
                     transcript = transcript,
                     onTranscriptChange = { transcript = it },
                     onDictationEnd = onVoiceDictationEnd,
@@ -548,10 +561,10 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
                     onSendChat = onSendChat,
                     onSwitchToManual = onSwitchToManual,
                 )
-                AddMode.MANUAL -> ManualPane(
+                else -> ManualPane(
                     seed = manualSeed,
                     onBottle = { b, place -> manualBottle = b; manualPlacement = place },
-                    onDescribe = { text ->
+                    onDescribe = if (aiEnabled) { text ->
                         busy = true
                         aiError = null
                         scope.launch {
@@ -565,9 +578,11 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
                             aiError = outcome.error
                             busy = false
                         }
-                    },
+                    } else null,
+                    onScanBarcode = scanBarcode,
                     onCellarPick = { cellarPick = it },
                     describeBusy = busy,
+                    scanBusy = busy,
                 )
             }
         }
@@ -702,9 +717,11 @@ private data class ManualSeed(
 private fun ManualPane(
     seed: ManualSeed?,
     onBottle: (Bottle?, Pair<Int, Int>?) -> Unit,
-    onDescribe: (String) -> Unit = {},
+    onDescribe: ((String) -> Unit)? = {},
+    onScanBarcode: (() -> Unit)? = null,
     onCellarPick: (WineSuggestion) -> Unit = {},
     describeBusy: Boolean = false,
+    scanBusy: Boolean = false,
 ) {
     var describeText by remember { mutableStateOf("") }
     var domain by remember { mutableStateOf("") }
@@ -853,37 +870,67 @@ private fun ManualPane(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(
-            stringResource(Res.string.add_describe_title),
-            fontSize = 11.sp, color = VincentColors.Muted, fontWeight = FontWeight.W600,
-            modifier = Modifier.padding(start = 2.dp),
-        )
-        OutlinedTextField(
-            value = describeText,
-            onValueChange = { describeText = it },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            placeholder = { Text(stringResource(Res.string.add_describe_hint), fontSize = 12.sp) },
-        )
-        Row(
-            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp))
-                .background(if (describeBusy || describeText.isBlank()) VincentColors.Surface2 else VincentColors.Accent)
-                .clickable(enabled = !describeBusy && describeText.isNotBlank()) {
-                    onDescribe(describeText.trim())
-                },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            if (describeBusy) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = VincentColors.Accent)
-                Spacer(Modifier.width(8.dp))
+        if (onScanBarcode != null) {
+            Row(
+                Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (scanBusy) VincentColors.AccentSoft else VincentColors.Accent)
+                    .clickable(enabled = !scanBusy, onClick = onScanBarcode),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                if (scanBusy) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = VincentColors.Accent)
+                    Spacer(Modifier.width(8.dp))
+                } else {
+                    Icon(
+                        Icons.Filled.QrCodeScanner,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    stringResource(Res.string.add_barcode_scan),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.W700,
+                    color = if (scanBusy) VincentColors.Accent else Color.White,
+                )
             }
+        }
+        if (onDescribe != null) {
             Text(
-                stringResource(Res.string.add_describe_action),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.W700,
-                color = if (describeBusy || describeText.isBlank()) VincentColors.Muted else Color.White,
+                stringResource(Res.string.add_describe_title),
+                fontSize = 11.sp, color = VincentColors.Muted, fontWeight = FontWeight.W600,
+                modifier = Modifier.padding(start = 2.dp),
             )
+            OutlinedTextField(
+                value = describeText,
+                onValueChange = { describeText = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text(stringResource(Res.string.add_describe_hint), fontSize = 12.sp) },
+            )
+            Row(
+                Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (describeBusy || describeText.isBlank()) VincentColors.Surface2 else VincentColors.Accent)
+                    .clickable(enabled = !describeBusy && describeText.isNotBlank()) {
+                        onDescribe(describeText.trim())
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                if (describeBusy) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = VincentColors.Accent)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    stringResource(Res.string.add_describe_action),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.W700,
+                    color = if (describeBusy || describeText.isBlank()) VincentColors.Muted else Color.White,
+                )
+            }
         }
         Text(
             stringResource(Res.string.add_photos_optional),
@@ -1094,8 +1141,14 @@ internal data class WineSuggestion(
     val archive2017: Boolean = false,
 )
 
-/** Suggestions for the add form: local cellar bottles first, then the wine catalogue. */
-internal suspend fun searchWineSuggestions(query: String): List<WineSuggestion> {
+/**
+ * Suggestions for the add/edit form: local cellar bottles first, then (when
+ * [includeOnlineCatalog] is true) online wine catalogues. V1 defaults to local only.
+ */
+internal suspend fun searchWineSuggestions(
+    query: String,
+    includeOnlineCatalog: Boolean = FeatureFlags.AI_ENABLED,
+): List<WineSuggestion> {
     val q = query.trim()
     if (q.length < 2) return emptyList()
     val local = Cellar.search(q).map { b ->
@@ -1111,21 +1164,25 @@ internal suspend fun searchWineSuggestions(query: String): List<WineSuggestion> 
             region = b.provenance.takeIf { it.isNotBlank() && it != "—" },
         )
     }
-    val catalog = runCatching { WineDataSource.search(q) }.getOrDefault(emptyList()).map { p ->
-        val regionName = p.region.orEmpty()
-        WineSuggestion(
-            domain = p.brand.ifBlank { p.name },
-            appellation = (if (p.brand.isNotBlank()) p.name else regionName).ifBlank { p.name },
-            color = productColor(p.category),
-            category = regionName.takeIf { it.isNotBlank() }?.let { categoryFromRegionName(it) },
-            vintage = p.vintage.orEmpty(),
-            source = p.source,
-            externalId = p.externalId,
-            externalSource = p.externalSource,
-            grape = p.grape,
-            region = p.region,
-            archive2017 = p.source?.contains("WineMag", ignoreCase = true) == true,
-        )
+    val catalog = if (!includeOnlineCatalog) {
+        emptyList()
+    } else {
+        runCatching { WineDataSource.search(q) }.getOrDefault(emptyList()).map { p ->
+            val regionName = p.region.orEmpty()
+            WineSuggestion(
+                domain = p.brand.ifBlank { p.name },
+                appellation = (if (p.brand.isNotBlank()) p.name else regionName).ifBlank { p.name },
+                color = productColor(p.category),
+                category = regionName.takeIf { it.isNotBlank() }?.let { categoryFromRegionName(it) },
+                vintage = p.vintage.orEmpty(),
+                source = p.source,
+                externalId = p.externalId,
+                externalSource = p.externalSource,
+                grape = p.grape,
+                region = p.region,
+                archive2017 = p.source?.contains("WineMag", ignoreCase = true) == true,
+            )
+        }
     }
     return (local + catalog)
         .filter { it.domain.isNotBlank() || it.appellation.isNotBlank() }

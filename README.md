@@ -172,7 +172,10 @@ Resolved by the `secret()` function in `composeApp/build.gradle.kts`, in order:
 | `GEMINI_API_KEY` | legacy build-time key (unused for recognition; prefer Settings BYOK) | blank in release |
 | `AI_PROXY_URL` | Cloudflare Worker (grapeminds catalogue proxy) | blank |
 | `WEB_CLIENT_ID` | Google Sign-in / Firebase | — |
-| `AR_ENABLED` | AR feature flag | `true` |
+| `AI_ENABLED` | AI/LLM + online enrichment catalogues | `false` |
+| `AR_ENABLED` | AR feature flag | `false` |
+| `ORIGINS_MAP_ENABLED` | Origins map (carte des origines) | `false` |
+| `REFERENCE_CATALOGS_ENABLED` | Reference catalogues (cépages / appellations / régions) | `false` |
 | `CLOUD_SYNC` | Firestore cloud sync feature flag | `false` |
 
 Keys present in `local.properties` but **not read by the app code** (used by CI/deploy or to integrate):

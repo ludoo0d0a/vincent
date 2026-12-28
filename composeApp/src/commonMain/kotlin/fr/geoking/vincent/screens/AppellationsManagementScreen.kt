@@ -136,12 +136,14 @@ fun AppellationsManagementScreen(
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
-            RedImportButton(
-                stringResource(Res.string.origins_map_open),
-                enabled = !busy,
-                onClick = onOpenOriginsMap,
-            )
+            if (fr.geoking.vincent.FeatureFlags.ORIGINS_MAP_ENABLED) {
+                Spacer(Modifier.height(14.dp))
+                RedImportButton(
+                    stringResource(Res.string.origins_map_open),
+                    enabled = !busy,
+                    onClick = onOpenOriginsMap,
+                )
+            }
 
             Spacer(Modifier.height(12.dp))
             Text(

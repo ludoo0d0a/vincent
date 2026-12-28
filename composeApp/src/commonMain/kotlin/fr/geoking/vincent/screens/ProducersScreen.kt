@@ -16,6 +16,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import fr.geoking.vincent.FeatureFlags
 import fr.geoking.vincent.data.CsvFormat
 import fr.geoking.vincent.data.Producers
 import fr.geoking.vincent.data.ProviderCapability
@@ -44,7 +45,9 @@ fun ProducersScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var importStatus by remember { mutableStateOf<ProducerImportStatus?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val externalProviders = remember { WineDataSource.supporting(ProviderCapability.LIST_PRODUCERS) }
+    val externalProviders = remember(FeatureFlags.AI_ENABLED) {
+        if (FeatureFlags.AI_ENABLED) WineDataSource.supporting(ProviderCapability.LIST_PRODUCERS) else emptyList()
+    }
     val emptyMsg = stringResource(Res.string.data_import_empty)
 
     val importCsv = rememberCsvImport(onLoading = { busy = it }) { text ->

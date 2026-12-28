@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import fr.geoking.vincent.FeatureFlags
 import fr.geoking.vincent.getCurrentYear
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -94,8 +95,10 @@ fun BottleDetailScreen(
     val live = Cellar.bottle(bottle.id) ?: bottle
     val qty = live.quantity
     val fav = live.favorite
-    val pairer = foodPairer()
-    val searcher = priceSearcher()
+    val aiEnabled = FeatureFlags.AI_ENABLED
+    val originsMapEnabled = FeatureFlags.ORIGINS_MAP_ENABLED
+    val pairer = if (aiEnabled) foodPairer() else null
+    val searcher = if (aiEnabled) priceSearcher() else null
     val scope = rememberCoroutineScope()
     val labelSaver = rememberLabelImageSaver()
     var pendingKind by remember { mutableStateOf<BottlePhotoKind?>(null) }
@@ -216,7 +219,7 @@ fun BottleDetailScreen(
                             InfoRow(Icons.Filled.Place, stringResource(Res.string.detail_spot), live.cellarSpot, divider = true)
                         }
                         InfoRow(Icons.Filled.Place, stringResource(Res.string.detail_source_label), live.provenance, divider = true)
-                        if (live.provenance.isNotBlank() || live.appellation.isNotBlank()) {
+                        if (originsMapEnabled && (live.provenance.isNotBlank() || live.appellation.isNotBlank())) {
                             Row(
                                 Modifier
                                     .fillMaxWidth()
@@ -252,31 +255,33 @@ fun BottleDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedButton(
-                            onClick = {
-                                searchResults = emptyList()
-                                scope.launch {
-                                    searcher.search(live)
-                                        .onStart { searching = true }
-                                        .onCompletion { searching = false }
-                                        .collect { res ->
-                                            searchResults = searchResults + res
-                                        }
+                        if (aiEnabled && searcher != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    searchResults = emptyList()
+                                    scope.launch {
+                                        searcher.search(live)
+                                            .onStart { searching = true }
+                                            .onCompletion { searching = false }
+                                            .collect { res ->
+                                                searchResults = searchResults + res
+                                            }
+                                    }
+                                },
+                                modifier = Modifier.height(34.dp),
+                                enabled = !searching,
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = VincentColors.Accent),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 0.dp)
+                            ) {
+                                if (searching) {
+                                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = VincentColors.Accent)
+                                } else {
+                                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp))
                                 }
-                            },
-                            modifier = Modifier.height(34.dp),
-                            enabled = !searching,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = VincentColors.Accent),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 0.dp)
-                        ) {
-                            if (searching) {
-                                androidx.compose.material3.CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = VincentColors.Accent)
-                            } else {
-                                Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(Res.string.detail_price_auto), fontSize = 11.sp, fontWeight = FontWeight.W700)
                             }
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(Res.string.detail_price_auto), fontSize = 11.sp, fontWeight = FontWeight.W700)
                         }
 
                         compareLinks.forEach { link ->
@@ -293,7 +298,7 @@ fun BottleDetailScreen(
                         }
                     }
 
-                    if (searching || searchResults.isNotEmpty()) {
+                    if (aiEnabled && (searching || searchResults.isNotEmpty())) {
                         VCard(Modifier.fillMaxWidth().padding(top = 10.dp)) {
                             Column(Modifier.padding(8.dp)) {
                                 if (searching) {
@@ -405,22 +410,24 @@ fun BottleDetailScreen(
                         rowItems.forEach { Pairing(it) }
                     }
                 }
-                OutlinedButton(
-                    onClick = {
-                        pairingBusy = true
-                        scope.launch {
-                            val res = pairer.pairings(live)
-                            if (res.isNotEmpty()) suggested = res
-                            pairingBusy = false
-                        }
-                    },
-                    enabled = !pairingBusy,
-                    modifier = Modifier.fillMaxWidth().padding(top = 9.dp).height(40.dp),
-                    shape = RoundedCornerShape(11.dp),
-                ) {
-                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = VincentColors.Accent, modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(7.dp))
-                    Text(if (pairingBusy) stringResource(Res.string.detail_analyzing) else stringResource(Res.string.detail_suggest_ai), fontSize = 12.5.sp, fontWeight = FontWeight.W700, color = VincentColors.Accent)
+                if (aiEnabled && pairer != null) {
+                    OutlinedButton(
+                        onClick = {
+                            pairingBusy = true
+                            scope.launch {
+                                val res = pairer.pairings(live)
+                                if (res.isNotEmpty()) suggested = res
+                                pairingBusy = false
+                            }
+                        },
+                        enabled = !pairingBusy,
+                        modifier = Modifier.fillMaxWidth().padding(top = 9.dp).height(40.dp),
+                        shape = RoundedCornerShape(11.dp),
+                    ) {
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = VincentColors.Accent, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text(if (pairingBusy) stringResource(Res.string.detail_analyzing) else stringResource(Res.string.detail_suggest_ai), fontSize = 12.5.sp, fontWeight = FontWeight.W700, color = VincentColors.Accent)
+                    }
                 }
             }
 

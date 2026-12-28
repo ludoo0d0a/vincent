@@ -66,7 +66,9 @@ fun DashboardScreen(
             }
             SectionHeader(stringResource(Res.string.breakdown_by_color), stringResource(Res.string.details))
             BreakdownCard()
-            OriginsCard(onClick = onOpenOriginsMap)
+            if (fr.geoking.vincent.FeatureFlags.ORIGINS_MAP_ENABLED) {
+                OriginsCard(onClick = onOpenOriginsMap)
+            }
             SectionHeader(stringResource(Res.string.last_added), stringResource(Res.string.details), onAction = onOpenRecent)
             Cellar.recent.take(3).forEach { b ->
                 RecentRow(b, onOpenBottle)

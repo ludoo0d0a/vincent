@@ -47,6 +47,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import fr.geoking.vincent.FeatureFlags
 import fr.geoking.vincent.ai.GemmaModel
 import fr.geoking.vincent.ai.GemmaModelState
 import fr.geoking.vincent.data.SUPPORTED_LANGUAGES
@@ -68,15 +69,16 @@ fun SettingsScreen(
     onOpenDataManagement: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val aiEnabled = FeatureFlags.AI_ENABLED
     var showConfirmDialog by remember { mutableStateOf(false) }
     var showSuccessDialog by remember { mutableStateOf(false) }
     var showGemmaDeleteConfirm by remember { mutableStateOf(false) }
     var geminiDraft by remember { mutableStateOf(Settings.geminiApiKey) }
     var hfDraft by remember { mutableStateOf(Settings.huggingFaceToken) }
     var showGeminiKey by remember { mutableStateOf(false) }
-    val gemmaState = GemmaModel.state
+    val gemmaState = if (aiEnabled) GemmaModel.state else GemmaModelState.Missing
 
-    if (showGemmaDeleteConfirm) {
+    if (aiEnabled && showGemmaDeleteConfirm) {
         ConfirmDeleteDialog(
             title = stringResource(Res.string.settings_gemma_delete_confirm_title),
             message = stringResource(Res.string.settings_gemma_delete_confirm_message),
@@ -171,112 +173,114 @@ fun SettingsScreen(
                 }
             }
 
-            SectionHeader(stringResource(Res.string.settings_section_ai))
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(VincentColors.Surface)
-                    .border(1.dp, VincentColors.Border, RoundedCornerShape(13.dp)).padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(stringResource(Res.string.settings_gemma_title), fontSize = 13.sp, fontWeight = FontWeight.W800, color = VincentColors.Fg)
-                Text(stringResource(Res.string.settings_gemma_desc), fontSize = 12.sp, color = VincentColors.Muted, lineHeight = 16.sp)
-                val statusLabel = when (val s = gemmaState) {
-                    is GemmaModelState.Missing -> stringResource(Res.string.settings_gemma_missing)
-                    is GemmaModelState.Ready -> stringResource(Res.string.settings_gemma_ready)
-                    is GemmaModelState.Downloading -> stringResource(Res.string.settings_gemma_downloading, (s.progress * 100).toInt())
-                    is GemmaModelState.Error -> stringResource(Res.string.settings_gemma_error, s.message)
-                }
-                Text(
-                    statusLabel,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.W700,
-                    color = when (gemmaState) {
-                        is GemmaModelState.Ready -> VincentColors.Green
-                        is GemmaModelState.Error -> VincentColors.Red
-                        else -> VincentColors.Muted
-                    },
-                )
-                if (gemmaState is GemmaModelState.Downloading) {
-                    Box(
-                        Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(VincentColors.Surface2),
-                    ) {
-                        Box(
-                            Modifier.fillMaxWidth(gemmaState.progress.coerceIn(0f, 1f))
-                                .height(6.dp)
-                                .background(VincentColors.Accent),
-                        )
+            if (aiEnabled) {
+                SectionHeader(stringResource(Res.string.settings_section_ai))
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(VincentColors.Surface)
+                        .border(1.dp, VincentColors.Border, RoundedCornerShape(13.dp)).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(stringResource(Res.string.settings_gemma_title), fontSize = 13.sp, fontWeight = FontWeight.W800, color = VincentColors.Fg)
+                    Text(stringResource(Res.string.settings_gemma_desc), fontSize = 12.sp, color = VincentColors.Muted, lineHeight = 16.sp)
+                    val statusLabel = when (val s = gemmaState) {
+                        is GemmaModelState.Missing -> stringResource(Res.string.settings_gemma_missing)
+                        is GemmaModelState.Ready -> stringResource(Res.string.settings_gemma_ready)
+                        is GemmaModelState.Downloading -> stringResource(Res.string.settings_gemma_downloading, (s.progress * 100).toInt())
+                        is GemmaModelState.Error -> stringResource(Res.string.settings_gemma_error, s.message)
                     }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    when (gemmaState) {
-                        is GemmaModelState.Missing, is GemmaModelState.Error -> {
-                            SettingsActionChip(stringResource(Res.string.settings_gemma_download)) {
-                                scope.launch { GemmaModel.download() }
-                            }
-                        }
-                        is GemmaModelState.Downloading -> {
-                            Text(
-                                stringResource(Res.string.settings_gemma_downloading, (gemmaState.progress * 100).toInt()),
-                                fontSize = 12.sp,
-                                color = VincentColors.Muted,
+                    Text(
+                        statusLabel,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.W700,
+                        color = when (gemmaState) {
+                            is GemmaModelState.Ready -> VincentColors.Green
+                            is GemmaModelState.Error -> VincentColors.Red
+                            else -> VincentColors.Muted
+                        },
+                    )
+                    if (gemmaState is GemmaModelState.Downloading) {
+                        Box(
+                            Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(VincentColors.Surface2),
+                        ) {
+                            Box(
+                                Modifier.fillMaxWidth(gemmaState.progress.coerceIn(0f, 1f))
+                                    .height(6.dp)
+                                    .background(VincentColors.Accent),
                             )
                         }
-                        is GemmaModelState.Ready -> {
-                            SettingsActionChip(stringResource(Res.string.settings_gemma_delete), danger = true) {
-                                showGemmaDeleteConfirm = true
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        when (gemmaState) {
+                            is GemmaModelState.Missing, is GemmaModelState.Error -> {
+                                SettingsActionChip(stringResource(Res.string.settings_gemma_download)) {
+                                    scope.launch { GemmaModel.download() }
+                                }
+                            }
+                            is GemmaModelState.Downloading -> {
+                                Text(
+                                    stringResource(Res.string.settings_gemma_downloading, (gemmaState.progress * 100).toInt()),
+                                    fontSize = 12.sp,
+                                    color = VincentColors.Muted,
+                                )
+                            }
+                            is GemmaModelState.Ready -> {
+                                SettingsActionChip(stringResource(Res.string.settings_gemma_delete), danger = true) {
+                                    showGemmaDeleteConfirm = true
+                                }
                             }
                         }
                     }
+                    SettingsSecretField(
+                        label = stringResource(Res.string.settings_hf_token),
+                        placeholder = stringResource(Res.string.settings_hf_token_hint),
+                        value = hfDraft,
+                        onChange = { hfDraft = it },
+                        onSave = { Settings.setHuggingFaceToken(hfDraft) },
+                    )
                 }
-                SettingsSecretField(
-                    label = stringResource(Res.string.settings_hf_token),
-                    placeholder = stringResource(Res.string.settings_hf_token_hint),
-                    value = hfDraft,
-                    onChange = { hfDraft = it },
-                    onSave = { Settings.setHuggingFaceToken(hfDraft) },
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(VincentColors.Surface)
-                    .border(1.dp, VincentColors.Border, RoundedCornerShape(13.dp)).padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(stringResource(Res.string.settings_gemini_title), fontSize = 13.sp, fontWeight = FontWeight.W800, color = VincentColors.Fg)
-                Text(stringResource(Res.string.settings_gemini_desc), fontSize = 12.sp, color = VincentColors.Muted, lineHeight = 16.sp)
-                SettingsToggle(
-                    label = stringResource(Res.string.settings_gemini_fallback),
-                    checked = Settings.geminiFallbackEnabled,
-                    onCheckedChange = { Settings.setGeminiFallbackEnabled(it) },
-                )
-                OutlinedTextField(
-                    value = geminiDraft,
-                    onValueChange = { geminiDraft = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text(stringResource(Res.string.settings_gemini_key), fontSize = 12.sp) },
-                    placeholder = { Text(stringResource(Res.string.settings_gemini_key_hint), fontSize = 12.sp) },
-                    visualTransformation = if (showGeminiKey) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = VincentColors.Accent,
-                        unfocusedBorderColor = VincentColors.Border,
-                        focusedTextColor = VincentColors.Fg,
-                        unfocusedTextColor = VincentColors.Fg,
-                    ),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SettingsActionChip(stringResource(Res.string.settings_gemini_key_saved)) {
-                        Settings.setGeminiApiKey(geminiDraft)
-                        showGeminiKey = false
-                    }
-                    if (Settings.geminiApiKey.isNotBlank() || geminiDraft.isNotBlank()) {
-                        SettingsActionChip(stringResource(Res.string.settings_gemini_key_clear), danger = true) {
-                            geminiDraft = ""
-                            Settings.setGeminiApiKey("")
+                Spacer(Modifier.height(10.dp))
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(VincentColors.Surface)
+                        .border(1.dp, VincentColors.Border, RoundedCornerShape(13.dp)).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(stringResource(Res.string.settings_gemini_title), fontSize = 13.sp, fontWeight = FontWeight.W800, color = VincentColors.Fg)
+                    Text(stringResource(Res.string.settings_gemini_desc), fontSize = 12.sp, color = VincentColors.Muted, lineHeight = 16.sp)
+                    SettingsToggle(
+                        label = stringResource(Res.string.settings_gemini_fallback),
+                        checked = Settings.geminiFallbackEnabled,
+                        onCheckedChange = { Settings.setGeminiFallbackEnabled(it) },
+                    )
+                    OutlinedTextField(
+                        value = geminiDraft,
+                        onValueChange = { geminiDraft = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(stringResource(Res.string.settings_gemini_key), fontSize = 12.sp) },
+                        placeholder = { Text(stringResource(Res.string.settings_gemini_key_hint), fontSize = 12.sp) },
+                        visualTransformation = if (showGeminiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = VincentColors.Accent,
+                            unfocusedBorderColor = VincentColors.Border,
+                            focusedTextColor = VincentColors.Fg,
+                            unfocusedTextColor = VincentColors.Fg,
+                        ),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SettingsActionChip(stringResource(Res.string.settings_gemini_key_saved)) {
+                            Settings.setGeminiApiKey(geminiDraft)
+                            showGeminiKey = false
                         }
-                    }
-                    SettingsActionChip(if (showGeminiKey) "•••" else "ABC") {
-                        showGeminiKey = !showGeminiKey
+                        if (Settings.geminiApiKey.isNotBlank() || geminiDraft.isNotBlank()) {
+                            SettingsActionChip(stringResource(Res.string.settings_gemini_key_clear), danger = true) {
+                                geminiDraft = ""
+                                Settings.setGeminiApiKey("")
+                            }
+                        }
+                        SettingsActionChip(if (showGeminiKey) "•••" else "ABC") {
+                            showGeminiKey = !showGeminiKey
+                        }
                     }
                 }
             }

@@ -165,8 +165,10 @@ class MainActivity : ComponentActivity() {
         val appellationRepo = RoomAppellationRepository(db.appellationDao())
 
         Settings.init(applicationContext)
-        fr.geoking.vincent.ai.GemmaModel.init(applicationContext)
-        fr.geoking.vincent.ai.GemmaLlm.init(applicationContext)
+        if (fr.geoking.vincent.BuildConfig.AI_ENABLED) {
+            fr.geoking.vincent.ai.GemmaModel.init(applicationContext)
+            fr.geoking.vincent.ai.GemmaLlm.init(applicationContext)
+        }
         val syncRepos = CloudSyncRepos(
             cellar = repository,
             racks = rackRepo,

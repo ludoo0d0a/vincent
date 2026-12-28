@@ -125,9 +125,12 @@ android {
         // AI calls go through the Cloudflare Worker proxy (key held server-side).
         // Set by ./scripts/setup-ai-proxy.sh (local.properties) or the CI secret.
         buildConfigField("String", "AI_PROXY_URL", "\"${secret("AI_PROXY_URL")}\"")
-        // Feature flag for the ARCore "AR cellar" screen. Optional AR_ENABLED in
-        // local.properties / CI env (true|false) flips it; defaults to enabled.
-        buildConfigField("Boolean", "AR_ENABLED", secret("AR_ENABLED").ifBlank { "true" })
+        // Feature flags (V1 Play scope): AI/LLM, AR, origins map, reference catalogs.
+        // Optional overrides in local.properties / CI env (true|false); all default off.
+        buildConfigField("Boolean", "AI_ENABLED", secret("AI_ENABLED").ifBlank { "false" })
+        buildConfigField("Boolean", "AR_ENABLED", secret("AR_ENABLED").ifBlank { "false" })
+        buildConfigField("Boolean", "ORIGINS_MAP_ENABLED", secret("ORIGINS_MAP_ENABLED").ifBlank { "false" })
+        buildConfigField("Boolean", "REFERENCE_CATALOGS_ENABLED", secret("REFERENCE_CATALOGS_ENABLED").ifBlank { "false" })
         // Cloud Firestore sync (bottles/racks/…). Optional CLOUD_SYNC in
         // local.properties / CI env (true|false); defaults to disabled.
         buildConfigField("Boolean", "CLOUD_SYNC", secret("CLOUD_SYNC").ifBlank { "false" })
