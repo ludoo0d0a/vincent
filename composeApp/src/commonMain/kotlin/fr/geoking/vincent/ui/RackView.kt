@@ -81,7 +81,8 @@ internal val rackCategoryPalette = listOf(
 
 /** Interior fill for an occupied cell, encoding the active [mode]'s bucket. */
 internal fun rackInteriorBase(cell: RackCell, mode: RackMode): Color = when (mode) {
-    RackMode.COLOR -> cell.color?.glass ?: VincentColors.Accent
+    // Couleur: border carries wine colour; keep the fill neutral so the contour reads clearly.
+    RackMode.COLOR -> VincentColors.Surface2
     RackMode.PRICE -> rackPriceHue(cell.price)
     RackMode.VINTAGE -> rackVintageHue(rackYearOf(cell))
     RackMode.CATEGORY -> cell.category?.let { rackCategoryPalette[it.ordinal % rackCategoryPalette.size] } ?: VincentColors.Muted
@@ -403,7 +404,12 @@ private fun ReadOnlyCell(
         )
         return
     }
-    val tint = lerp(Color.White, rackInteriorBase(cell, mode), 0.22f)
+    // Couleur: neutral fill (border = wine colour). Other modes: soft tint of the mode hue.
+    val tint = if (mode == RackMode.COLOR) {
+        VincentColors.Surface2
+    } else {
+        lerp(Color.White, rackInteriorBase(cell, mode), 0.22f)
+    }
     val label = when (mode) {
         RackMode.COLOR -> ""
         RackMode.PRICE -> "${cell.price}€"

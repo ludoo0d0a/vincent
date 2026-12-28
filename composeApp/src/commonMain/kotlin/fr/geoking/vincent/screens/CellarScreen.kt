@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,33 +14,39 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FileUpload
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocalBar
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,32 +56,24 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.jetbrains.compose.resources.stringResource
-import org.jetbrains.compose.resources.pluralStringResource
-import vincent.composeapp.generated.resources.*
 import fr.geoking.vincent.data.Cellar
-import fr.geoking.vincent.data.CsvFormat
 import fr.geoking.vincent.data.Features
-import fr.geoking.vincent.data.rememberCsvImport
 import fr.geoking.vincent.data.RackClipboard
 import fr.geoking.vincent.data.RackClipboardEntry
 import fr.geoking.vincent.data.RackClipboardMode
 import fr.geoking.vincent.data.Racks
 import fr.geoking.vincent.model.Bottle
-import fr.geoking.vincent.model.matchingBottle
 import fr.geoking.vincent.model.Rack
 import fr.geoking.vincent.model.RackCell
 import fr.geoking.vincent.model.RackFormat
@@ -84,6 +81,7 @@ import fr.geoking.vincent.model.RackMode
 import fr.geoking.vincent.model.RackPlacement
 import fr.geoking.vincent.model.WineColor
 import fr.geoking.vincent.model.emptyRack
+import fr.geoking.vincent.model.matchingBottle
 import fr.geoking.vincent.model.rowLabel
 import fr.geoking.vincent.theme.MonoNumber
 import fr.geoking.vincent.theme.VincentColors
@@ -97,20 +95,60 @@ import fr.geoking.vincent.ui.XBinGrid
 import fr.geoking.vincent.ui.rackInteriorBase
 import fr.geoking.vincent.ui.rackWineBorderColor
 import fr.geoking.vincent.ui.rowShifted
-import fr.geoking.vincent.ui.rackYearOf
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import vincent.composeapp.generated.resources.Res
+import vincent.composeapp.generated.resources.ar_open
+import vincent.composeapp.generated.resources.cellar_action_add
+import vincent.composeapp.generated.resources.cellar_action_add_bottle
+import vincent.composeapp.generated.resources.cellar_action_cancel
+import vincent.composeapp.generated.resources.cellar_action_copy
+import vincent.composeapp.generated.resources.cellar_action_drink
+import vincent.composeapp.generated.resources.cellar_action_edit_short
+import vincent.composeapp.generated.resources.cellar_action_move
+import vincent.composeapp.generated.resources.cellar_action_paste
+import vincent.composeapp.generated.resources.cellar_add_rack
+import vincent.composeapp.generated.resources.cellar_case_badge
+import vincent.composeapp.generated.resources.cellar_choose_rack
+import vincent.composeapp.generated.resources.cellar_copy_pending
+import vincent.composeapp.generated.resources.cellar_cut_pending
+import vincent.composeapp.generated.resources.cellar_dismiss
+import vincent.composeapp.generated.resources.cellar_drag_drop_hint
+import vincent.composeapp.generated.resources.cellar_drag_manual_hint
+import vincent.composeapp.generated.resources.cellar_edit_rack
+import vincent.composeapp.generated.resources.cellar_empty_desc
+import vincent.composeapp.generated.resources.cellar_empty_title
+import vincent.composeapp.generated.resources.cellar_filter_matching_format
+import vincent.composeapp.generated.resources.cellar_filter_section_category
+import vincent.composeapp.generated.resources.cellar_filter_section_color
+import vincent.composeapp.generated.resources.cellar_filter_section_price
+import vincent.composeapp.generated.resources.cellar_filter_section_vintage
+import vincent.composeapp.generated.resources.cellar_filters_chip
+import vincent.composeapp.generated.resources.cellar_filters_reset
+import vincent.composeapp.generated.resources.cellar_filters_title
+import vincent.composeapp.generated.resources.cellar_free_spot_desc
+import vincent.composeapp.generated.resources.cellar_free_spot_paste_desc
+import vincent.composeapp.generated.resources.cellar_hint_category
+import vincent.composeapp.generated.resources.cellar_hint_color
+import vincent.composeapp.generated.resources.cellar_hint_price
+import vincent.composeapp.generated.resources.cellar_hint_vintage
+import vincent.composeapp.generated.resources.cellar_move_hint
+import vincent.composeapp.generated.resources.cellar_move_target_hint
+import vincent.composeapp.generated.resources.cellar_occupancy_format
+import vincent.composeapp.generated.resources.cellar_open_full_sheet
+import vincent.composeapp.generated.resources.cellar_paste_hint
+import vincent.composeapp.generated.resources.cellar_rack_occupancy_format
+import vincent.composeapp.generated.resources.cellar_rename_rack
+import vincent.composeapp.generated.resources.cellar_spot_label
+import vincent.composeapp.generated.resources.cellar_subtitle_format
+import vincent.composeapp.generated.resources.cellar_title
+import vincent.composeapp.generated.resources.cellar_view_chip
+import vincent.composeapp.generated.resources.detail_qty
+import vincent.composeapp.generated.resources.detail_value
+import vincent.composeapp.generated.resources.import_action
+import vincent.composeapp.generated.resources.add_default_domain
 
-/** A range filter applied to the rack (dims non-matching cells). */
-private data class RackFilter(val label: String, val test: (RackCell) -> Boolean)
-
-private val rackFilters = listOf(
-    RackFilter("≤ 2015") { (rackYearOf(it) ?: Int.MAX_VALUE) <= 2015 },
-    RackFilter("2016–19") { rackYearOf(it)?.let { y -> y in 2016..2019 } == true },
-    RackFilter("2020 +") { (rackYearOf(it) ?: 0) >= 2020 },
-    RackFilter("≤ 25 €") { (it.price ?: Int.MAX_VALUE) <= 25 },
-    RackFilter("25–50 €") { it.price?.let { p -> p in 26..50 } == true },
-    RackFilter("> 50 €") { (it.price ?: 0) > 50 },
-)
-
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CellarScreen(
     modifier: Modifier = Modifier,
@@ -136,26 +174,19 @@ fun CellarScreen(
     }
 
     val rack = Racks.all[rackIdx.coerceIn(0, Racks.all.lastIndex)]
+    val filterCatalog = remember { rackFilterCatalog() }
     var mode by remember { mutableStateOf(RackMode.VINTAGE) }
-    var filterIdx by remember { mutableIntStateOf(-1) }
-    val filter = rackFilters.getOrNull(filterIdx)
-    var selectedIdx by remember(rackIdx) {
-        mutableStateOf<Int?>(
-            rack.cells.indexOfFirst { it.selected }.takeIf { it >= 0 }
-                ?: rack.cells.indexOfFirst { it.occupied }.coerceAtLeast(0),
-        )
-    }
-    // Index of the bottle being moved (null when not in move mode).
+    var activeFilterIds by remember { mutableStateOf(emptySet<String>()) }
+    var selectedIdx by remember(rackIdx) { mutableStateOf<Int?>(null) }
+    var showBottleSheet by remember(rackIdx) { mutableStateOf(false) }
+    var showRackSheet by remember { mutableStateOf(false) }
+    var showFilterSheet by remember { mutableStateOf(false) }
+    var showViewMenu by remember { mutableStateOf(false) }
     var moving by remember(rackIdx) { mutableStateOf<Int?>(null) }
     var dragFrom by remember(rackIdx) { mutableStateOf<Int?>(null) }
     var dragHover by remember(rackIdx) { mutableStateOf<Int?>(null) }
     var cellBounds by remember(rackIdx) { mutableStateOf<Map<Int, Rect>>(emptyMap()) }
     val clipboard = RackClipboard.entry
-    // Height of the bottom-pinned selected-bottle detail, so the scrolling grid
-    // can reserve matching space and never hide its last rows behind it.
-    val density = LocalDensity.current
-    var peekHeightPx by remember { mutableIntStateOf(0) }
-    val peekHeight = if (selectedIdx != null) with(density) { peekHeightPx.toDp() } else 0.dp
 
     fun findCellAt(offset: Offset): Int? =
         cellBounds.entries.firstOrNull { (_, bounds) -> bounds.contains(offset) }?.key
@@ -195,10 +226,8 @@ fun CellarScreen(
                 moving = null
             }
             c != null && c.occupied -> {
-                if (selectedIdx == i) {
-                    c.matchingBottle(Cellar.bottles)?.let(onEditBottle)
-                }
                 selectedIdx = i
+                showBottleSheet = true
             }
             clipboard != null -> {
                 selectedIdx = i
@@ -211,47 +240,63 @@ fun CellarScreen(
         }
     }
 
+    val targetMode = moving != null || clipboard != null
 
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-            ScreenHeader(
-                stringResource(Res.string.cellar_title),
-                stringResource(Res.string.cellar_subtitle_format, rack.capacity, rack.occupiedCount),
-                trailing = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (Features.arEnabled) {
-                            Box(
-                                Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(VincentColors.Surface2).border(1.dp, VincentColors.Border, RoundedCornerShape(12.dp)).clickable { onOpenAr(rackIdx) },
-                                contentAlignment = Alignment.Center,
-                            ) { Icon(Icons.Filled.ViewInAr, contentDescription = stringResource(Res.string.ar_open), modifier = Modifier.size(18.dp), tint = VincentColors.Accent) }
-                        }
-                        Box(
-                            Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(VincentColors.Surface2).border(1.dp, VincentColors.Border, RoundedCornerShape(12.dp)).clickable { onOpenDataManagement() },
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(Icons.Filled.FileUpload, contentDescription = stringResource(Res.string.import_action), modifier = Modifier.size(18.dp), tint = VincentColors.Accent) }
-                    }
+            CompactRackHeader(
+                rack = rack,
+                onOpenRackPicker = { showRackSheet = true },
+                onAddRack = {
+                    Racks.add(emptyRack("Cave ${('A' + Racks.all.size)}", 4, 4, false))
+                    onRackIdxChange(Racks.all.lastIndex)
                 },
+                onExport = onOpenDataManagement,
+                onOpenAr = if (Features.arEnabled) {{ onOpenAr(rackIdx) }} else null,
             )
 
             Column(Modifier.padding(horizontal = 16.dp)) {
-                CellarTabs(
-                    names = Racks.all.map { it.name },
-                    selected = rackIdx,
-                    onSelect = onRackIdxChange,
-                    onEdit = { onEditRack(rackIdx) },
-                    onAdd = {
-                        Racks.add(emptyRack("Cave ${('A' + Racks.all.size)}", 4, 4, false))
-                        onRackIdxChange(Racks.all.lastIndex)
-                    },
+                ViewAndFiltersToolbar(
+                    mode = mode,
+                    showViewMenu = showViewMenu,
+                    onShowViewMenu = { showViewMenu = it },
+                    onMode = { mode = it },
+                    activeFilterCount = activeFilterCount(activeFilterIds),
+                    onOpenFilters = { showFilterSheet = true },
                 )
-                Spacer(Modifier.height(10.dp))
-                ModeSelector(mode) { mode = it }
-                Spacer(Modifier.height(10.dp))
-                FilterChips(filterIdx) { filterIdx = if (filterIdx == it) -1 else it }
-                Spacer(Modifier.height(11.dp))
+                Spacer(Modifier.height(8.dp))
+
+                val legend = rackLegendFilters(mode, filterCatalog)
+                if (legend.isNotEmpty()) {
+                    LegendRow(
+                        items = legend,
+                        activeIds = activeFilterIds,
+                        onToggle = { id -> activeFilterIds = toggleFilterId(activeFilterIds, id) },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+
+                if (targetMode) {
+                    TargetModeBanner(
+                        moving = moving != null,
+                        clipboard = clipboard,
+                        onCancelMove = { moving = null },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+
                 RackGrid(
-                    rack, rackIdx, mode, filter, selectedIdx, moving, dragFrom, dragHover, clipboard,
-                    onCellTap,
+                    rack = rack,
+                    rackIdx = rackIdx,
+                    mode = mode,
+                    activeFilterIds = activeFilterIds,
+                    filterCatalog = filterCatalog,
+                    selectedIdx = selectedIdx,
+                    moving = moving,
+                    dragFrom = dragFrom,
+                    dragHover = dragHover,
+                    clipboard = clipboard,
+                    onCellTap = onCellTap,
                     onCellBounds = { idx, bounds ->
                         cellBounds = cellBounds.toMutableMap().also { it[idx] = bounds }
                     },
@@ -267,98 +312,362 @@ fun CellarScreen(
                         dragHover = null
                     },
                 )
-                // Reserve room for the bottom-pinned detail card so the last rack
-                // rows can always be scrolled clear of it.
-                Spacer(Modifier.height(peekHeight + 24.dp))
+                Spacer(Modifier.height(24.dp))
             }
         }
 
-        // Selected-bottle detail, pinned to the bottom. Dismissable so the whole
-        // rack can be seen at a glance. Must consume pointer events — background
-        // alone does not hit-test, so taps would otherwise reach the rack below.
+        if (showRackSheet) {
+            RackPickerSheet(
+                racks = Racks.all,
+                selected = rackIdx,
+                onSelect = {
+                    onRackIdxChange(it)
+                    showRackSheet = false
+                },
+                onEditCurrent = {
+                    showRackSheet = false
+                    onEditRack(rackIdx)
+                },
+                onAdd = {
+                    Racks.add(emptyRack("Cave ${('A' + Racks.all.size)}", 4, 4, false))
+                    onRackIdxChange(Racks.all.lastIndex)
+                    showRackSheet = false
+                },
+                onDismiss = { showRackSheet = false },
+            )
+        }
+
+        if (showFilterSheet) {
+            FiltersSheet(
+                catalog = filterCatalog,
+                activeIds = activeFilterIds,
+                onToggle = { id -> activeFilterIds = toggleFilterId(activeFilterIds, id) },
+                onReset = { activeFilterIds = emptySet() },
+                onDismiss = { showFilterSheet = false },
+            )
+        }
+
         val sel = selectedIdx
-        if (sel != null) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(VincentColors.Bg)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    )
-                    .onGloballyPositioned { peekHeightPx = it.size.height }
-                    .padding(horizontal = 16.dp, vertical = 11.dp),
-            ) {
-                PeekCard(
-                    rack, rackIdx, sel, moving == sel, clipboard, onOpenBottle,
-                    onEditBottle = onEditBottle,
-                    onAddBottle = { onAddToCell(RackPlacement(rackIdx, sel)) },
-                    onDismiss = { selectedIdx = null },
-                    onMove = { moving = if (moving == sel) null else sel },
-                    onCopy = {
-                        val cell = rack.cells.getOrNull(sel) ?: return@PeekCard
-                        if (cell.occupied) RackClipboard.copy(rackIdx, sel, cell)
-                    },
-                    onPaste = { pasteAt(sel) },
-                    onConsume = {
-                        Racks.update(rackIdx, rack.replaceCell(sel, RackCell(rowLabel(sel / rack.cols), false)))
-                        moving = null
-                        selectedIdx = Racks.all[rackIdx].cells.indexOfFirst { it.occupied }.coerceAtLeast(0)
-                    },
-                )
-            }
+        if (showBottleSheet && sel != null) {
+            BottleDetailSheet(
+                rack = rack,
+                rackIdx = rackIdx,
+                selectedIdx = sel,
+                moving = moving == sel,
+                clipboard = clipboard,
+                onOpenBottle = {
+                    showBottleSheet = false
+                    onOpenBottle(it)
+                },
+                onEditBottle = {
+                    showBottleSheet = false
+                    onEditBottle(it)
+                },
+                onAddBottle = {
+                    showBottleSheet = false
+                    onAddToCell(RackPlacement(rackIdx, sel))
+                },
+                onDismiss = {
+                    showBottleSheet = false
+                    selectedIdx = null
+                },
+                onMove = {
+                    moving = if (moving == sel) null else sel
+                    showBottleSheet = false
+                },
+                onCopy = {
+                    val cell = rack.cells.getOrNull(sel) ?: return@BottleDetailSheet
+                    if (cell.occupied) RackClipboard.copy(rackIdx, sel, cell)
+                    showBottleSheet = false
+                },
+                onPaste = {
+                    pasteAt(sel)
+                    showBottleSheet = false
+                },
+                onConsume = {
+                    Racks.update(rackIdx, rack.replaceCell(sel, RackCell(rowLabel(sel / rack.cols), false)))
+                    moving = null
+                    showBottleSheet = false
+                    selectedIdx = null
+                },
+            )
         }
-
     }
 }
 
-/** Short tab label (cellar screen only): drop the redundant "Cave " prefix, truncate. */
-private fun shortRackLabel(name: String): String {
-    val base = name.trim().removePrefix("Cave ").trim().ifBlank { name.trim() }
-    return if (base.length > 12) base.take(11).trimEnd() + "…" else base
+@Composable
+private fun CompactRackHeader(
+    rack: Rack,
+    onOpenRackPicker: () -> Unit,
+    onAddRack: () -> Unit,
+    onExport: () -> Unit,
+    onOpenAr: (() -> Unit)?,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onOpenRackPicker)
+                .padding(end = 8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    rack.name,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.W800,
+                    color = VincentColors.Fg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(VincentColors.AccentSoft)
+                        .border(1.dp, VincentColors.Accent.copy(alpha = 0.25f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.KeyboardArrowDown,
+                        contentDescription = stringResource(Res.string.cellar_choose_rack),
+                        tint = VincentColors.Accent,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+            Text(
+                stringResource(Res.string.cellar_occupancy_format, rack.occupiedCount, rack.capacity),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.W500,
+                color = VincentColors.Muted,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onOpenAr != null) {
+                IconButtonBox(Icons.Filled.ViewInAr, stringResource(Res.string.ar_open), onOpenAr)
+            }
+            IconButtonBox(Icons.Filled.Add, stringResource(Res.string.cellar_add_rack), onAddRack)
+            IconButtonBox(Icons.Filled.FileUpload, stringResource(Res.string.import_action), onExport)
+        }
+    }
 }
 
 @Composable
-private fun CellarTabs(
-    names: List<String>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
-    onEdit: () -> Unit,
-    onAdd: () -> Unit,
+private fun ViewAndFiltersToolbar(
+    mode: RackMode,
+    showViewMenu: Boolean,
+    onShowViewMenu: (Boolean) -> Unit,
+    onMode: (RackMode) -> Unit,
+    activeFilterCount: Int,
+    onOpenFilters: () -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            names.forEachIndexed { i, t ->
-                val on = i == selected
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(if (on) VincentColors.Accent else VincentColors.Surface)
-                        .border(1.dp, if (on) VincentColors.Accent else VincentColors.Border, RoundedCornerShape(9.dp))
-                        .clickable { onSelect(i) }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                ) {
-                    Text(
-                        shortRackLabel(t),
-                        fontSize = 12.sp, fontWeight = FontWeight.W600,
-                        color = if (on) Color.White else VincentColors.Muted,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f)) {
+            ToolbarChip(
+                label = stringResource(Res.string.cellar_view_chip, stringResource(mode.label)),
+                highlighted = true,
+                trailingChevron = true,
+                onClick = { onShowViewMenu(true) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            DropdownMenu(
+                expanded = showViewMenu,
+                onDismissRequest = { onShowViewMenu(false) },
+            ) {
+                RackMode.entries.forEach { m ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(m.label),
+                                fontWeight = if (m == mode) FontWeight.W700 else FontWeight.W500,
+                                color = if (m == mode) VincentColors.Accent else VincentColors.Fg,
+                            )
+                        },
+                        onClick = {
+                            onMode(m)
+                            onShowViewMenu(false)
+                        },
                     )
                 }
             }
         }
-        IconButtonBox(Icons.Filled.Edit, stringResource(Res.string.cellar_edit_rack), onEdit)
-        IconButtonBox(Icons.Filled.Add, stringResource(Res.string.cellar_add_rack), onAdd)
+        Box {
+            ToolbarChip(
+                label = stringResource(Res.string.cellar_filters_chip),
+                highlighted = activeFilterCount > 0,
+                trailingChevron = false,
+                badge = activeFilterCount.takeIf { it > 0 },
+                onClick = onOpenFilters,
+            )
+        }
     }
 }
 
 @Composable
-private fun IconButtonBox(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, onClick: () -> Unit) {
+private fun ToolbarChip(
+    label: String,
+    highlighted: Boolean,
+    trailingChevron: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    badge: Int? = null,
+) {
+    Row(
+        modifier
+            .heightIn(min = 36.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (highlighted) VincentColors.Accent else VincentColors.Surface)
+            .border(1.dp, if (highlighted) VincentColors.Accent else VincentColors.Border, RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            label,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.W700,
+            color = if (highlighted) Color.White else VincentColors.Fg,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (trailingChevron) {
+            Icon(
+                Icons.Filled.KeyboardArrowDown,
+                contentDescription = null,
+                tint = if (highlighted) Color.White else VincentColors.Muted,
+                modifier = Modifier.size(16.dp).padding(start = 2.dp),
+            )
+        }
+        if (badge != null) {
+            Spacer(Modifier.width(6.dp))
+            Box(
+                Modifier
+                    .clip(CircleShape)
+                    .background(if (highlighted) Color.White.copy(alpha = 0.22f) else VincentColors.Accent)
+                    .padding(horizontal = 6.dp, vertical = 1.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "$badge",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.W800,
+                    color = if (highlighted) Color.White else Color.White,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LegendRow(
+    items: List<RackFilterDef>,
+    activeIds: Set<String>,
+    onToggle: (String) -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items.forEach { item ->
+            val on = item.id in activeIds
+            val swatch = item.swatch ?: VincentColors.Muted
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (on) VincentColors.Fg else VincentColors.Surface)
+                    .border(1.dp, if (on) VincentColors.Fg else VincentColors.Border, RoundedCornerShape(999.dp))
+                    .clickable { onToggle(item.id) }
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(swatch)
+                        .border(0.5.dp, VincentColors.Border, CircleShape),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    item.label,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.W600,
+                    color = if (on) Color.White else VincentColors.Muted,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TargetModeBanner(
+    moving: Boolean,
+    clipboard: RackClipboardEntry?,
+    onCancelMove: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(VincentColors.AccentSoft)
+            .border(1.dp, VincentColors.Accent.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            when {
+                moving -> stringResource(Res.string.cellar_move_target_hint)
+                clipboard?.mode == RackClipboardMode.CUT -> stringResource(Res.string.cellar_cut_pending)
+                clipboard != null -> stringResource(Res.string.cellar_copy_pending)
+                else -> ""
+            },
+            fontSize = 12.sp,
+            fontWeight = FontWeight.W600,
+            color = VincentColors.Accent,
+            maxLines = 2,
+            modifier = Modifier.weight(1f),
+        )
+        if (moving) {
+            Text(
+                stringResource(Res.string.cellar_action_cancel),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.W700,
+                color = VincentColors.Accent,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onCancelMove)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun IconButtonBox(icon: ImageVector, desc: String, onClick: () -> Unit) {
     Box(
         Modifier
             .size(34.dp)
@@ -370,33 +679,171 @@ private fun IconButtonBox(icon: androidx.compose.ui.graphics.vector.ImageVector,
     ) { Icon(icon, contentDescription = desc, tint = VincentColors.Accent, modifier = Modifier.size(17.dp)) }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ModeSelector(mode: RackMode, onMode: (RackMode) -> Unit) {
+private fun RackPickerSheet(
+    racks: List<Rack>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    onEditCurrent: () -> Unit,
+    onAdd: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = VincentColors.Surface,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            Text(
+                stringResource(Res.string.cellar_choose_rack),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.W800,
+                color = VincentColors.Fg,
+            )
+            Spacer(Modifier.height(12.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                racks.forEachIndexed { i, r ->
+                    val on = i == selected
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (on) VincentColors.AccentSoft else Color.Transparent)
+                            .clickable { onSelect(i) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                r.name,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.W700,
+                                color = VincentColors.Fg,
+                                maxLines = 2,
+                            )
+                            Text(
+                                stringResource(Res.string.cellar_rack_occupancy_format, r.occupiedCount, r.capacity),
+                                fontSize = 11.5.sp,
+                                color = VincentColors.Muted,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = VincentColors.Border)
+            Spacer(Modifier.height(8.dp))
+            SheetActionRow(Icons.Filled.Edit, stringResource(Res.string.cellar_rename_rack), onEditCurrent)
+            SheetActionRow(Icons.Filled.Add, stringResource(Res.string.cellar_add_rack), onAdd)
+        }
+    }
+}
+
+@Composable
+private fun SheetActionRow(icon: ImageVector, label: String, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(11.dp))
-            .background(VincentColors.Surface2)
-            .border(1.dp, VincentColors.Border, RoundedCornerShape(11.dp))
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        RackMode.entries.forEach { m ->
-            val on = m == mode
-            Box(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (on) VincentColors.Surface else Color.Transparent)
-                    .clickable { onMode(m) }
-                    .padding(vertical = 7.dp),
-                contentAlignment = Alignment.Center,
-            ) {
+        Icon(icon, contentDescription = null, tint = VincentColors.Accent, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(label, fontSize = 14.sp, fontWeight = FontWeight.W600, color = VincentColors.Fg, maxLines = 1, softWrap = false)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FiltersSheet(
+    catalog: List<RackFilterDef>,
+    activeIds: Set<String>,
+    onToggle: (String) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = VincentColors.Surface,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                        stringResource(m.label),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.W700,
-                    color = if (on) VincentColors.Accent else VincentColors.Muted,
+                    stringResource(Res.string.cellar_filters_title),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.W800,
+                    color = VincentColors.Fg,
+                    modifier = Modifier.weight(1f),
+                )
+                if (activeIds.isNotEmpty()) {
+                    Text(
+                        stringResource(Res.string.cellar_filters_reset),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.W700,
+                        color = VincentColors.Accent,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onReset)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                FilterSection(
+                    title = stringResource(Res.string.cellar_filter_section_vintage),
+                    items = catalog.filter { it.section == RackFilterSection.VINTAGE },
+                    activeIds = activeIds,
+                    onToggle = onToggle,
+                )
+                FilterSection(
+                    title = stringResource(Res.string.cellar_filter_section_price),
+                    items = catalog.filter { it.section == RackFilterSection.PRICE },
+                    activeIds = activeIds,
+                    onToggle = onToggle,
+                )
+                FilterSection(
+                    title = stringResource(Res.string.cellar_filter_section_color),
+                    items = catalog.filter { it.section == RackFilterSection.COLOR },
+                    activeIds = activeIds,
+                    onToggle = onToggle,
+                )
+                FilterSection(
+                    title = stringResource(Res.string.cellar_filter_section_category),
+                    items = catalog.filter { it.section == RackFilterSection.CATEGORY },
+                    activeIds = activeIds,
+                    onToggle = onToggle,
                 )
             }
         }
@@ -404,19 +851,52 @@ private fun ModeSelector(mode: RackMode, onMode: (RackMode) -> Unit) {
 }
 
 @Composable
-private fun FilterChips(selectedIdx: Int, onSelect: (Int) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        rackFilters.forEachIndexed { i, f ->
-            val on = i == selectedIdx
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(if (on) VincentColors.Fg else VincentColors.Surface)
-                    .border(1.dp, if (on) VincentColors.Fg else VincentColors.Border, RoundedCornerShape(20.dp))
-                    .clickable { onSelect(i) }
-                    .padding(horizontal = 11.dp, vertical = 6.dp),
-            ) {
-                Text(f.label, fontSize = 11.5.sp, fontWeight = FontWeight.W600, color = if (on) Color.White else VincentColors.Muted)
+private fun FilterSection(
+    title: String,
+    items: List<RackFilterDef>,
+    activeIds: Set<String>,
+    onToggle: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, fontSize = 12.sp, fontWeight = FontWeight.W700, color = VincentColors.Muted)
+        FlowWrapChips(items, activeIds, onToggle)
+    }
+}
+
+@Composable
+private fun FlowWrapChips(
+    items: List<RackFilterDef>,
+    activeIds: Set<String>,
+    onToggle: (String) -> Unit,
+) {
+    // Simple wrapping rows without a FlowRow dependency: chunk into rows of ~3.
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                row.forEach { item ->
+                    val on = item.id in activeIds
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (on) VincentColors.Fg else VincentColors.Surface2)
+                            .border(1.dp, if (on) VincentColors.Fg else VincentColors.Border, RoundedCornerShape(999.dp))
+                            .clickable { onToggle(item.id) }
+                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            item.label,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.W600,
+                            color = if (on) Color.White else VincentColors.Muted,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -427,7 +907,8 @@ private fun RackGrid(
     rack: Rack,
     rackIdx: Int,
     mode: RackMode,
-    filter: RackFilter?,
+    activeFilterIds: Set<String>,
+    filterCatalog: List<RackFilterDef>,
     selectedIdx: Int?,
     moving: Int?,
     dragFrom: Int?,
@@ -442,12 +923,22 @@ private fun RackGrid(
 ) {
     val moveActive = moving != null
     val dragActive = dragFrom != null
-    val matching = rack.cells.count { it.occupied && (filter?.test?.invoke(it) ?: true) }
+    val matching = rack.cells.count {
+        it.occupied && cellMatchesActiveFilters(it, activeFilterIds, filterCatalog)
+    }
     val cutSource = clipboard?.takeIf { it.mode == RackClipboardMode.CUT }
+    val hint = when (mode) {
+        RackMode.COLOR -> stringResource(Res.string.cellar_hint_color)
+        RackMode.PRICE -> stringResource(Res.string.cellar_hint_price)
+        RackMode.VINTAGE -> stringResource(Res.string.cellar_hint_vintage)
+        RackMode.CATEGORY -> stringResource(Res.string.cellar_hint_category)
+    }
     @Composable
     fun cellAt(gi: Int, cell: RackCell, cellModifier: Modifier) {
         Cell(
-            cell, mode, filter,
+            cell = cell,
+            mode = mode,
+            matches = cellMatchesActiveFilters(cell, activeFilterIds, filterCatalog),
             selected = gi == selectedIdx,
             moving = gi == moving,
             dragging = gi == dragFrom,
@@ -469,6 +960,15 @@ private fun RackGrid(
     }
     VCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(
+                hint,
+                fontSize = 10.5.sp,
+                color = VincentColors.Faint,
+                fontWeight = FontWeight.W500,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (rack.format == RackFormat.X) {
                 XBinGrid(rack) { gi, cell, m -> cellAt(gi, cell, m) }
             } else {
@@ -497,12 +997,15 @@ private fun RackGrid(
                         dragActive -> stringResource(Res.string.cellar_drag_drop_hint)
                         moveActive -> stringResource(Res.string.cellar_move_hint)
                         clipboard != null -> stringResource(Res.string.cellar_paste_hint)
-                        filter == null -> stringResource(Res.string.cellar_drag_manual_hint)
+                        activeFilterIds.isEmpty() -> stringResource(Res.string.cellar_drag_manual_hint)
                         else -> pluralStringResource(Res.plurals.cellar_filter_matching_format, matching, matching)
                     },
                     fontSize = 11.sp,
                     color = if (dragActive || moveActive || clipboard != null) VincentColors.Accent else VincentColors.Muted,
                     fontWeight = FontWeight.W500,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
                 Text(
                     "${(rack.occupiedCount * 100 / rack.capacity.coerceAtLeast(1))}%",
@@ -517,7 +1020,7 @@ private fun RackGrid(
 private fun Cell(
     cell: RackCell,
     mode: RackMode,
-    filter: RackFilter?,
+    matches: Boolean,
     selected: Boolean,
     moving: Boolean,
     dragging: Boolean,
@@ -540,7 +1043,6 @@ private fun Cell(
         }
 
     if (!cell.occupied) {
-        // Empty slot: tap to add a bottle here — or, during a move, a drop target.
         Box(
             boundsMod
                 .aspectRatio(1f)
@@ -577,9 +1079,11 @@ private fun Cell(
         }
         return
     }
-    val matches = filter?.test?.invoke(cell) ?: true
-    // Interior follows the active mode; border ALWAYS keeps the wine colour, thick.
-    val tint = lerp(Color.White, rackInteriorBase(cell, mode), 0.22f)
+    val tint = if (mode == RackMode.COLOR) {
+        RackNeutralFill
+    } else {
+        rackFillFromHue(rackInteriorBase(cell, mode))
+    }
     val wineBorder = rackWineBorderColor(cell)
     val label = when (mode) {
         RackMode.COLOR -> ""
@@ -615,7 +1119,6 @@ private fun Cell(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        // Selection / move cue: inset accent ring (keeps the wine-colour border intact).
         if (selected || moving || dragging) {
             Box(
                 Modifier.matchParentSize().padding(3.dp)
@@ -636,14 +1139,16 @@ private fun Cell(
                     fontWeight = FontWeight.W800,
                     color = Color(0xFF2A1717),
                     maxLines = 1,
+                    softWrap = false,
                 )
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PeekCard(
+private fun BottleDetailSheet(
     rack: Rack,
     rackIdx: Int,
     selectedIdx: Int,
@@ -658,23 +1163,38 @@ private fun PeekCard(
     onPaste: () -> Unit,
     onConsume: () -> Unit,
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val cell = rack.cells.getOrNull(selectedIdx)
     val spot = RackPlacement(rackIdx, selectedIdx).spotLabel(rack.cols)
-    if (cell == null || !cell.occupied) {
-        VCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp)) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = VincentColors.Surface,
+    ) {
+        if (cell == null || !cell.occupied) {
+            Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(Res.string.cellar_spot_label, spot), fontSize = 13.sp, fontWeight = FontWeight.W700, color = VincentColors.Fg)
+                        Text(
+                            stringResource(Res.string.cellar_spot_label, spot),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.W700,
+                            color = VincentColors.Fg,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
                         Text(
                             if (clipboard != null) stringResource(Res.string.cellar_free_spot_paste_desc)
                             else stringResource(Res.string.cellar_free_spot_desc),
-                            fontSize = 11.sp, color = VincentColors.Muted, modifier = Modifier.padding(top = 3.dp),
+                            fontSize = 12.sp,
+                            color = VincentColors.Muted,
+                            modifier = Modifier.padding(top = 4.dp),
+                            maxLines = 2,
                         )
                     }
-                    PeekIconButton(Icons.Filled.Close, stringResource(Res.string.cellar_dismiss), onDismiss)
+                    IconButtonBox(Icons.Filled.Close, stringResource(Res.string.cellar_dismiss), onDismiss)
                 }
-                Spacer(Modifier.height(11.dp))
+                Spacer(Modifier.height(14.dp))
                 if (clipboard != null) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         PeekAction(stringResource(Res.string.cellar_action_paste), Icons.Filled.ContentPaste, onPaste, Modifier.weight(1f))
@@ -684,129 +1204,179 @@ private fun PeekCard(
                     PeekAction(stringResource(Res.string.cellar_action_add_bottle), Icons.Filled.Add, onAddBottle, Modifier.fillMaxWidth())
                 }
             }
+            return@ModalBottomSheet
         }
-        return
-    }
-    // Best-effort link to a real bottle (colour + vintage + price); else info only.
-    val match = cell.matchingBottle(Cellar.bottles)
-    if (match != null) {
-        // Rich "hero-style" preview of the actual bottle — same look as the bottle
-        // detail/edit hero card (thumbnail, colour tag, title, rating, badges) rather
-        // than the rack position, plus a direct "drink" action instead of the menu.
-        val qty = match.quantity
-        val title = listOfNotNull(
-            match.domain.takeIf { it.isNotBlank() },
-            match.vintage.takeIf { it != "NM" && it.isNotBlank() },
-        ).joinToString(" ").ifBlank { stringResource(Res.string.add_default_domain) }
-        val subtitle = listOfNotNull(
-            match.appellation.takeIf { it.isNotBlank() && it.trim() != match.domain.trim() },
-            match.provenance.takeIf { it.isNotBlank() },
-        ).joinToString(" · ")
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFFF6EAEA), Color(0xFFEFD9DC))))
-                .clickable { onOpenBottle(match) }
-                .padding(12.dp),
-        ) {
-            Column {
+
+        val match = cell.matchingBottle(Cellar.bottles)
+        if (match != null) {
+            val qty = match.quantity
+            val title = match.domain.takeIf { it.isNotBlank() }
+                ?: stringResource(Res.string.add_default_domain)
+            val subtitle = listOfNotNull(
+                match.appellation.takeIf { it.isNotBlank() && it.trim() != match.domain.trim() },
+                match.provenance.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+            Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
                 Row(verticalAlignment = Alignment.Top) {
                     BottleThumb(match, Modifier.size(width = 46.dp, height = 92.dp).clip(RoundedCornerShape(10.dp)))
                     Spacer(Modifier.width(13.dp))
                     Column(Modifier.weight(1f)) {
-                        ColorTag(match.color, label = "${stringResource(match.color.label)} · ${stringResource(match.category.label)}")
-                        Spacer(Modifier.height(6.dp))
-                        Text(title, fontSize = 16.sp, fontWeight = FontWeight.W800, color = VincentColors.Fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (subtitle.isNotBlank()) {
-                            Text(subtitle, fontSize = 11.5.sp, color = VincentColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        ) {
+                            ColorTag(match.color, label = stringResource(match.color.label))
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(VincentColors.Surface2)
+                                    .border(1.dp, VincentColors.Border, RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            ) {
+                                Text(
+                                    stringResource(match.category.label),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.W600,
+                                    color = VincentColors.Muted,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(VincentColors.AccentSoft)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            ) {
+                                Text(
+                                    stringResource(Res.string.cellar_case_badge, spot),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.W700,
+                                    color = VincentColors.Accent,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 7.dp)) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            title,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.W800,
+                            color = VincentColors.Fg,
+                            maxLines = 2,
+                        )
+                        if (subtitle.isNotBlank()) {
+                            Text(
+                                subtitle,
+                                fontSize = 12.sp,
+                                color = VincentColors.Muted,
+                                maxLines = 2,
+                                modifier = Modifier.padding(top = 3.dp),
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(top = 8.dp),
+                        ) {
                             Stars(match.rating)
+                            if (match.vintage.isNotBlank() && match.vintage != "NM") {
+                                Text(match.vintage, style = MonoNumber, color = VincentColors.Muted, maxLines = 1, softWrap = false)
+                            }
+                            if (qty > 0) {
+                                Text("×$qty", style = MonoNumber, color = VincentColors.Muted, maxLines = 1, softWrap = false)
+                            }
                         }
                         if (qty > 1 || match.price > 0) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 9.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                                 if (qty > 1) HeroBadge(stringResource(Res.string.detail_qty), "×$qty")
                                 if (match.price > 0) HeroBadge(stringResource(Res.string.detail_value), "${match.price * qty} €")
                             }
                         }
                     }
-                    Spacer(Modifier.width(6.dp))
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        PeekIconButton(Icons.Filled.LocalBar, stringResource(Res.string.cellar_action_drink), onConsume)
-                        PeekIconButton(Icons.Filled.Close, stringResource(Res.string.cellar_dismiss), onDismiss)
+                        IconButtonBox(Icons.Filled.LocalBar, stringResource(Res.string.cellar_action_drink), onConsume)
+                        Spacer(Modifier.height(4.dp))
+                        IconButtonBox(Icons.Filled.Close, stringResource(Res.string.cellar_dismiss), onDismiss)
                     }
                 }
+
                 if (moving) {
-                    Spacer(Modifier.height(10.dp))
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            stringResource(Res.string.cellar_move_target_hint),
-                            fontSize = 12.sp, fontWeight = FontWeight.W600, color = VincentColors.Accent,
-                            modifier = Modifier.weight(1f),
-                        )
-                        PeekAction(stringResource(Res.string.cellar_action_cancel), null, onMove)
-                    }
+                    Spacer(Modifier.height(12.dp))
+                    TargetModeBanner(moving = true, clipboard = null, onCancelMove = onMove)
                 } else if (clipboard != null) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                     Text(
                         if (clipboard.mode == RackClipboardMode.CUT) stringResource(Res.string.cellar_cut_pending)
                         else stringResource(Res.string.cellar_copy_pending),
-                        fontSize = 11.sp, fontWeight = FontWeight.W600, color = VincentColors.Accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.W600,
+                        color = VincentColors.Accent,
+                        maxLines = 2,
                     )
                 } else {
-                    Spacer(Modifier.height(11.dp))
+                    Spacer(Modifier.height(14.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PeekAction(stringResource(Res.string.edit_bottle), Icons.Filled.Edit, { onEditBottle(match) }, Modifier.weight(1f))
+                        PeekAction(stringResource(Res.string.cellar_action_edit_short), Icons.Filled.Edit, { onEditBottle(match) }, Modifier.weight(1f))
                         PeekAction(stringResource(Res.string.cellar_action_move), Icons.Filled.SwapHoriz, onMove, Modifier.weight(1f))
                         PeekAction(stringResource(Res.string.cellar_action_copy), Icons.Filled.ContentCopy, onCopy, Modifier.weight(1f))
                     }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        stringResource(Res.string.cellar_open_full_sheet),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.W700,
+                        color = VincentColors.Accent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onOpenBottle(match) }
+                            .padding(vertical = 10.dp),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
             }
+            return@ModalBottomSheet
         }
-        return
-    }
-    // No matching bottle in the cellar: show the cell's own info.
-    val categoryLabel = cell.category?.let { stringResource(it.label) }
-    val colorLabel = cell.color?.let { stringResource(it.label) }
-    val title = categoryLabel ?: colorLabel ?: stringResource(Res.string.cellar_spot_label, spot)
-    val subtitle = buildString {
-        cell.vintage?.takeIf { it.isNotBlank() }?.let { append(it) }
-        cell.price?.let { if (isNotEmpty()) append(" · "); append("$it €") }
-    }
-    VCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp)) {
+
+        // No matching bottle: cell metadata only.
+        val categoryLabel = cell.category?.let { stringResource(it.label) }
+        val colorLabel = cell.color?.let { stringResource(it.label) }
+        val title = categoryLabel ?: colorLabel ?: stringResource(Res.string.cellar_spot_label, spot)
+        val subtitle = buildString {
+            cell.vintage?.takeIf { it.isNotBlank() }?.let { append(it) }
+            cell.price?.let { if (isNotEmpty()) append(" · "); append("$it €") }
+        }
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 WineBottle(cell.color ?: WineColor.RED, Modifier.size(width = 26.dp, height = 40.dp))
                 Spacer(Modifier.width(11.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(title, fontSize = 14.sp, fontWeight = FontWeight.W800, color = VincentColors.Fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(Res.string.cellar_case_badge, spot), fontSize = 11.sp, color = VincentColors.Accent, fontWeight = FontWeight.W700)
+                    Text(title, fontSize = 14.sp, fontWeight = FontWeight.W800, color = VincentColors.Fg, maxLines = 2)
                     if (subtitle.isNotBlank()) {
-                        Text(subtitle, fontSize = 11.sp, color = VincentColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(subtitle, fontSize = 11.sp, color = VincentColors.Muted, maxLines = 1, softWrap = false)
                     }
                 }
-                PeekIconButton(Icons.Filled.LocalBar, stringResource(Res.string.cellar_action_drink), onConsume)
-                PeekIconButton(Icons.Filled.Close, stringResource(Res.string.cellar_dismiss), onDismiss)
+                IconButtonBox(Icons.Filled.LocalBar, stringResource(Res.string.cellar_action_drink), onConsume)
+                IconButtonBox(Icons.Filled.Close, stringResource(Res.string.cellar_dismiss), onDismiss)
             }
             if (moving) {
-                Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(Res.string.cellar_move_target_hint),
-                        fontSize = 12.sp, fontWeight = FontWeight.W600, color = VincentColors.Accent,
-                        modifier = Modifier.weight(1f),
-                    )
-                    PeekAction(stringResource(Res.string.cellar_action_cancel), null, onMove)
-                }
+                Spacer(Modifier.height(12.dp))
+                TargetModeBanner(moving = true, clipboard = null, onCancelMove = onMove)
             } else if (clipboard != null) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 Text(
                     if (clipboard.mode == RackClipboardMode.CUT) stringResource(Res.string.cellar_cut_pending)
                     else stringResource(Res.string.cellar_copy_pending),
-                    fontSize = 11.sp, fontWeight = FontWeight.W600, color = VincentColors.Accent,
+                    fontSize = 12.sp, fontWeight = FontWeight.W600, color = VincentColors.Accent, maxLines = 2,
                 )
             } else {
-                Spacer(Modifier.height(11.dp))
+                Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PeekAction(stringResource(Res.string.cellar_action_move), Icons.Filled.SwapHoriz, onMove, Modifier.weight(1f))
                     PeekAction(stringResource(Res.string.cellar_action_copy), Icons.Filled.ContentCopy, onCopy, Modifier.weight(1f))
@@ -817,45 +1387,37 @@ private fun PeekCard(
 }
 
 @Composable
-private fun PeekIconButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-) {
-    Box(
-        Modifier
-            .size(36.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = contentDescription, tint = VincentColors.Muted, modifier = Modifier.size(20.dp))
-    }
-}
-
-@Composable
 private fun PeekAction(
     label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector?,
+    icon: ImageVector?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    Column(
         modifier
-            .height(42.dp)
+            .heightIn(min = 52.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(VincentColors.Surface2)
             .border(1.dp, VincentColors.Border, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = VincentColors.Accent, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
+            Icon(icon, contentDescription = null, tint = VincentColors.Accent, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.height(4.dp))
         }
-        Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.W700, color = VincentColors.Fg)
+        Text(
+            label,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.W700,
+            color = VincentColors.Fg,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -881,14 +1443,14 @@ private fun CellarEmptyState(
             VCard(
                 Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 16.dp)
+                    .padding(vertical = 16.dp),
             ) {
                 Column(
                     Modifier
                         .fillMaxWidth()
                         .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.GridView,
@@ -918,12 +1480,12 @@ private fun CellarEmptyState(
                         onClick = onAddRack,
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = VincentColors.Accent)
+                        colors = ButtonDefaults.buttonColors(containerColor = VincentColors.Accent),
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Add,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
