@@ -60,6 +60,7 @@ import fr.geoking.vincent.screens.BottleTastingsScreen
 import fr.geoking.vincent.screens.BottlesScreen
 import fr.geoking.vincent.screens.CellarScreen
 import fr.geoking.vincent.screens.DashboardScreen
+import fr.geoking.vincent.screens.FoodPairingsScreen
 import fr.geoking.vincent.screens.WinesManagementScreen
 import fr.geoking.vincent.screens.RacksManagementScreen
 import fr.geoking.vincent.screens.LogcatScreen
@@ -123,6 +124,7 @@ private sealed interface Dest {
     /** Screen listing the tastings recorded for [bottle]. */
     data class BottleTastings(val bottle: Bottle) : Dest
     data class Placement(val bottle: Bottle) : Dest
+    data object FoodPairings : Dest
     /** Offline wine basics (cépages & appellations). */
     data object WineGuide : Dest
 }
@@ -203,6 +205,7 @@ fun App() = VincentTheme {
                     onOpenOriginsMap = {
                         if (FeatureFlags.ORIGINS_MAP_ENABLED) stack.add(Dest.OriginsMap())
                     },
+                    onOpenFoodPairings = { stack.add(Dest.FoodPairings) },
                     onOpenWineGuide = { stack.add(Dest.WineGuide) },
                     onOpenDataManagement = { stack.add(Dest.DataManagement) },
                     onOpenAr = {
@@ -363,6 +366,10 @@ fun App() = VincentTheme {
                     onOpenBottle = { stack.add(Dest.Detail(it)) },
                 )
 
+                Dest.FoodPairings -> FoodPairingsScreen(
+                    onBack = ::pop,
+                    onOpenBottle = { stack.add(Dest.Detail(it)) },
+                )
                 Dest.WineGuide -> WineGuideScreen(onBack = ::pop)
             }
           }
@@ -451,6 +458,7 @@ private fun MainScaffold(
     onAddToCell: (RackPlacement) -> Unit,
     onAccount: () -> Unit,
     onOpenOriginsMap: () -> Unit,
+    onOpenFoodPairings: () -> Unit,
     onOpenWineGuide: () -> Unit,
     onOpenDataManagement: () -> Unit,
     onOpenAr: (Int) -> Unit,
@@ -500,6 +508,7 @@ private fun MainScaffold(
                 onOpenRecent = onOpenRecent,
                 onAccount = onAccount,
                 onOpenOriginsMap = onOpenOriginsMap,
+                onOpenFoodPairings = onOpenFoodPairings,
                 onOpenWineGuide = onOpenWineGuide,
             )
             Tab.CELLAR -> CellarScreen(

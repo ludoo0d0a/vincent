@@ -58,6 +58,21 @@ object OriginGeocoder {
         return unmapped(bottle)
     }
 
+    /** French department code ? bundled macro-region key (e.g. 33 ? bordeaux). */
+    fun macroKeyForDepartment(dept: String): String? = inferMacroFromDepartment(dept)
+
+    /** Lat/lon for a macro-region key from [loadCentroids], or null if unknown. */
+    fun centroidForMacro(macroKey: String): Pair<Double, Double>? {
+        val pt = centroids?.macroRegions?.get(macroKey) ?: return null
+        return pt.lat to pt.lon
+    }
+
+    /** Display label for a macro-region key, falling back to a title-cased key. */
+    fun labelForMacro(macroKey: String): String {
+        val fromFile = centroids?.macroRegions?.get(macroKey)?.label?.takeIf { it.isNotBlank() }
+        return fromFile ?: macroKey.replaceFirstChar { it.uppercase() }
+    }
+
     private fun matchAppellation(text: String): ResolvedOrigin? {
         val q = text.trim().lowercase()
         if (q.length < 2) return null
@@ -166,7 +181,7 @@ object OriginGeocoder {
 
     private fun unmapped(bottle: Bottle): ResolvedOrigin {
         val label = listOf(bottle.provenance, bottle.appellation, bottle.domain)
-            .firstOrNull { it.isNotBlank() } ?: ""
+            .firstOrNull { it.isNotBlank() } ?: "?"
         return ResolvedOrigin(
             key = "unmapped:${label.lowercase()}",
             label = label,

@@ -110,8 +110,14 @@
     <string name="detail_qty">Quantité</string>
     <string name="detail_value">Valeur</string>
     <string name="detail_spot">Casier</string>
-    <string name="detail_compare_prices">Comparer les prix</string>
-    <string name="detail_compare_desc">Estimation IA (Gemini), Nicolas, Vivino, Wine-Searcher… — Vincent ne collecte ni ne stocke ces prix.</string>
+    <string name="detail_compare_prices">Achat rapide &amp; comparateurs</string>
+    <string name="detail_compare_desc">Cavistes partenaires (Nicolas, Vinatis, Lavinia, Millésima, iDealwine) et comparateurs (Vivino, Wine-Searcher) — Vincent ne collecte ni ne stocke ces prix.</string>
+    <string name="detail_partners_label">Cavistes partenaires</string>
+    <string name="detail_comparators_label">Comparateurs</string>
+    <string name="detail_restock_cta">Racheter cette bouteille</string>
+    <string name="detail_restock_hint_empty">Stock épuisé — retrouvez-la chez un caviste partenaire.</string>
+    <string name="detail_restock_hint_last">Dernière bouteille — anticipez le réassort.</string>
+    <string name="detail_restock_sheet_title">Où racheter ?</string>
     <string name="detail_pairings_title">Accords mets-vin</string>
     <string name="detail_description">Description</string>
     <string name="detail_grapes">Cépages</string>
@@ -634,10 +640,14 @@
     <string name="origins_map_pack_hint">Carte macro-régions active. Téléchargez le pack carto pour le détail par appellation.</string>
     <string name="origins_map_select_appellation">Sélectionnez une appellation pour afficher son contour.</string>
     <string name="origins_map_no_geometry">Pas de géométrie cartographique pour cette appellation.</string>
+    <string name="origins_map_approx_location">Position approximative (macro-région) — téléchargez le pack carto pour le contour précis.</string>
     <string name="origins_map_loading">Chargement de la carte…</string>
     <string name="origins_map_filter_all">Toutes</string>
     <string name="origins_map_unmapped">Origines non localisées</string>
     <string name="origins_map_bottles_title">%1$d bouteille(s)</string>
+    <string name="origins_map_sheet_summary">%1$d bouteille(s) · %2$d domaine(s)</string>
+    <string name="origins_map_sheet_provenances">Provenance : %1$s</string>
+    <string name="origins_map_sheet_domains">Domaines : %1$s</string>
     <string name="dashboard_origins_title">Origines de ma cave</string>
     <string name="dashboard_origins_subtitle">%1$d origines distinctes</string>
     <string name="dashboard_origins_action">Voir la carte</string>
@@ -782,4 +792,20 @@
     <string name="export_valued_desc">CSV avec la valeur de chaque référence et une synthèse de la cave.</string>
     <string name="export_valued_button">Exporter le CSV valorisé</string>
     <string name="export_valued_locked">Disponible avec Vincent Pro : valeur par référence et synthèse de cave.</string>
+
+    <!-- Accords mets-vins (offline) -->
+    <string name="pairings_title">Quel vin pour mon plat ?</string>
+    <string name="pairings_subtitle">Accords mets-vins · 100 % hors ligne</string>
+    <string name="pairings_search_placeholder">Bœuf, saumon, raclette, chocolat…</string>
+    <string name="pairings_hint">Recherchez un plat ou choisissez une catégorie pour voir les vins de votre cave et les styles conseillés.</string>
+    <string name="pairings_cellar_section">Dans votre cave</string>
+    <string name="pairings_cellar_empty">Aucune bouteille correspondante dans votre cave pour l’instant.</string>
+    <string name="pairings_styles_section">Styles de vins conseillés</string>
+    <string name="pairings_in_stock">×%1$d en stock</string>
+    <string name="pairings_out_of_stock">Épuisé</string>
+    <string name="pairings_suggested_label">Suggestions</string>
+    <string name="dashboard_pairings_title">Accords mets-vins</string>
+    <string name="dashboard_pairings_subtitle">Quel vin pour votre plat ?</string>
+    <string name="dashboard_pairings_action">Ouvrir</string>
+    <string name="detail_pairings_auto">Suggestions automatiques</string>
 </resources>

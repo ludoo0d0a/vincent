@@ -132,11 +132,11 @@ android {
         // AI calls go through the Cloudflare Worker proxy (key held server-side).
         // Set by ./scripts/setup-ai-proxy.sh (local.properties) or the CI secret.
         buildConfigField("String", "AI_PROXY_URL", "\"${secret("AI_PROXY_URL")}\"")
-        // Feature flags (V1 Play scope): AI/LLM, AR, origins map, reference catalogs.
-        // Optional overrides in local.properties / CI env (true|false); all default off.
+        // Feature flags: AI/LLM, AR, reference catalogs default off; origins map on by default.
+        // Optional overrides in local.properties / CI env (true|false).
         buildConfigField("Boolean", "AI_ENABLED", secret("AI_ENABLED").ifBlank { "false" })
         buildConfigField("Boolean", "AR_ENABLED", secret("AR_ENABLED").ifBlank { "false" })
-        buildConfigField("Boolean", "ORIGINS_MAP_ENABLED", secret("ORIGINS_MAP_ENABLED").ifBlank { "false" })
+        buildConfigField("Boolean", "ORIGINS_MAP_ENABLED", secret("ORIGINS_MAP_ENABLED").ifBlank { "true" })
         buildConfigField("Boolean", "REFERENCE_CATALOGS_ENABLED", secret("REFERENCE_CATALOGS_ENABLED").ifBlank { "false" })
         // Cloud Firestore sync (bottles/racks/…). Optional CLOUD_SYNC in
         // local.properties / CI env (true|false); defaults to disabled.

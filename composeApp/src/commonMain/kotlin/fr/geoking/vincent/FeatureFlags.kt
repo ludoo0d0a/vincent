@@ -18,7 +18,7 @@ object FeatureFlags {
 
     /**
      * Origins map (carte des origines).
-     * Driven by `ORIGINS_MAP_ENABLED` in local.properties / Gradle / env (default: false).
+     * Driven by `ORIGINS_MAP_ENABLED` in local.properties / Gradle / env (default: true).
      */
     val ORIGINS_MAP_ENABLED: Boolean get() = Features.originsMapEnabled
 

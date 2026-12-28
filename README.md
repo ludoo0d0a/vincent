@@ -175,7 +175,7 @@ Resolved by the `secret()` function in `composeApp/build.gradle.kts`, in order:
 | `WEB_CLIENT_ID` | Google Sign-in / Firebase | — |
 | `AI_ENABLED` | AI/LLM + online enrichment catalogues | `false` |
 | `AR_ENABLED` | AR feature flag | `false` |
-| `ORIGINS_MAP_ENABLED` | Origins map (carte des origines) | `false` |
+| `ORIGINS_MAP_ENABLED` | Origins map (carte des origines) | `true` |
 | `REFERENCE_CATALOGS_ENABLED` | Reference catalogues (cépages / appellations / régions) | `false` |
 | `CLOUD_SYNC` | Firestore cloud sync feature flag | `false` |
 | `MONETIZATION_ENABLED` | Free-tier cap + Pro paywall (V1.1); needs API key to activate | `true` |
@@ -220,11 +220,12 @@ Keys present in `local.properties` but **not read by the app code** (used by CI/
   maps colour, vintage, price, region, rating… File access goes through the Storage
   Access Framework (`data/FileTransfer*.kt`, `expect/actual`). An **Import / Export**
   screen is reachable from Account.
-- **V1 Play scope (feature flags).** `AI_ENABLED`, `AR_ENABLED`, `ORIGINS_MAP_ENABLED`,
-  and `REFERENCE_CATALOGS_ENABLED` default to **false**. The shipped V1 build does
+- **V1 Play scope (feature flags).** `AI_ENABLED`, `AR_ENABLED`, and
+  `REFERENCE_CATALOGS_ENABLED` default to **false**. `ORIGINS_MAP_ENABLED` defaults
+  to **true** (dashboard card + detail “view on map”). The shipped V1 build does
   **not** expose AI/LLM recognition, price estimation, generative food pairings,
-  AR cellar, or the origins map. Code for those paths remains in the tree for later
-  releases; gate via `FeatureFlags` / `BuildConfig`.
+  or AR cellar. Code for those paths remains in the tree for later releases; gate
+  via `FeatureFlags` / `BuildConfig`.
 - **V1.1 monetization (RevenueCat).** Caps and Pro gates activate only when
   `MONETIZATION_ENABLED=true` **and** `REVENUECAT_GOOGLE_API_KEY` is set (a blank key
   keeps the app fully unrestricted — safe to ship before the secret is plugged in).
@@ -234,8 +235,10 @@ Keys present in `local.properties` but **not read by the app code** (used by CI/
   and a valued CSV export. Products: `vincent_pro_monthly`, `vincent_pro_annual` and
   `vincent_pro_lifetime`, grouped in the current RevenueCat offering as the monthly,
   annual and lifetime packages. `PriceCompareUrlBuilder` only adds affiliate
-  parameters when they are configured (retailer keys: `nicolas`, `vinatis`, `amazon`,
-  `lavinia`, `vivino`, `wine-searcher`, `google`).
+  parameters when they are configured (retailer keys: `nicolas`, `vinatis`,
+  `lavinia`, `millesima`, `idealwine`, `vivino`, `wine-searcher`, `amazon`,
+  `google`). Quick Buy partners appear on bottle detail; a restock CTA opens
+  when quantity is 0 or 1.
 - **Barcode (wired, V1).** `ai/Barcode.kt` (expect) + `Barcode.android.kt`: **Google Code
   Scanner** (`play-services-code-scanner`, no camera permission, module preloaded via
   the manifest `mlkit.vision.DEPENDENCIES` meta-data) reads the EAN/UPC. `data/ProductLookup.kt`
