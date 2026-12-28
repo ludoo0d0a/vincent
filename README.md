@@ -84,7 +84,7 @@ Capabilities: `BARCODE_SCAN`, `LABEL_SCAN`, `TEXT_SEARCH`, `ENRICH`.
 | 2 | **grapeminds** | `TEXT_SEARCH`, `LABEL_SCAN`, `ENRICH`, `LIST_*` | `GRAPEMINDS_API_KEY` (`Authorization: Bearer`) | ✅ active when key set (label scan needs Enterprise plan) |
 | 3 | **Wikidata** | `TEXT_SEARCH`, `ENRICH`, `LIST_REGIONS` | none (SPARQL) | ✅ active — search domaines/appellations/vins (+ image P18); enrich faits; list = régions viticoles FR |
 | 4 | **WineMag archive** | `TEXT_SEARCH` | Worker `AI_PROXY_URL` + D1 (`/v1/catalog/search`) | ✅ secondary search; no `ENRICH`; badge « Archive 2017 » |
-| 5 | **AI Label** | `LABEL_SCAN` | on-device **Gemma 3 1B** (download in Settings); optional **Gemini BYOK** | ✅ OCR-first + Gemma; Gemini only if user key + fallback enabled |
+| 5 | **AI Label** | `LABEL_SCAN` | on-device **Gemma 3 1B** (download in Settings); optional **Gemini BYOK** | ⏸ gated by `AI_ENABLED` (off in V1) |
 
 ## Reference data (local Room)
 
@@ -187,18 +187,20 @@ Keys present in `local.properties` but **not read by the app code** (used by CI/
 ## Notes
 
 - **State** — `data/Cellar.kt` is the single source of truth (Compose snapshot
-  state), seeded by `SampleData`. Screens are **reactive**: adding a bottle
-  (Add → Confirm), serving −1 / +1, (un)favouriting and filtering actually mutate
-  the data, and the dashboard / favourites / recents recompute. The API is kept
-  narrow (`addBottle` / `adjustQuantity` / `toggleFavorite` + derived reads) so a
-  persistent implementation can replace the in-memory lists without touching the UI.
+  state). Screens are **reactive**: adding a bottle (Add → Confirm), serving −1 / +1,
+  (un)favouriting and filtering actually mutate the data, and the dashboard /
+  favourites / recents recompute. The API is kept narrow (`addBottle` /
+  `adjustQuantity` / `toggleFavorite` + derived reads) so a persistent
+  implementation can replace the in-memory lists without touching the UI.
+  Demo bottles (`SampleData`) are **not** auto-inserted on first launch; load them
+  manually from Settings / Data management.
 - **Persistence: Room (wired).** `CellarRepository` (commonMain) is implemented by
   `RoomCellarRepository` (androidMain) over a Room database (`db/VincentDatabase`,
   `BottleEntity`, suspend DAO). `MainActivity` builds the DB and calls
-  `Cellar.bootstrap(repo)`: on first launch the seed is persisted, afterwards the
-  stored bottles replace the seed, and every add / serve / favourite is written
-  through. Room runs on the Android target via KSP (`kspAndroid`); enums are stored
-  by name, so no `TypeConverter`.
+  `Cellar.bootstrap(repo, shouldSeed = false)`: first launch starts empty; afterwards
+  stored bottles load, and every add / serve / favourite is written through. Room
+  runs on the Android target via KSP (`kspAndroid`); enums are stored by name, so
+  no `TypeConverter`.
 - **Google sign-in (Firebase Auth).** **Credential Manager** → Google ID token →
   **Firebase Authentication** (users in Firebase Console). Android `actual`
   (`data/GoogleSignIn.android.kt`); session via `data/Auth.android.kt` listener;
@@ -213,35 +215,24 @@ Keys present in `local.properties` but **not read by the app code** (used by CI/
   maps colour, vintage, price, region, rating… File access goes through the Storage
   Access Framework (`data/FileTransfer*.kt`, `expect/actual`). An **Import / Export**
   screen is reachable from Account.
-- **Recognition & price (AI, wired).** `ai/WineAi.kt` exposes `WineRecognizer`
-  (title/photo → `Bottle`), `PriceEstimator` and `PriceSearcher` (→ estimated price).
-  Label photos and voice titles try **on-device first** (ML Kit OCR / `SpeechRecognizer`
-  + `WineLabelParser` ± catalogue search); **Gemma 3 1B** via MediaPipe (`GemmaLlm`)
-  is the generative fallback once the model is downloaded in Settings. Optional
-  **Gemini BYOK** (encrypted key + toggle in Settings) for text/vision when Gemma
-  is missing or fails. Price estimation is **opt-in** on the Add summary (not
-  auto-fired). Price is always shown as an **estimate** with its source (Gemma/Gemini).
-- **Food pairings (AI, wired).** `FoodPairer` (same `WineAiEngine`): the bottle
-  detail has a "Suggest more pairings (AI)" button → Gemma (or Gemini BYOK) returns dishes, merged
-  with the existing pairings.
-- **Voice dictation (wired).** `ai/Dictation.kt` (expect) + `Dictation.android.kt`
-  (`android.speech.SpeechRecognizer`, fr-FR, free/offline): live transcript + mic
-  level for the waveform, `RECORD_AUDIO` requested on tap. The final transcript is
-  parsed locally when confident, else `WineRecognizer.fromText` (Gemini).
-- **Label photo (wired).** `ai/PhotoCapture.kt` (expect) + `PhotoCapture.android.kt`:
-  **system** camera (`TakePicture` + `FileProvider`, full resolution, **no CameraX**
-  — overkill for a one-shot snap), CAMERA permission on tap. Photo mode runs OCR →
-  local parse → optional catalogue; Gemini vision only if OCR is empty/weak (JPEG
-  downscaled before upload).
-- **Barcode (wired).** `ai/Barcode.kt` (expect) + `Barcode.android.kt`: **Google Code
+- **V1 Play scope (feature flags).** `AI_ENABLED`, `AR_ENABLED`, `ORIGINS_MAP_ENABLED`,
+  and `REFERENCE_CATALOGS_ENABLED` default to **false**. The shipped V1 build does
+  **not** expose AI/LLM recognition, price estimation, generative food pairings,
+  AR cellar, or the origins map. Code for those paths remains in the tree for later
+  releases; gate via `FeatureFlags` / `BuildConfig`.
+- **Barcode (wired, V1).** `ai/Barcode.kt` (expect) + `Barcode.android.kt`: **Google Code
   Scanner** (`play-services-code-scanner`, no camera permission, module preloaded via
   the manifest `mlkit.vision.DEPENDENCIES` meta-data) reads the EAN/UPC. `data/ProductLookup.kt`
   (expect) + `ProductLookup.android.kt` resolves it against **Open Food Facts** (free,
   no key) and prefills the **manual** form (name/brand). EANs rarely encode vintage/price,
-  so the user completes those — or falls back to the label photo (AI).
-- **Manual entry (wired).** A real form in the Add screen (`screens/AddScreen.kt`) for
-  domaine/appellation/colour/category/vintage/price/quantity/rack — the reliable path when
-  AI/lookup miss. The confirm button stays disabled until there is a real bottle.
+  so the user completes those.
+- **Manual entry (wired, V1).** A real form in the Add screen (`screens/AddScreen.kt`) for
+  domaine/appellation/colour/category/vintage/price/quantity/rack. The confirm button
+  stays disabled until there is a real bottle.
+- **AI / voice / label photo (code present, off in V1).** When `AI_ENABLED=true`,
+  `ai/WineAi.kt` exposes `WineRecognizer`, `PriceEstimator`, `FoodPairer`, plus
+  dictation (`Dictation`) and label photo (`PhotoCapture`) with OCR → Gemma → optional
+  Gemini BYOK. These entry points are hidden while the flag is false.
 - **In-app updates (wired).** Shared `fr.geoking.tools:in-app-update` (geoking-tools):
   flexible Play update at startup (dialog + notification), background download, then
   **auto-complete (restart)**. Settings → **Check for updates**. Tap the notification

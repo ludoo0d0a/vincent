@@ -25,7 +25,9 @@ enum class WineCategory(val short: String, val label: StringResource) {
     RHONE("RH", Res.string.cat_rhone),
     PROVENCE("PR", Res.string.cat_provence),
     LOIRE("LO", Res.string.cat_loire),
-    CHAMPAGNE("CH", Res.string.cat_champagne);
+    CHAMPAGNE("CH", Res.string.cat_champagne),
+    /** Alsace, Languedoc, foreign regions, or anything that does not match a macro region. */
+    OTHER("AU", Res.string.cat_other);
 }
 
 /** The four aging status labels shown on the bottle detail. */
@@ -190,10 +192,11 @@ data class RackCell(
 
 /**
  * Map free-text region / appellation / wine name to a [WineCategory] rack bucket.
- * Unknown regions fall back to [WineCategory.BORDEAUX].
+ * Unknown / blank regions fall back to [WineCategory.OTHER] (not Bordeaux).
  */
 fun wineCategoryFromText(text: String): WineCategory {
-    val v = text.lowercase()
+    val v = text.trim().lowercase()
+    if (v.isEmpty()) return WineCategory.OTHER
     return when {
         "champagne" in v || "reims" in v || "épernay" in v || "epernay" in v -> WineCategory.CHAMPAGNE
         "bourgogne" in v || "burgundy" in v || "chablis" in v || "beaujolais" in v ||
@@ -211,7 +214,7 @@ fun wineCategoryFromText(text: String): WineCategory {
             "emilion" in v || "pomerol" in v || "graves" in v || "sauternes" in v ||
             "pauillac" in v || "margaux" in v || "saint-julien" in v ||
             "st-julien" in v || "entre-deux-mers" in v -> WineCategory.BORDEAUX
-        else -> WineCategory.BORDEAUX
+        else -> WineCategory.OTHER
     }
 }
 

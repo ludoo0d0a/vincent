@@ -178,9 +178,10 @@ class MainActivity : ComponentActivity() {
         )
         initCloudSync(applicationContext, syncRepos)
         MainScope().launch {
-            val shouldSeed = !Settings.demoDataSeeded && repository.loadAll().isEmpty() && rackRepo.loadAll().isEmpty()
-            Cellar.bootstrap(repository, shouldSeed)
-            Racks.bootstrap(rackRepo, shouldSeed)
+            // V1: never auto-insert the demo cellar. New installs start empty;
+            // demo data is only available via Settings / Data management.
+            Cellar.bootstrap(repository, shouldSeed = false)
+            Racks.bootstrap(rackRepo, shouldSeed = false)
             Tastings.bootstrap(tastingRepo)
             Producers.bootstrap(producerRepo)
             Suppliers.bootstrap(supplierRepo)
@@ -190,9 +191,6 @@ class MainActivity : ComponentActivity() {
             }
             Appellations.bootstrap(appellationRepo)
             loadBundledOriginCentroids()
-            if (shouldSeed) {
-                Settings.setDemoDataSeeded(true)
-            }
             cloudSyncOnReady()
         }
 

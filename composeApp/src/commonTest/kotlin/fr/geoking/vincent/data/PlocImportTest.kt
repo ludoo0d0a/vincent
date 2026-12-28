@@ -337,6 +337,87 @@ class PlocImportTest {
         assertTrue(result.suppliers >= 25)
     }
 
+    @Test
+    fun testMalformedEmptyCsv() {
+        val result = CsvFormat.parse("")
+        assertEquals(CsvFormat.ImportType.UNKNOWN, result.type)
+        assertTrue(result.bottles.isEmpty())
+    }
+
+    @Test
+    fun testMalformedHeaderOnlyCsv() {
+        val result = CsvFormat.parse("\"Nom du vin\";\"Millésime\";\"Couleur\"\n")
+        assertEquals(CsvFormat.ImportType.BOTTLES, result.type)
+        assertTrue(result.bottles.isEmpty())
+    }
+
+    @Test
+    fun testMalformedGarbageTextIsUnknownOrEmpty() {
+        val result = CsvFormat.parse("this is not a csv;;;@@@\nstill garbage")
+        assertTrue(result.bottles.isEmpty() || result.type == CsvFormat.ImportType.UNKNOWN || result.type == CsvFormat.ImportType.BOTTLES)
+        assertTrue(result.bottles.isEmpty())
+    }
+
+    @Test
+    fun testMalformedMissingWineNameSkipped() {
+        val csv = """
+"Nom du vin";"Millésime";"Couleur";"IdVin"
+"";"2020";"Rouge";"id-empty-name"
+"Vin OK";2021;"Blanc";"id-ok"
+        """.trimIndent()
+        val result = CsvFormat.parse(csv)
+        assertEquals(CsvFormat.ImportType.BOTTLES, result.type)
+        assertEquals(1, result.bottles.size)
+        assertEquals("Vin OK", result.bottles[0].domain)
+    }
+
+    @Test
+    fun testMalformedApogeeSingleYearAndBlank() {
+        val csv = """
+"Nom du vin";"Millésime";"Couleur";"Apogée";"IdVin"
+"A";2020;"Rouge";"2019/2024";"a1"
+"B";2018;"Blanc";"2022";"b1"
+"C";2019;"Rouge";"";"c1"
+        """.trimIndent()
+        val result = CsvFormat.parse(csv)
+        assertEquals(3, result.bottles.size)
+        assertEquals(2019, result.bottles[0].drinkFrom)
+        assertEquals(2024, result.bottles[0].drinkTo)
+        assertEquals(2022, result.bottles[1].drinkFrom)
+        assertEquals(2022, result.bottles[1].drinkTo)
+        assertEquals(0, result.bottles[2].drinkFrom)
+        assertEquals(0, result.bottles[2].drinkTo)
+    }
+
+    @Test
+    fun testApplyBundleSkipsUnrecognizedFiles() {
+        val result = PlocImport.applyBundle(
+            listOf(
+                PlocCsvFile("notes.txt", "hello world"),
+                PlocCsvFile("random.csv", "a;b;c\n1;2;3"),
+            ),
+        )
+        assertEquals(0, result.filesImported)
+        assertTrue(result.isEmpty)
+        assertTrue(result.filesSkipped >= 1)
+    }
+
+    @Test
+    fun testClassifyReturnsNullForUnknownContent() {
+        assertEquals(null, PlocImport.classifyPlocFile("export.csv", "foo;bar\n1;2"))
+    }
+
+    @Test
+    fun testAlsaceMapsToOtherCategory() {
+        val csv = """
+"Nom du vin";"Millésime";"Couleur";"Stock";"Producteur";"Pays";"Région";"Appellation";"IdVin"
+"Dopff Pinot Gris";2022;"Blanc";1;"Dopff";"France";"Alsace";"Alsace";"alsace-1"
+        """.trimIndent()
+        val result = CsvFormat.parse(csv)
+        assertEquals(1, result.bottles.size)
+        assertEquals(WineCategory.OTHER, result.bottles[0].category)
+    }
+
     private fun readPlocFixture(name: String): String {
         val cwd = File(System.getProperty("user.dir") ?: ".")
         val candidates = listOf(

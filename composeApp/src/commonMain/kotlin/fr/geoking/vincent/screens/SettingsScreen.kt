@@ -293,15 +293,17 @@ fun SettingsScreen(
             }
             Spacer(Modifier.height(8.dp))
             SettingsLink(stringResource(Res.string.update_check)) { Updater.checkForUpdate(true) }
-            Spacer(Modifier.height(8.dp))
-            SettingsToggle(
-                label = stringResource(Res.string.settings_internal_logs_toggle),
-                checked = InternalLog.enabled,
-                onCheckedChange = { InternalLog.enabled = it },
-            )
-            if (InternalLog.enabled) {
+            if (fr.geoking.vincent.isDebugBuild()) {
                 Spacer(Modifier.height(8.dp))
-                SettingsLink(stringResource(Res.string.settings_internal_logs_view), onOpenLogcat)
+                SettingsToggle(
+                    label = stringResource(Res.string.settings_internal_logs_toggle),
+                    checked = InternalLog.enabled,
+                    onCheckedChange = { InternalLog.enabled = it },
+                )
+                if (InternalLog.enabled) {
+                    Spacer(Modifier.height(8.dp))
+                    SettingsLink(stringResource(Res.string.settings_internal_logs_view), onOpenLogcat)
+                }
             }
 
             Spacer(Modifier.height(16.dp))

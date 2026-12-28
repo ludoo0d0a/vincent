@@ -4,12 +4,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import fr.geoking.vincent.getCurrentYear
+import fr.geoking.vincent.model.AgingStatus
 import fr.geoking.vincent.model.Bottle
 import fr.geoking.vincent.model.BottlePhotoKind
-import fr.geoking.vincent.model.withPhoto
 import fr.geoking.vincent.model.ColorBreakdown
 import fr.geoking.vincent.model.SampleData
 import fr.geoking.vincent.model.WineColor
+import fr.geoking.vincent.model.agingStatus
+import fr.geoking.vincent.model.withPhoto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,9 +23,10 @@ import kotlinx.coroutines.launch
  * composable that reads [bottles] (directly or via the derived helpers) recomposes
  * when a bottle is added, served, or favourited.
  *
- * Seeded from [SampleData] for immediate UI, then bound to a [CellarRepository]
- * (Room) via [bootstrap]: persisted data replaces the seed on launch, and every
- * mutation is written through to disk. The UI never sees the persistence engine.
+ * Bound to a [CellarRepository] (Room) via [bootstrap]: persisted bottles load on
+ * launch (empty on first install), and every mutation is written through to disk.
+ * Demo bottles are inserted only via [seedDemoData] (Settings / Data management).
+ * The UI never sees the persistence engine.
  */
 private fun calculateAddedThisMonth(bottles: List<Bottle>): Int {
     val now = fr.geoking.vincent.getCurrentTimeMillis()
@@ -43,9 +47,9 @@ object Cellar {
     private var generation = 0
 
     /**
-     * Wire a persistent store. On first launch (empty DB) the seed is persisted;
-     * afterwards the persisted bottles replace the in-memory seed. Call once at
-     * app start from a coroutine.
+     * Wire a persistent store. When [shouldSeed] is true and the DB is empty,
+     * [SampleData] is persisted (manual/demo path). Production first launch passes
+     * `shouldSeed = false` so the cellar stays empty. Call once at app start.
      */
     suspend fun bootstrap(repository: CellarRepository, shouldSeed: Boolean = false) {
         repo = repository
@@ -92,7 +96,15 @@ object Cellar {
     fun references(): Int = bottles.size
     fun estimatedValue(): Int = bottles.sumOf { it.price * it.quantity }
     fun averagePrice(): Int = estimatedValue() / totalBottles().coerceAtLeast(1)
-    fun readyToDrink(): Int = bottles.count { it.drinkTo > 0 && it.drinkNow >= 0.4f }
+    /**
+     * Bottles currently in their drink window (aging status [AgingStatus.DRINK_NOW]),
+     * counted by quantity. Uses the live calendar year rather than the stale
+     * stored [Bottle.drinkNow] snapshot (which is often a default 0.5f).
+     */
+    fun readyToDrink(currentYear: Int = getCurrentYear()): Int =
+        bottles.sumOf { b ->
+            if (b.agingStatus(currentYear) == AgingStatus.DRINK_NOW) b.quantity else 0
+        }
 
     fun breakdown(): List<ColorBreakdown> {
         val total = totalBottles().coerceAtLeast(1)

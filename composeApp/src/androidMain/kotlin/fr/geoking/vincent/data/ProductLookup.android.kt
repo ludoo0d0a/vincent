@@ -243,7 +243,7 @@ private object GrapeMindsProvider : WineDataProvider {
                 color == "rose" -> WineColor.ROSE
                 else -> WineColor.RED
             },
-            category = WineCategory.BORDEAUX,
+            category = WineCategory.OTHER,
             vintage = vintage?.toString() ?: "NM",
             price = 0,
             quantity = 1,

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vincent — votre cave à vin, bien rangée</title>
-<meta name="description" content="Vincent : l'app Android pour gérer votre cave à vin « type block ». Inventaire express par scan, code-barres, photo ou voix, plan visuel des casiers, reconnaissance et prix par IA, import PLOC & Vivino.">
+<meta name="description" content="Vincent : l'app Android pour gérer votre cave à vin « type block ». Inventaire par code-barres ou saisie manuelle, plan des casiers, import PLOC & Vivino, tableau de bord.">
 <style>
 :root{
   --bg:oklch(97% 0.004 255);
@@ -235,7 +235,7 @@ footer{border-top:1px solid var(--border);padding:30px 0;color:var(--muted);font
     <div class="fcard">
       <div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
       <h3>Inventaire express</h3>
-      <p>Ajoutez une bouteille en quelques secondes : scan d'étiquette, code-barres, photo, dictée vocale — ou saisie manuelle. Vincent remplit le reste.</p>
+      <p>Ajoutez une bouteille en quelques secondes : code-barres (Open Food Facts) ou saisie manuelle. Import PLOC / Vivino pour reprendre une cave existante.</p>
     </div>
     <div class="fcard">
       <div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/></svg></div>
@@ -243,9 +243,9 @@ footer{border-top:1px solid var(--border);padding:30px 0;color:var(--muted);font
       <p>Visualisez vos casiers « type block », bord à la couleur du vin. Caves sur mesure (grille ou quinconce), filtres millésime et prix.</p>
     </div>
     <div class="fcard">
-      <div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></svg></div>
-      <h3>IA & prix</h3>
-      <p>Reconnaissance d'étiquette et estimation de prix par IA, accords mets-vin suggérés. Tout est éditable.</p>
+      <div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5Z"/><path d="M8 7h8M8 11h6"/></svg></div>
+      <h3>Fiches &amp; apogée</h3>
+      <p>Note, fenêtre de garde, provenance, caviste et notes de dégustation — le nécessaire pour servir au bon moment.</p>
     </div>
   </div>
 </div></section>
@@ -289,16 +289,16 @@ footer{border-top:1px solid var(--border);padding:30px 0;color:var(--muted);font
     </div>
   </div>
 
-  <!-- Feature: IA -->
-  <div class="feature rev" id="ia">
+  <!-- Feature: ajout -->
+  <div class="feature rev" id="ajout">
     <div class="txt">
-      <div class="eyebrow">Reconnaissance IA</div>
-      <h2>Photographiez. C'est rangé.</h2>
-      <p>Pointez l'étiquette : l'IA identifie le domaine, le millésime et la couleur, et propose un prix estimé. Le code-barres interroge une base produits mondiale, et tout reste éditable — ou saisissable à la main.</p>
+      <div class="eyebrow">Ajout</div>
+      <h2>Scannez ou saisissez. C'est rangé.</h2>
+      <p>Le code-barres interroge Open Food Facts pour préremplir le nom et la marque. Tout reste éditable — ou entièrement saisissable à la main. Importez aussi une cave PLOC ou Vivino en CSV.</p>
       <ul>
-        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m5 13 4 4L19 7"/></svg>Étiquette, code-barres, photo ou voix</li>
-        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m5 13 4 4L19 7"/></svg>Code-barres → base mondiale Open Food Facts</li>
-        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m5 13 4 4L19 7"/></svg>Prix estimé, accords mets-vin &amp; saisie manuelle</li>
+        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m5 13 4 4L19 7"/></svg>Code-barres → Open Food Facts</li>
+        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m5 13 4 4L19 7"/></svg>Formulaire manuel complet</li>
+        <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m5 13 4 4L19 7"/></svg>Import CSV PLOC / Vivino</li>
       </ul>
     </div>
     <div class="art">
@@ -313,10 +313,10 @@ footer{border-top:1px solid var(--border);padding:30px 0;color:var(--muted);font
           <div class="detected">
             <div class="pb"></div>
             <div class="di">
-              <div class="badge"><svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></svg>IDENTIFIÉ PAR L'IA</div>
+              <div class="badge">CODE-BARRES</div>
               <b>Château Margaux 2015</b>
               <span>Margaux · Bordeaux · Rouge</span>
-              <em>≈ 620 € · estimation IA</em>
+              <em>Open Food Facts · éditable</em>
             </div>
           </div>
           <div class="shutter"></div>
@@ -338,7 +338,7 @@ footer{border-top:1px solid var(--border);padding:30px 0;color:var(--muted);font
     <div class="scard"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.5-7 10-7 10Z"/></svg></div><h3>Compte &amp; favoris</h3><p>Connexion Google et favoris. Vos données restent privées, sur l'appareil.</p></div>
     <div class="scard"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4m0 0L8 8m4-4 4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></div><h3>Import PLOC &amp; Vivino</h3><p>Reprenez votre cave existante par CSV en un instant.</p></div>
     <div class="scard"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></div><h3>Recherche fine</h3><p>Goût, cépage, provenance, caviste, prix — combinables.</p></div>
-    <div class="scard"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3h14v6a7 7 0 0 1-14 0Z"/><path d="M9 21h6M12 16v5"/></svg></div><h3>Accords mets-vin</h3><p>Des suggestions de plats pour chaque bouteille.</p></div>
+    <div class="scard"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3h14v6a7 7 0 0 1-14 0Z"/><path d="M9 21h6M12 16v5"/></svg></div><h3>Prêts à boire</h3><p>Le tableau de bord compte les bouteilles dans leur fenêtre de garde.</p></div>
   </div>
   <div class="legend">
     <span><i class="dot" style="background:var(--red);width:11px;height:11px;border-radius:50%"></i>Rouge</span>
@@ -357,7 +357,7 @@ footer{border-top:1px solid var(--border);padding:30px 0;color:var(--muted);font
 </div></section>
 
 <footer class="wrap">
-  <div>© 2026 Vincent — cave à vin. Fait avec passion (et un peu d'IA).</div>
+  <div>© 2026 Vincent — cave à vin. Fait avec passion.</div>
   <div><a href="/terms.html">Conditions &amp; confidentialité</a> · <a href="https://github.com/ludoo0d0a/vincent" target="_blank" rel="noopener">GitHub</a></div>
 </footer>
 
