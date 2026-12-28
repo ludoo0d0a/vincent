@@ -35,8 +35,10 @@ interface BillingBackend {
 object ProEntitlementManager : BillingManager({ Features.monetizationEnabled })
 
 /**
- * Owns Vincent Pro entitlement state. Without a [BillingBackend] it stays in
- * free fallback mode and never throws.
+ * Owns Vincent Pro entitlement state. Without a [BillingBackend] (blank API key)
+ * the app stays fully unrestricted and never throws — safe to ship before
+ * RevenueCat is configured. Caps and Pro gates activate only once a backend
+ * is attached while monetization remains enabled.
  */
 open class BillingManager(private val monetizationEnabled: () -> Boolean = { true }) {
     private val _isPro = MutableStateFlow(false)
@@ -119,8 +121,15 @@ open class BillingManager(private val monetizationEnabled: () -> Boolean = { tru
         return if (customer.isPro) PurchaseOutcome.Success else PurchaseOutcome.NotEntitled
     }
 
-    /** Whether Pro features are available (always, when monetization is off). */
-    fun hasProAccess(isPro: Boolean = _isPro.value): Boolean = !monetizationEnabled() || isPro
+    /**
+     * Free-tier caps and Pro gates are live only when monetization is on **and**
+     * a billing backend is configured. A blank RevenueCat key keeps the app
+     * unrestricted so `main` can ship before the secret is plugged in.
+     */
+    fun isMonetizationActive(): Boolean = monetizationEnabled() && _configured.value
+
+    /** Whether Pro features are available (always, when monetization is inactive). */
+    fun hasProAccess(isPro: Boolean = _isPro.value): Boolean = !isMonetizationActive() || isPro
 
     fun canAddBottles(adding: Int, currentTotal: Int = Cellar.totalBottles()): Boolean =
         FreeTier.canAddBottles(currentTotal, adding, hasProAccess())

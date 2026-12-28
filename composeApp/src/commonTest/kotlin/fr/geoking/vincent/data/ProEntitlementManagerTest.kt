@@ -42,15 +42,21 @@ class ProEntitlementManagerTest {
         }
     }
 
-    private fun manager(backend: BillingBackend) = BillingManager().apply { attach(backend) }
+    private fun manager(backend: BillingBackend, monetizationEnabled: Boolean = true) =
+        BillingManager { monetizationEnabled }.apply { attach(backend) }
 
     @Test
-    fun unconfiguredManagerStaysFree(): Unit = runBlocking {
+    fun blankApiKeyKeepsAppUnrestricted(): Unit = runBlocking {
+        // No BillingBackend attached == blank REVENUECAT_GOOGLE_API_KEY in production.
         val m = BillingManager()
         m.refresh()
         m.syncUser("uid")
         assertFalse(m.isConfigured.value)
+        assertFalse(m.isMonetizationActive())
         assertFalse(m.isPro.value)
+        assertTrue(m.hasProAccess())
+        assertTrue(m.canAddBottles(adding = 1, currentTotal = 500))
+        assertFalse(m.wouldExceedCap(adding = 1, currentTotal = 50))
         assertEquals(ProPackageFallbacks.all(), m.packages.value)
         assertTrue(m.packages.value.none { it.purchasable })
         assertEquals(PurchaseOutcome.Unavailable, m.purchase(m.packages.value.first().id))
@@ -59,11 +65,13 @@ class ProEntitlementManagerTest {
 
     @Test
     fun onlyProEntitlementUnlocks() {
-        val m = BillingManager()
+        val m = manager(FakeBackend(free))
         m.onCustomerUpdated(BillingCustomer(setOf("other")))
         assertFalse(m.isPro.value)
+        assertFalse(m.hasProAccess())
         m.onCustomerUpdated(pro)
         assertTrue(m.isPro.value)
+        assertTrue(m.hasProAccess())
         m.onCustomerUpdated(free)
         assertFalse(m.isPro.value)
     }
@@ -127,14 +135,20 @@ class ProEntitlementManagerTest {
     }
 
     @Test
-    fun capFollowsEntitlementAndMonetizationFlag() {
-        val m = BillingManager()
+    fun capRequiresConfiguredBillingAndFollowsEntitlement() {
+        val unconfigured = BillingManager()
+        assertFalse(unconfigured.isMonetizationActive())
+        assertTrue(unconfigured.canAddBottles(adding = 1, currentTotal = 50))
+
+        val m = manager(FakeBackend(free))
+        assertTrue(m.isMonetizationActive())
         assertTrue(m.canAddBottles(adding = 1, currentTotal = 49))
         assertTrue(m.wouldExceedCap(adding = 1, currentTotal = 50))
         m.onCustomerUpdated(pro)
         assertTrue(m.canAddBottles(adding = 1, currentTotal = 50))
 
-        val disabled = BillingManager { false }
+        val disabled = manager(FakeBackend(free), monetizationEnabled = false)
+        assertFalse(disabled.isMonetizationActive())
         assertTrue(disabled.hasProAccess())
         assertTrue(disabled.canAddBottles(adding = 1, currentTotal = 500))
     }

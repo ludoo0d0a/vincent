@@ -64,6 +64,7 @@ import fr.geoking.vincent.ui.ConfirmDeleteDialog
 import fr.geoking.vincent.ui.LocalOpenPaywall
 import fr.geoking.vincent.ui.PaywallReason
 import fr.geoking.vincent.ui.SectionHeader
+import fr.geoking.vincent.ui.isMonetizationActive
 import fr.geoking.vincent.ui.restoreMessage
 import org.jetbrains.compose.resources.StringResource
 import kotlinx.coroutines.launch
@@ -165,7 +166,7 @@ fun SettingsScreen(
         }
 
         Column(Modifier.padding(horizontal = 16.dp)) {
-            if (FeatureFlags.MONETIZATION_ENABLED) {
+            if (isMonetizationActive()) {
                 SectionHeader(stringResource(Res.string.settings_section_plan))
                 PlanCard()
             }

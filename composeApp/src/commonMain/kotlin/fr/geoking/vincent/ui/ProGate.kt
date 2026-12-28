@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import fr.geoking.vincent.FeatureFlags
 import fr.geoking.vincent.data.ProEntitlementManager
 import fr.geoking.vincent.data.PurchaseOutcome
 import fr.geoking.vincent.theme.VincentColors
@@ -33,10 +34,20 @@ enum class PaywallReason { UPGRADE, BOTTLE_LIMIT }
 /** Opens the Vincent Pro paywall above the current screen. Provided by `App`. */
 val LocalOpenPaywall = staticCompositionLocalOf<(PaywallReason) -> Unit> { {} }
 
+/** True when the free-tier cap and Pro paywall/gates are live (flag on + billing configured). */
+@Composable
+fun isMonetizationActive(): Boolean {
+    val configured by ProEntitlementManager.isConfigured.collectAsState()
+    return FeatureFlags.MONETIZATION_ENABLED && configured
+}
+
 @Composable
 fun hasProAccess(): Boolean {
     val isPro by ProEntitlementManager.isPro.collectAsState()
-    return ProEntitlementManager.hasProAccess(isPro)
+    val configured by ProEntitlementManager.isConfigured.collectAsState()
+    // Read [configured] so Compose recomposes when billing attaches at runtime.
+    return if (!FeatureFlags.MONETIZATION_ENABLED || !configured) true
+    else ProEntitlementManager.hasProAccess(isPro)
 }
 
 /** Returns a gate that opens the paywall and yields false when adding bottles would exceed the free cap. */

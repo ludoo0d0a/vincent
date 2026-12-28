@@ -35,8 +35,9 @@ object FeatureFlags {
     val CLOUD_SYNC: Boolean get() = Features.cloudSync
 
     /**
-     * V1.1 monetization (50-bottle free tier, Pro paywall, valued export).
-     * Driven by `MONETIZATION_ENABLED` (default: true).
+     * V1.1 monetization master switch (default: true). Runtime caps and Pro
+     * gates also require a configured RevenueCat key — see
+     * [fr.geoking.vincent.data.BillingManager.isMonetizationActive].
      */
     val MONETIZATION_ENABLED: Boolean get() = Features.monetizationEnabled
 }

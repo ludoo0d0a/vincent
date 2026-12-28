@@ -177,8 +177,8 @@ Resolved by the `secret()` function in `composeApp/build.gradle.kts`, in order:
 | `ORIGINS_MAP_ENABLED` | Origins map (carte des origines) | `false` |
 | `REFERENCE_CATALOGS_ENABLED` | Reference catalogues (cépages / appellations / régions) | `false` |
 | `CLOUD_SYNC` | Firestore cloud sync feature flag | `false` |
-| `MONETIZATION_ENABLED` | Free-tier cap + Pro paywall (V1.1) | `true` |
-| `REVENUECAT_GOOGLE_API_KEY` | RevenueCat public Google API key | blank (free fallback) |
+| `MONETIZATION_ENABLED` | Free-tier cap + Pro paywall (V1.1); needs API key to activate | `true` |
+| `REVENUECAT_GOOGLE_API_KEY` | RevenueCat public Google API key | blank (unrestricted until set) |
 | `AFFILIATE_AMAZON_TAG` | Optional Amazon Associates tag for comparator links | blank |
 | `AFFILIATE_COMPARATOR_PARAMS` | Optional affiliate query params: `retailer:param=value;...` | blank |
 
@@ -224,16 +224,17 @@ Keys present in `local.properties` but **not read by the app code** (used by CI/
   **not** expose AI/LLM recognition, price estimation, generative food pairings,
   AR cellar, or the origins map. Code for those paths remains in the tree for later
   releases; gate via `FeatureFlags` / `BuildConfig`.
-- **V1.1 monetization (RevenueCat).** The free tier allows **50 bottles** total
-  (sum of quantities); existing bottles above that stay editable, drinkable and
-  removable. The `pro` entitlement unlocks unlimited bottles, advanced cellar
-  valuation on the dashboard and a valued CSV export. Products: `vincent_pro_monthly`,
-  `vincent_pro_annual` and `vincent_pro_lifetime`, grouped in the current RevenueCat
-  offering as the monthly, annual and lifetime packages. Without `REVENUECAT_GOOGLE_API_KEY`
-  the app stays on the free tier and the paywall shows indicative prices with
-  purchases disabled. `MONETIZATION_ENABLED=false` removes every limit and Pro prompt.
-  `PriceCompareUrlBuilder` only adds affiliate parameters when they are configured
-  (retailer keys: `nicolas`, `vinatis`, `amazon`, `lavinia`, `vivino`, `wine-searcher`, `google`).
+- **V1.1 monetization (RevenueCat).** Caps and Pro gates activate only when
+  `MONETIZATION_ENABLED=true` **and** `REVENUECAT_GOOGLE_API_KEY` is set (a blank key
+  keeps the app fully unrestricted — safe to ship before the secret is plugged in).
+  Once configured, the free tier allows **50 bottles** total (sum of quantities);
+  existing bottles above that stay editable, drinkable and removable. The `pro`
+  entitlement unlocks unlimited bottles, advanced cellar valuation on the dashboard
+  and a valued CSV export. Products: `vincent_pro_monthly`, `vincent_pro_annual` and
+  `vincent_pro_lifetime`, grouped in the current RevenueCat offering as the monthly,
+  annual and lifetime packages. `PriceCompareUrlBuilder` only adds affiliate
+  parameters when they are configured (retailer keys: `nicolas`, `vinatis`, `amazon`,
+  `lavinia`, `vivino`, `wine-searcher`, `google`).
 - **Barcode (wired, V1).** `ai/Barcode.kt` (expect) + `Barcode.android.kt`: **Google Code
   Scanner** (`play-services-code-scanner`, no camera permission, module preloaded via
   the manifest `mlkit.vision.DEPENDENCIES` meta-data) reads the EAN/UPC. `data/ProductLookup.kt`

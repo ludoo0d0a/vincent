@@ -153,7 +153,8 @@ fun App() = VincentTheme {
     val focusManager = LocalFocusManager.current
     val openPaywall: (PaywallReason) -> Unit = remember(focusManager) {
         { reason ->
-            if (FeatureFlags.MONETIZATION_ENABLED) {
+            // Caps / paywall stay off until RevenueCat is configured (blank key = unrestricted).
+            if (ProEntitlementManager.isMonetizationActive()) {
                 focusManager.clearFocus()
                 paywall = reason
             }

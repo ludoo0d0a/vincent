@@ -46,6 +46,7 @@ import fr.geoking.vincent.ui.SectionHeader
 import fr.geoking.vincent.ui.ProCtaCard
 import fr.geoking.vincent.ui.VCard
 import fr.geoking.vincent.ui.hasProAccess
+import fr.geoking.vincent.ui.isMonetizationActive
 
 @Composable
 fun DashboardScreen(
@@ -71,7 +72,7 @@ fun DashboardScreen(
             }
             SectionHeader(stringResource(Res.string.breakdown_by_color), stringResource(Res.string.details))
             BreakdownCard()
-            if (FeatureFlags.MONETIZATION_ENABLED) {
+            if (isMonetizationActive()) {
                 if (hasProAccess()) {
                     if (Cellar.totalBottles() > 0) {
                         SectionHeader(stringResource(Res.string.valuation_title))

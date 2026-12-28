@@ -141,8 +141,8 @@ android {
         // Cloud Firestore sync (bottles/racks/…). Optional CLOUD_SYNC in
         // local.properties / CI env (true|false); defaults to disabled.
         buildConfigField("Boolean", "CLOUD_SYNC", secret("CLOUD_SYNC").ifBlank { "false" })
-        // V1.1 monetization (RevenueCat). Blank API key → free fallback, no crash.
-        // MONETIZATION_ENABLED defaults on; set false to disable free-tier caps / paywall.
+        // V1.1 monetization (RevenueCat). Blank API key → unrestricted (no cap/paywall).
+        // Caps activate only when MONETIZATION_ENABLED (default true) AND the key is set.
         buildConfigField("String", "REVENUECAT_GOOGLE_API_KEY", buildConfigString(secret("REVENUECAT_GOOGLE_API_KEY")))
         buildConfigField("Boolean", "MONETIZATION_ENABLED", secret("MONETIZATION_ENABLED").let { it.isBlank() || secretFlag("MONETIZATION_ENABLED") }.toString())
         // Optional affiliate settings for price-comparator links (blank = clean non-affiliate URLs).

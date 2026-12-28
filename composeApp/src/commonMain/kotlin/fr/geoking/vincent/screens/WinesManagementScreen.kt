@@ -28,6 +28,7 @@ import fr.geoking.vincent.data.ValuedCsvExport
 import fr.geoking.vincent.theme.VincentColors
 import fr.geoking.vincent.ui.ProCtaCard
 import fr.geoking.vincent.ui.hasProAccess
+import fr.geoking.vincent.ui.isMonetizationActive
 import fr.geoking.vincent.ui.rememberBottleCapGate
 import fr.geoking.vincent.ui.ImportSourceButtons
 import fr.geoking.vincent.ui.DataExportCard
@@ -145,7 +146,7 @@ fun WinesManagementScreen(onBack: () -> Unit) {
                 onExport = exportCsv,
             )
 
-            if (FeatureFlags.MONETIZATION_ENABLED) {
+            if (isMonetizationActive()) {
                 Spacer(Modifier.height(14.dp))
                 if (proAccess) {
                     DataExportCard(
