@@ -760,4 +760,20 @@
     <string name="export_valued_desc">CSV avec la valeur de chaque référence et une synthèse de la cave.</string>
     <string name="export_valued_button">Exporter le CSV valorisé</string>
     <string name="export_valued_locked">Disponible avec Vincent Pro : valeur par référence et synthèse de cave.</string>
+
+    <!-- Accords mets-vins (offline) -->
+    <string name="pairings_title">Quel vin pour mon plat ?</string>
+    <string name="pairings_subtitle">Accords mets-vins · 100 % hors ligne</string>
+    <string name="pairings_search_placeholder">Bœuf, saumon, raclette, chocolat…</string>
+    <string name="pairings_hint">Recherchez un plat ou choisissez une catégorie pour voir les vins de votre cave et les styles conseillés.</string>
+    <string name="pairings_cellar_section">Dans votre cave</string>
+    <string name="pairings_cellar_empty">Aucune bouteille correspondante dans votre cave pour l’instant.</string>
+    <string name="pairings_styles_section">Styles de vins conseillés</string>
+    <string name="pairings_in_stock">×%1$d en stock</string>
+    <string name="pairings_out_of_stock">Épuisé</string>
+    <string name="pairings_suggested_label">Suggestions</string>
+    <string name="dashboard_pairings_title">Accords mets-vins</string>
+    <string name="dashboard_pairings_subtitle">Quel vin pour votre plat ?</string>
+    <string name="dashboard_pairings_action">Ouvrir</string>
+    <string name="detail_pairings_auto">Suggestions automatiques</string>
 </resources>
