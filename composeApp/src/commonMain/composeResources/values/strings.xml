@@ -664,11 +664,13 @@
     <string name="wine_guide_filter_regions">Régions</string>
     <string name="wine_guide_kind_grape">Cépage</string>
     <string name="wine_guide_kind_region">Région &amp; appellation</string>
-    <string name="wine_guide_sweetness">Sec ↔ moelleux</string>
-    <string name="wine_guide_body">Léger ↔ puissant</string>
+    <string name="wine_guide_dry">Sec</string>
+    <string name="wine_guide_mellow">Moelleux</string>
+    <string name="wine_guide_light">Léger</string>
+    <string name="wine_guide_bold">Puissant</string>
     <string name="wine_guide_acidity">Acidité</string>
     <string name="wine_guide_tannins">Tanins</string>
-    <string name="wine_guide_serving_temp">Service</string>
+    <string name="wine_guide_serving_temp">Température</string>
     <string name="wine_guide_aging">Garde typique</string>
     <string name="wine_guide_aromas">Arômes</string>
     <string name="wine_guide_pairings">Accords</string>

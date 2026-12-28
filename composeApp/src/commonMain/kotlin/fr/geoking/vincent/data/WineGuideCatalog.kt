@@ -4,27 +4,24 @@ import fr.geoking.vincent.model.WineColor
 
 /** Kind of offline guide entry. */
 enum class WineGuideKind(val labelFr: String) {
-    GRAPE("C\u00E9page"),
-    REGION("R\u00E9gion & appellation"),
+    GRAPE("Cépage"),
+    REGION("Région & appellation"),
 }
 
-/**
- * Visual profile gauges on a 0-5 scale.
- * Null means the axis is not meaningful for this entry (e.g. tannins on a blanc sec l\u00E9ger).
- */
+/** Visual profile gauges on a 0–5 scale. */
 data class WineGuideProfile(
-    /** sec (0) <-> moelleux (5) */
-    val sweetness: Int? = null,
-    /** l\u00E9ger (0) <-> puissant (5) */
-    val body: Int? = null,
-    /** acidit\u00E9 faible (0) <-> vive (5) */
-    val acidity: Int? = null,
-    /** tanins souples (0) <-> fermes (5) */
-    val tannins: Int? = null,
+    /** Sec (0) ↔ moelleux (5). */
+    val sweetness: Int,
+    /** Léger (0) ↔ puissant (5). */
+    val body: Int,
+    /** Acidité faible (0) ↔ vive (5). */
+    val acidity: Int,
+    /** Tanins absents (0) ↔ fermes (5). */
+    val tannins: Int,
 ) {
     init {
-        listOf(sweetness, body, acidity, tannins).forEach { v ->
-            require(v == null || v in 0..5) { "Profile gauges must be 0-5, got $v" }
+        require(listOf(sweetness, body, acidity, tannins).all { it in 0..5 }) {
+            "Profile gauges must be 0–5: $this"
         }
     }
 }
@@ -34,74 +31,125 @@ data class WineGuideEntry(
     val id: String,
     val name: String,
     val kind: WineGuideKind,
+    /** Typical colours, the most common first. */
     val colors: List<WineColor>,
-    /** Short plain-French answer to everyday questions (sec ? puissant ? ...). */
+    /** Where the grape is grown, or where the region lies. */
+    val origin: String,
+    /** Short plain-French answer to everyday questions (sec ? puissant ? …). */
     val summary: String,
     val profile: WineGuideProfile,
-    /** Serving temperature in C, inclusive range. */
+    /** Serving temperature in °C, inclusive range. */
     val servingTempC: IntRange,
     /** Typical aging window, plain French. */
     val aging: String,
     val aromas: List<String>,
     val pairings: List<String>,
-    /** Extra searchable style words (sec, fort, fruit\u00E9, tannique...). */
+    /** Style words such as "sec", "fort", "doux", "fruité". */
+    val styles: List<String> = emptyList(),
+    /** Related appellations, grape names and synonyms. */
     val keywords: List<String> = emptyList(),
 )
 
 /**
- * 100 % offline wine basics catalogue - major c\u00E9pages & classic regions/appellations.
- * No network / AI dependency.
+ * 100 % offline wine basics catalogue: major cépages and classic regions/appellations.
+ * No network or AI dependency.
  */
 object WineGuideCatalog {
 
-    val entries: List<WineGuideEntry> by lazy { grapes + regions }
+    val entries: List<WineGuideEntry> get() = all
 
     fun grapes(): List<WineGuideEntry> = grapes
     fun regions(): List<WineGuideEntry> = regions
 
-    fun byId(id: String): WineGuideEntry? = entries.firstOrNull { it.id == id }
+    fun byId(id: String): WineGuideEntry? = all.firstOrNull { it.id == id }
 
     /**
-     * Instant search + filters.
-     * Query matches name, summary, aromas, pairings, aging, keywords, kind label,
-     * and colour labels - accent-insensitive, case-insensitive.
+     * Instant, accent-insensitive search with optional kind and colour filters.
+     * Every meaningful word of [query] must match. Style words ("sec", "fort", "doux"…)
+     * only match an entry's actual style, so a summary mentioning "pas tannique" is ignored.
+     * Results are ranked with name matches first.
      */
     fun search(
         query: String,
         kind: WineGuideKind? = null,
         color: WineColor? = null,
     ): List<WineGuideEntry> {
-        val q = foldAccents(query.trim().lowercase())
-        return entries.asSequence()
-            .filter { kind == null || it.kind == kind }
-            .filter { color == null || color in it.colors }
-            .filter { q.isEmpty() || it.matchesQuery(q) }
-            .toList()
+        val filtered = index.asSequence().filter { doc ->
+            (kind == null || doc.entry.kind == kind) && (color == null || color in doc.entry.colors)
+        }
+        val words = tokenize(query)
+        val terms = words.filter { it !in STOP_WORDS }.ifEmpty { words }
+        if (terms.isEmpty()) return filtered.map { it.entry }.toList()
+
+        val phrase = terms.joinToString(" ")
+        return filtered.mapNotNull { doc ->
+            var score = 0
+            for (term in terms) {
+                score += doc.score(term) ?: return@mapNotNull null
+            }
+            if (doc.name == phrase) score += 100
+            else if (doc.name.startsWith(phrase)) score += 20
+            doc.entry to score
+        }.sortedByDescending { it.second }.map { it.first }.toList()
     }
 
-    private fun WineGuideEntry.matchesQuery(foldedQuery: String): Boolean {
-        val haystack = buildList {
-            add(name)
-            add(summary)
-            add(kind.labelFr)
-            add(aging)
-            addAll(aromas)
-            addAll(pairings)
-            addAll(keywords)
-            addAll(colors.map { colorSearchLabel(it) })
-            profile.sweetness?.let { if (it <= 1) add("sec"); if (it >= 4) add("doux"); if (it >= 3) add("moelleux") }
-            profile.body?.let { if (it <= 1) add("l\u00E9ger"); if (it >= 4) { add("puissant"); add("fort") } }
-            profile.acidity?.let { if (it >= 4) add("acidit\u00E9"); if (it >= 4) add("vif") }
-            profile.tannins?.let { if (it >= 3) add("tannique"); if (it >= 4) add("tanins") }
-        }.joinToString(" ")
-        return foldAccents(haystack.lowercase()).contains(foldedQuery)
+    private class Doc(
+        val entry: WineGuideEntry,
+        val name: String,
+        val nameWords: Set<String>,
+        val styles: Set<String>,
+        val related: Set<String>,
+        val facts: Set<String>,
+        val summary: Set<String>,
+    ) {
+        fun score(term: String): Int? {
+            STYLE_SYNONYMS[term]?.let { style -> return if (style in styles) 4 else null }
+            return when {
+                term in nameWords -> 10
+                nameWords.any { it.startsWith(term) } -> 8
+                related.any { it.startsWith(term) } || styles.any { it.startsWith(term) } -> 4
+                facts.any { it.startsWith(term) } -> 2
+                summary.any { it.startsWith(term) } -> 1
+                else -> null
+            }
+        }
     }
 
-    private fun colorSearchLabel(c: WineColor): String = when (c) {
+    private fun buildDoc(e: WineGuideEntry): Doc {
+        val p = e.profile
+        val styles = buildSet {
+            e.styles.flatMap(::tokenize).forEach { add(STYLE_SYNONYMS[it] ?: it) }
+            if (p.sweetness <= 1) add("sec")
+            if (p.sweetness >= 3) { add("doux"); add("moelleux") }
+            if (p.body <= 2) add("leger")
+            if (p.body >= 4 && p.sweetness <= 1) add("puissant")
+            if (p.acidity >= 4) add("vif")
+            if (p.tannins >= 4) add("tannique")
+        }
+        val nameWords = tokenize(e.name)
+        return Doc(
+            entry = e,
+            name = nameWords.filter { it !in STOP_WORDS }.joinToString(" "),
+            nameWords = nameWords.toSet(),
+            styles = styles,
+            related = (listOf(e.origin, e.kind.labelFr) + e.keywords + e.colors.map(::colorLabel))
+                .flatMap(::tokenize).toSet(),
+            facts = (e.aromas + e.pairings).flatMap(::tokenize).toSet(),
+            summary = tokenize(e.summary).toSet(),
+        )
+    }
+
+    private fun colorLabel(c: WineColor): String = when (c) {
         WineColor.RED -> "rouge"
         WineColor.WHITE -> "blanc"
-        WineColor.ROSE -> "rose"
-        WineColor.SPARKLING -> "effervescent p\u00E9tillant champagne sparkling"
+        WineColor.ROSE -> "rosé"
+        WineColor.SPARKLING -> "effervescent pétillant bulles"
+    }
+
+    private fun tokenize(text: String): List<String> {
+        // Keep "corsé" (bodied) apart from "Corse" (Corsica) before folding accents.
+        val folded = foldAccents(text.lowercase().replace(Regex("corsée?s?"), "fort"))
+        return folded.split(WORD_SEPARATOR).filter { it.isNotEmpty() }
     }
 
     /** Strip common French diacritics for tolerant matching. */
@@ -109,558 +157,639 @@ object WineGuideCatalog {
         if (input.isEmpty()) return input
         val sb = StringBuilder(input.length)
         for (ch in input) {
-            sb.append(ACCENT_FOLD[ch] ?: ch)
+            when (ch) {
+                'œ' -> sb.append("oe")
+                'Œ' -> sb.append("OE")
+                'æ' -> sb.append("ae")
+                'Æ' -> sb.append("AE")
+                else -> sb.append(ACCENT_FOLD[ch] ?: ch)
+            }
         }
         return sb.toString()
     }
 
-    // Built with explicit Unicode escapes so the source stays ASCII-safe on disk.
+    private val WORD_SEPARATOR = Regex("[^a-z0-9]+")
+
     private val ACCENT_FOLD: Map<Char, Char> = mapOf(
-        '\u00E0' to 'a', '\u00E1' to 'a', '\u00E2' to 'a', '\u00E4' to 'a', '\u00E3' to 'a', '\u00E5' to 'a', '\u0101' to 'a',
-        '\u00E8' to 'e', '\u00E9' to 'e', '\u00EA' to 'e', '\u00EB' to 'e', '\u0113' to 'e', '\u0117' to 'e', '\u0119' to 'e',
-        '\u00EC' to 'i', '\u00ED' to 'i', '\u00EE' to 'i', '\u00EF' to 'i', '\u012B' to 'i',
-        '\u00F2' to 'o', '\u00F3' to 'o', '\u00F4' to 'o', '\u00F6' to 'o', '\u00F5' to 'o', '\u00F8' to 'o', '\u014D' to 'o',
-        '\u00F9' to 'u', '\u00FA' to 'u', '\u00FB' to 'u', '\u00FC' to 'u', '\u016B' to 'u',
-        '\u00FD' to 'y', '\u00FF' to 'y',
-        '\u00E7' to 'c',
-        '\u00F1' to 'n',
-        '\u00C0' to 'A', '\u00C1' to 'A', '\u00C2' to 'A', '\u00C4' to 'A', '\u00C3' to 'A', '\u00C5' to 'A', '\u0100' to 'A',
-        '\u00C8' to 'E', '\u00C9' to 'E', '\u00CA' to 'E', '\u00CB' to 'E', '\u0112' to 'E', '\u0116' to 'E', '\u0118' to 'E',
-        '\u00CC' to 'I', '\u00CD' to 'I', '\u00CE' to 'I', '\u00CF' to 'I', '\u012A' to 'I',
-        '\u00D2' to 'O', '\u00D3' to 'O', '\u00D4' to 'O', '\u00D6' to 'O', '\u00D5' to 'O', '\u00D8' to 'O', '\u014C' to 'O',
-        '\u00D9' to 'U', '\u00DA' to 'U', '\u00DB' to 'U', '\u00DC' to 'U', '\u016A' to 'U',
-        '\u00DD' to 'Y', '\u0178' to 'Y',
-        '\u00C7' to 'C',
-        '\u00D1' to 'N',
+        'à' to 'a', 'á' to 'a', 'â' to 'a', 'ä' to 'a', 'ã' to 'a',
+        'è' to 'e', 'é' to 'e', 'ê' to 'e', 'ë' to 'e',
+        'ì' to 'i', 'í' to 'i', 'î' to 'i', 'ï' to 'i',
+        'ò' to 'o', 'ó' to 'o', 'ô' to 'o', 'ö' to 'o', 'õ' to 'o',
+        'ù' to 'u', 'ú' to 'u', 'û' to 'u', 'ü' to 'u',
+        'ý' to 'y', 'ÿ' to 'y', 'ç' to 'c', 'ñ' to 'n',
+        'À' to 'A', 'Á' to 'A', 'Â' to 'A', 'Ä' to 'A', 'Ã' to 'A',
+        'È' to 'E', 'É' to 'E', 'Ê' to 'E', 'Ë' to 'E',
+        'Ì' to 'I', 'Í' to 'I', 'Î' to 'I', 'Ï' to 'I',
+        'Ò' to 'O', 'Ó' to 'O', 'Ô' to 'O', 'Ö' to 'O', 'Õ' to 'O',
+        'Ù' to 'U', 'Ú' to 'U', 'Û' to 'U', 'Ü' to 'U',
+        'Ý' to 'Y', 'Ÿ' to 'Y', 'Ç' to 'C', 'Ñ' to 'N',
     )
 
-    // -- C\u00E9pages (~20) -------------------------------------------------------
+    private val STYLE_SYNONYMS: Map<String, String> = buildMap {
+        fun style(canonical: String, vararg words: String) {
+            put(canonical, canonical)
+            put(canonical + "s", canonical)
+            words.forEach { put(it, canonical) }
+        }
+        style("sec", "seche", "seches", "dry")
+        style("doux", "douce", "douces", "sucre", "sucres", "sucree", "sweet", "liquoreux", "liquoreuse")
+        style("moelleux", "moelleuse", "moelleuses")
+        style("fort", "forte", "fortes", "bold", "charpente", "charpentes")
+        style("puissant", "puissante", "puissantes")
+        style("leger", "legere", "legeres", "light")
+        style("fruite", "fruitee", "fruitees", "fruity")
+        style("tannique", "tanique", "taniques", "tanin", "tanins", "tannin", "tannins", "astringent")
+        style("vif", "vifs", "vive", "vives", "acide", "acides", "acidite", "acidule")
+        style("frais", "fraiche", "fraiches")
+        style("rond", "ronde", "rondes")
+        style("epice", "epicee", "epicees")
+    }
 
+    private val STOP_WORDS = setOf(
+        "a", "au", "aux", "avec", "c", "ca", "ce", "comment", "d", "dans", "de", "des", "du",
+        "elle", "en", "est", "et", "il", "l", "la", "le", "les", "on", "ou", "pour", "qu", "que",
+        "quel", "quelle", "quelles", "quels", "qui", "servir", "service", "sur", "temperature",
+        "un", "une", "vin", "vins", "cepage", "cepages", "region", "regions", "appellation",
+    )
+
+    // Grapes
     private val grapes: List<WineGuideEntry> = listOf(
-        entry(
+        WineGuideEntry(
             id = "chardonnay",
             name = "Chardonnay",
             kind = WineGuideKind.GRAPE,
             colors = listOf(WineColor.WHITE, WineColor.SPARKLING),
-            summary = "C\u00E9page blanc polyvalent, le plus souvent sec. En Bourgogne (Chablis, Meursault) il est vif et min\u00E9ral ; en Champagne il apporte finesse ; en climat chaud il devient plus rond, beurre, presque opulent - sans \u00EAtre moelleux sauf vins de dessert rares.",
-            profile = WineGuideProfile(sweetness = 1, body = 3, acidity = 3, tannins = null),
+            origin = "Bourgogne, Champagne, Chablis",
+            summary = "Sec. Cépage blanc très polyvalent : vif et minéral à Chablis, plus rond et beurré à Meursault ou en climat chaud. Il entre aussi dans de nombreux champagnes.",
+            profile = WineGuideProfile(sweetness = 0, body = 3, acidity = 3, tannins = 0),
             servingTempC = 10..12,
-            aging = "1-8 ans (grands crus : 10-15 ans)",
-            aromas = listOf("pomme", "citron", "beurre", "vanille", "pierre a fusil"),
-            pairings = listOf("volaille cr\u00E8me", "fruits de mer", "fromages a p\u00E2te press\u00E9e"),
-            keywords = listOf("sec", "beurre", "min\u00E9ral", "bourgogne", "chablis"),
+            aging = "2 à 8 ans (plus de 10 ans pour les grands crus)",
+            aromas = listOf("pomme", "citron", "beurre", "noisette", "pierre à fusil"),
+            pairings = listOf("volaille à la crème", "poisson en sauce", "crustacés", "comté"),
+            styles = listOf("rond", "minéral", "beurré"),
+            keywords = listOf("Meursault", "Montrachet", "Puligny"),
         ),
-        entry(
+        WineGuideEntry(
             id = "sauvignon-blanc",
             name = "Sauvignon Blanc",
             kind = WineGuideKind.GRAPE,
             colors = listOf(WineColor.WHITE),
-            summary = "Blanc typiquement sec, aromatique et vif. Loire (Sancerre, Pouilly-Fum\u00E9) et Bordeaux blanc : herbace, agrumes, parfois fume. Rarement doux (quelques liquoreux de Loire).",
-            profile = WineGuideProfile(sweetness = 0, body = 2, acidity = 4, tannins = null),
+            origin = "Vallée de la Loire, Bordeaux",
+            summary = "Sec, vif et léger. Un blanc très frais et aromatique, aux notes d'agrumes et de verdure. C'est le cépage du Sancerre et du Pouilly-Fumé.",
+            profile = WineGuideProfile(sweetness = 0, body = 2, acidity = 5, tannins = 0),
             servingTempC = 8..10,
-            aging = "1-5 ans",
-            aromas = listOf("pamplemousse", "buis", "fruit de la passion", "silex"),
-            pairings = listOf("ch\u00E8vre", "hu\u00EEtres", "cuisine asiatique"),
-            keywords = listOf("sec", "vif", "aromatique", "l\u00E9ger", "sancerre"),
+            aging = "1 à 4 ans",
+            aromas = listOf("pamplemousse", "groseille à maquereau", "buis", "fruit de la passion"),
+            pairings = listOf("fromage de chèvre", "huîtres", "asperges", "poisson grillé"),
+            styles = listOf("vif", "frais", "aromatique", "léger"),
+            keywords = listOf("Sancerre", "Pouilly-Fumé", "Touraine"),
         ),
-        entry(
+        WineGuideEntry(
             id = "riesling",
             name = "Riesling",
             kind = WineGuideKind.GRAPE,
             colors = listOf(WineColor.WHITE),
-            summary = "En Alsace, souvent sec et tranchant ; existe aussi en demi-sec / vendanges tardives. Jamais \"fort\" au sens tannique - plut\u00F4t nerveux, p\u00E9trole avec l'\u00E2ge, grande aptitude au vieillissement.",
-            profile = WineGuideProfile(sweetness = 1, body = 2, acidity = 5, tannins = null),
-            servingTempC = 8..10,
-            aging = "3-20 ans selon le style",
-            aromas = listOf("citron", "p\u00E9trole", "fleurs blanches", "abricot"),
-            pairings = listOf("choucroute", "poisson grill\u00E9", "fromage de munster"),
-            keywords = listOf("sec", "vif", "alsace", "min\u00E9ral", "acide"),
+            origin = "Alsace, Allemagne",
+            summary = "Sec et très vif en Alsace, parfois fruité ou doux en Allemagne. Élancé et minéral, il vieillit remarquablement bien.",
+            profile = WineGuideProfile(sweetness = 1, body = 2, acidity = 5, tannins = 0),
+            servingTempC = 8..11,
+            aging = "3 à 15 ans",
+            aromas = listOf("citron vert", "fleurs blanches", "pêche blanche", "pierre à fusil"),
+            pairings = listOf("choucroute", "sushi", "poisson", "coquillages"),
+            styles = listOf("vif", "minéral", "acidulé"),
+            keywords = listOf("Moselle", "Rheingau"),
         ),
-        entry(
+        WineGuideEntry(
             id = "gewurztraminer",
             name = "Gewurztraminer",
             kind = WineGuideKind.GRAPE,
             colors = listOf(WineColor.WHITE),
-            summary = "Blanc aromatique d'Alsace : souvent demi-sec \u00E0 moelleux, rarement \"sec osseux\". Corps ample, faible acidit\u00E9 per\u00E7ue, notes de litchi et rose. Pas tannique.",
-            profile = WineGuideProfile(sweetness = 3, body = 4, acidity = 1, tannins = null),
+            origin = "Alsace",
+            summary = "Souvent légèrement doux, avec une bouche ample et peu acide. Très parfumé : litchi, rose et épices douces.",
+            profile = WineGuideProfile(sweetness = 3, body = 4, acidity = 1, tannins = 0),
             servingTempC = 8..10,
-            aging = "2-10 ans",
-            aromas = listOf("litchi", "rose", "\u00E9pic\u00E9s douces", "mangue"),
-            pairings = listOf("cuisine asiatique", "foie gras", "fromages forts"),
-            keywords = listOf("doux", "aromatique", "moelleux", "alsace", "\u00E9pic\u00E9"),
+            aging = "3 à 10 ans",
+            aromas = listOf("litchi", "rose", "mangue", "épices douces"),
+            pairings = listOf("cuisine thaïe", "curry doux", "foie gras", "munster"),
+            styles = listOf("doux", "moelleux", "aromatique", "épicé", "rond"),
+            keywords = listOf("Traminer"),
         ),
-        entry(
+        WineGuideEntry(
             id = "chenin-blanc",
             name = "Chenin Blanc",
             kind = WineGuideKind.GRAPE,
             colors = listOf(WineColor.WHITE, WineColor.SPARKLING),
-            summary = "C\u00E9page de Loire extr\u00EAmement polyvalent : sec (Savenni\u00E8res), demi-sec, moelleux (Coteaux du Layon) ou effervescent (Vouvray). Acidite \u00E9lev\u00E9e - tient bien le temps.",
-            profile = WineGuideProfile(sweetness = 2, body = 3, acidity = 4, tannins = null),
-            servingTempC = 8..12,
-            aging = "2-25 ans selon le sucre",
-            aromas = listOf("pomme", "coing", "miel", "acacia"),
-            pairings = listOf("poisson en sauce", "foie gras", "fromage de ch\u00E8vre"),
-            keywords = listOf("sec", "moelleux", "loire", "vif", "vouvray"),
+            origin = "Vallée de la Loire",
+            summary = "Existe en sec, demi-sec, moelleux ou effervescent. Toujours porté par une belle acidité, il vieillit longtemps. Regardez la mention sur l'étiquette.",
+            profile = WineGuideProfile(sweetness = 2, body = 3, acidity = 4, tannins = 0),
+            servingTempC = 9..12,
+            aging = "3 à 20 ans selon le style",
+            aromas = listOf("coing", "pomme", "miel", "acacia"),
+            pairings = listOf("poisson à la crème", "rillons", "tarte aux pommes", "foie gras"),
+            styles = listOf("sec", "doux", "moelleux", "vif"),
+            keywords = listOf("Vouvray", "Anjou", "Saumur", "Savennières", "Coteaux du Layon", "Montlouis"),
         ),
-        entry(
+        WineGuideEntry(
             id = "viognier",
             name = "Viognier",
             kind = WineGuideKind.GRAPE,
             colors = listOf(WineColor.WHITE),
-            summary = "Blanc sec mais opulent (Condrieu, Languedoc) : floral, p\u00EAche, faible acidit\u00E9 relative, corps moyen \u00E0 plein. Pas \"fort\" comme un rouge, mais plus ample qu'un Sauvignon.",
-            profile = WineGuideProfile(sweetness = 1, body = 4, acidity = 2, tannins = null),
+            origin = "Vallée du Rhône, Languedoc",
+            summary = "Sec mais ample et généreux, avec une acidité douce. On y trouve de l'abricot, de la pêche et des notes florales.",
+            profile = WineGuideProfile(sweetness = 0, body = 4, acidity = 2, tannins = 0),
             servingTempC = 10..12,
-            aging = "2-8 ans",
-            aromas = listOf("p\u00EAche", "abricot", "violette", "miel"),
-            pairings = listOf("volaille r\u00F4tie", "curry doux", "fromages a p\u00E2te molle"),
-            keywords = listOf("sec", "floral", "rond", "condrieu", "puissant"),
+            aging = "2 à 6 ans",
+            aromas = listOf("abricot", "pêche", "violette", "fleurs blanches"),
+            pairings = listOf("volaille rôtie", "noix de Saint-Jacques", "curry doux", "lotte"),
+            styles = listOf("rond", "floral", "aromatique", "fruité"),
+            keywords = listOf("Condrieu", "Château-Grillet", "Rhône"),
         ),
-        entry(
+        WineGuideEntry(
             id = "pinot-gris",
             name = "Pinot Gris",
             kind = WineGuideKind.GRAPE,
             colors = listOf(WineColor.WHITE),
-            summary = "En Alsace : souvent sec \u00E0 moelleux, corps plein, fum\u00E9 / fruits jaunes. Moins aromatique que le Gewurz, plus gras que le Riesling. Version italienne (Pinot Grigio) plus l\u00E9g\u00E8re et seche.",
-            profile = WineGuideProfile(sweetness = 2, body = 3, acidity = 2, tannins = null),
+            origin = "Alsace, Italie",
+            summary = "En Alsace, rond et ample, sec à légèrement moelleux. En Italie, sous le nom de Pinot Grigio, il est sec, léger et frais.",
+            profile = WineGuideProfile(sweetness = 2, body = 3, acidity = 2, tannins = 0),
             servingTempC = 10..12,
-            aging = "2-12 ans",
-            aromas = listOf("poire", "fume", "miel", "fruits secs"),
-            pairings = listOf("viandes blanches", "foie gras", "cuisine fusion"),
-            keywords = listOf("sec", "moelleux", "rond", "alsace", "gras"),
+            aging = "2 à 10 ans (Alsace)",
+            aromas = listOf("poire", "abricot", "miel", "note fumée"),
+            pairings = listOf("porc rôti", "foie gras", "volaille à la crème", "champignons"),
+            styles = listOf("rond", "moelleux", "fruité", "gras"),
+            keywords = listOf("Pinot Grigio"),
         ),
-        entry(
+        WineGuideEntry(
             id = "pinot-noir",
             name = "Pinot Noir",
             kind = WineGuideKind.GRAPE,
             colors = listOf(WineColor.RED, WineColor.ROSE, WineColor.SPARKLING),
-            summary = "Rouge fin, rarement \"fort\" ni tr\u00E8s tannique. Bourgogne : l\u00E9ger \u00E0 moyen, fruit\u00E9, acidit\u00E9 pr\u00E9sente. A servir frais. En Champagne (assemblage) il structure sans alourdir.",
+            origin = "Bourgogne, Champagne, Alsace",
+            summary = "Rouge sec, léger à moyen, fin et fruité, avec des tanins souples. Plutôt délicat que puissant : servez-le légèrement rafraîchi.",
             profile = WineGuideProfile(sweetness = 0, body = 2, acidity = 4, tannins = 2),
             servingTempC = 14..16,
-            aging = "3-15 ans (grands crus : 20 ans+)",
+            aging = "3 à 12 ans (plus pour les grands crus)",
             aromas = listOf("cerise", "fraise", "sous-bois", "violette"),
-            pairings = listOf("volaille", "canard", "champignons", "fromages a p\u00E2te molle"),
-            keywords = listOf("sec", "l\u00E9ger", "fruit\u00E9", "bourgogne", "fin"),
+            pairings = listOf("coq au vin", "magret de canard", "champignons", "saumon rôti"),
+            styles = listOf("léger", "fruité", "fin", "élégant"),
+            keywords = listOf("Nuits-Saint-Georges", "Gevrey-Chambertin", "Beaune", "Pommard"),
         ),
-        entry(
+        WineGuideEntry(
             id = "cabernet-sauvignon",
             name = "Cabernet Sauvignon",
             kind = WineGuideKind.GRAPE,
             colors = listOf(WineColor.RED),
-            summary = "Rouge sec, souvent puissant et tannique (M\u00E9doc, Napa). Cassis, poivron, graphite. Demande de l'\u00E2ge pour s'assouplir. \"Fort\" au sens structure / alcool, oui - surtout en climat chaud.",
+            origin = "Bordeaux, Napa",
+            summary = "Rouge sec, puissant et tannique. Charpenté, marqué par le cassis et le cèdre, il gagne à vieillir quelques années.",
             profile = WineGuideProfile(sweetness = 0, body = 5, acidity = 3, tannins = 5),
             servingTempC = 16..18,
-            aging = "5-25 ans",
-            aromas = listOf("cassis", "poivron", "c\u00E8dre", "graphite"),
-            pairings = listOf("agneau", "entrec\u00F4te", "fromages affin\u00E9s"),
-            keywords = listOf("sec", "fort", "puissant", "tannique", "bordeaux"),
+            aging = "6 à 20 ans",
+            aromas = listOf("cassis", "cèdre", "poivron vert", "graphite"),
+            pairings = listOf("agneau rôti", "entrecôte", "viande grillée", "cheddar affiné"),
+            styles = listOf("fort", "puissant", "corsé", "tannique"),
+            keywords = listOf("Médoc", "Pauillac", "Margaux", "Saint-Julien", "Californie"),
         ),
-        entry(
+        WineGuideEntry(
             id = "merlot",
             name = "Merlot",
             kind = WineGuideKind.GRAPE,
             colors = listOf(WineColor.RED),
-            summary = "Rouge sec plus souple que le Cabernet : prune, chocolat, tanins ronds. Rive droite de Bordeaux (Pomerol, Saint-\u00C9milion). Peut \u00EAtre moyen \u00E0 puissant, rarement aust\u00E8re.",
-            profile = WineGuideProfile(sweetness = 1, body = 4, acidity = 2, tannins = 3),
-            servingTempC = 16..18,
-            aging = "4-20 ans",
-            aromas = listOf("prune", "cerise noire", "chocolat", "r\u00E9glisse"),
-            pairings = listOf("viandes mijot\u00E9es", "pasta", "fromages mi-durs"),
-            keywords = listOf("sec", "rond", "souple", "bordeaux", "fruit\u00E9"),
+            origin = "Bordeaux, Sud-Ouest",
+            summary = "Rouge sec, rond et souple. Plus tendre et gourmand que le Cabernet Sauvignon, sur la prune et la cerise noire.",
+            profile = WineGuideProfile(sweetness = 0, body = 4, acidity = 2, tannins = 3),
+            servingTempC = 15..17,
+            aging = "4 à 15 ans",
+            aromas = listOf("prune", "cerise noire", "chocolat", "cacao"),
+            pairings = listOf("bœuf bourguignon", "canard rôti", "lasagnes", "champignons"),
+            styles = listOf("rond", "souple", "fruité", "puissant"),
+            keywords = listOf("Pomerol", "Saint-Émilion", "Fronsac"),
         ),
-        entry(
+        WineGuideEntry(
             id = "syrah",
             name = "Syrah",
             kind = WineGuideKind.GRAPE,
-            colors = listOf(WineColor.RED),
-            summary = "Rouge sec du Rh\u00F4ne nord (C\u00F4te-R\u00F4tie, Hermitage) : poivre, violette, viande fum\u00E9e. Corps plein, tanins pr\u00E9sents - oui, plut\u00F4t puissant / \"fort\", surtout en sud chaud (Shiraz).",
+            colors = listOf(WineColor.RED, WineColor.ROSE),
+            origin = "Vallée du Rhône, Languedoc",
+            summary = "Rouge sec, puissant et épicé, aux tanins présents. Fruits noirs, violette et poivre noir ; appelée Shiraz en Australie.",
             profile = WineGuideProfile(sweetness = 0, body = 4, acidity = 3, tannins = 4),
             servingTempC = 16..18,
-            aging = "5-20 ans",
-            aromas = listOf("poivre noir", "violette", "myrtille", "olive noire"),
-            pairings = listOf("gibier", "grillades", "fromages de caract\u00E8re"),
-            keywords = listOf("sec", "fort", "puissant", "\u00E9pic\u00E9", "rh\u00F4ne", "tannique"),
+            aging = "5 à 15 ans",
+            aromas = listOf("poivre noir", "violette", "mûre", "olive noire"),
+            pairings = listOf("gibier", "grillades", "agneau aux herbes", "saucisses"),
+            styles = listOf("fort", "puissant", "corsé", "épicé", "tannique"),
+            keywords = listOf("Shiraz", "Hermitage", "Côte-Rôtie", "Crozes-Hermitage", "Saint-Joseph", "Rhône"),
         ),
-        entry(
+        WineGuideEntry(
             id = "grenache",
             name = "Grenache",
             kind = WineGuideKind.GRAPE,
             colors = listOf(WineColor.RED, WineColor.ROSE),
-            summary = "C\u00E9page m\u00E9diterran\u00E9en (Ch\u00E2teauneuf, Priorat, roses de Provence) : alcool souvent \u00E9lev\u00E9, fruit rouge confitur\u00E9, tanins moyens. Sec, mais chaleureux - \"fort\" surtout en degr\u00E9.",
-            profile = WineGuideProfile(sweetness = 1, body = 4, acidity = 2, tannins = 2),
-            servingTempC = 14..17,
-            aging = "3-15 ans",
-            aromas = listOf("fraise", "frambois\u00E9", "herbes de garrigue", "r\u00E9glisse"),
-            pairings = listOf("agneau provencal", "tapas", "cuisine m\u00E9diterran\u00E9enne"),
-            keywords = listOf("sec", "fort", "chaleureux", "fruit\u00E9", "rh\u00F4ne", "provence"),
+            origin = "Vallée du Rhône, Provence, Roussillon",
+            summary = "Sec, chaleureux et généreux en alcool, avec des tanins assez doux. Fruits rouges mûrs et garrigue ; très utilisé en rosé.",
+            profile = WineGuideProfile(sweetness = 0, body = 4, acidity = 2, tannins = 2),
+            servingTempC = 15..17,
+            aging = "3 à 12 ans",
+            aromas = listOf("fraise", "framboise", "garrigue", "épices"),
+            pairings = listOf("agneau rôti", "ratatouille", "paella", "daube"),
+            styles = listOf("fort", "puissant", "chaleureux", "fruité", "épicé"),
+            keywords = listOf("Châteauneuf-du-Pape", "Gigondas", "Garnacha", "Priorat", "Côtes-du-Rhône"),
         ),
-        entry(
+        WineGuideEntry(
             id = "gamay",
             name = "Gamay",
             kind = WineGuideKind.GRAPE,
             colors = listOf(WineColor.RED),
-            summary = "C\u00E9page du Beaujolais : rouge sec, l\u00E9ger, tr\u00E8s fruit\u00E9, peu tannique. A boire frais et souvent jeune (Nouveau, Villages). Pas \"fort\" - plut\u00F4t digeste et gouleyant.",
+            origin = "Beaujolais, Vallée de la Loire, Savoie",
+            summary = "Rouge sec, léger et très fruité, presque sans tanins. Facile à boire jeune et légèrement rafraîchi.",
             profile = WineGuideProfile(sweetness = 0, body = 1, acidity = 3, tannins = 1),
             servingTempC = 12..14,
-            aging = "1-5 ans (crus : jusqu'\u00E0 8-10 ans)",
-            aromas = listOf("cerise", "banane", "bonbon anglais", "pivoine"),
-            pairings = listOf("charcuterie", "poulet", "fromages frais"),
-            keywords = listOf("sec", "l\u00E9ger", "fruit\u00E9", "beaujolais", "gouleyant"),
+            aging = "1 à 5 ans (jusqu'à 10 ans pour les crus)",
+            aromas = listOf("cerise", "framboise", "pivoine", "bonbon anglais"),
+            pairings = listOf("charcuterie", "poulet rôti", "tablier de sapeur", "pizza"),
+            styles = listOf("léger", "fruité", "gouleyant", "frais"),
+            keywords = listOf("Morgon", "Fleurie", "Moulin-à-Vent", "Brouilly", "Touraine", "Loire"),
         ),
-        entry(
+        WineGuideEntry(
             id = "malbec",
             name = "Malbec",
             kind = WineGuideKind.GRAPE,
             colors = listOf(WineColor.RED),
-            summary = "Rouge sec : en Cahors (Cot) il est sombre et tannique ; en Argentine plus fruit\u00E9 et accessible. Corps moyen \u00E0 plein - peut \u00EAtre puissant.",
+            origin = "Sud-Ouest, Argentine",
+            summary = "Rouge sec, sombre et puissant. Tannique et rustique à Cahors, plus mûr et velouté en Argentine.",
             profile = WineGuideProfile(sweetness = 0, body = 4, acidity = 3, tannins = 4),
             servingTempC = 16..18,
-            aging = "4-15 ans",
-            aromas = listOf("pruneau", "violette", "poivre", "cacao"),
-            pairings = listOf("b\u0153uf", "cassoulet", "fromages affin\u00E9s"),
-            keywords = listOf("sec", "puissant", "tannique", "cahors", "fort"),
+            aging = "4 à 15 ans",
+            aromas = listOf("pruneau", "violette", "cassis", "cacao"),
+            pairings = listOf("bœuf grillé", "cassoulet", "confit de canard", "fromage de brebis"),
+            styles = listOf("fort", "puissant", "corsé", "tannique", "fruité"),
+            keywords = listOf("Cahors", "Côt", "Mendoza"),
         ),
-        entry(
+        WineGuideEntry(
             id = "cabernet-franc",
             name = "Cabernet Franc",
             kind = WineGuideKind.GRAPE,
-            colors = listOf(WineColor.RED),
-            summary = "Rouge sec de Loire (Chinon, Bourgueil) et rive droite bordelaise : plus l\u00E9ger que le Cabernet Sauvignon, notes de frambois\u00E9 et poivron, tanins moyens, fra\u00EEcheur.",
+            colors = listOf(WineColor.RED, WineColor.ROSE),
+            origin = "Vallée de la Loire, Bordeaux",
+            summary = "Rouge sec, frais et de corps moyen, plus léger et plus friand que le Cabernet Sauvignon. Notes de framboise et de poivron.",
             profile = WineGuideProfile(sweetness = 0, body = 3, acidity = 4, tannins = 3),
-            servingTempC = 15..17,
-            aging = "3-15 ans",
-            aromas = listOf("frambois\u00E9", "poivron", "graphite", "violette"),
-            pairings = listOf("viandes blanches", "l\u00E9gumes r\u00F4tis", "fromages de ch\u00E8vre"),
-            keywords = listOf("sec", "vif", "loire", "fruit\u00E9", "chinon"),
+            servingTempC = 14..16,
+            aging = "3 à 12 ans",
+            aromas = listOf("framboise", "poivron", "violette", "graphite"),
+            pairings = listOf("rillettes", "porc rôti", "légumes rôtis", "chèvre"),
+            styles = listOf("frais", "fruité", "vif"),
+            keywords = listOf("Chinon", "Bourgueil", "Saumur-Champigny", "Saint-Émilion", "Loire"),
         ),
-        entry(
+        WineGuideEntry(
             id = "mourvedre",
-            name = "Mourv\u00E8dre",
+            name = "Mourvèdre",
             kind = WineGuideKind.GRAPE,
-            colors = listOf(WineColor.RED),
-            summary = "Rouge m\u00E9diterran\u00E9en (Bandol, Rh\u00F4ne sud) : sec, puissant, tannique, notes de gibier et fruits noirs. Oui, plut\u00F4t \"fort\" - demande du temps et des plats corses.",
+            colors = listOf(WineColor.RED, WineColor.ROSE),
+            origin = "Provence, Vallée du Rhône",
+            summary = "Rouge sec, très puissant et tannique. Sombre et épicé, il demande quelques années de cave pour s'assouplir.",
             profile = WineGuideProfile(sweetness = 0, body = 5, acidity = 3, tannins = 5),
             servingTempC = 16..18,
-            aging = "6-20 ans",
-            aromas = listOf("m\u00FBre", "cuir", "garrigue", "poivre"),
-            pairings = listOf("daube", "gibier", "fromages tr\u00E8s affin\u00E9s"),
-            keywords = listOf("sec", "fort", "puissant", "tannique", "bandol"),
+            aging = "6 à 20 ans",
+            aromas = listOf("mûre", "cuir", "garrigue", "gibier"),
+            pairings = listOf("daube", "gigot d'agneau", "gibier", "fromages affinés"),
+            styles = listOf("fort", "puissant", "corsé", "tannique", "épicé"),
+            keywords = listOf("Bandol", "Monastrell", "Rhône", "Châteauneuf-du-Pape"),
         ),
-        entry(
+        WineGuideEntry(
             id = "sangiovese",
             name = "Sangiovese",
             kind = WineGuideKind.GRAPE,
             colors = listOf(WineColor.RED),
-            summary = "C\u00E9page de Toscane (Chianti, Brunello) : rouge sec, acidit\u00E9 haute, cerise, herbes. Corps moyen ; tanins pr\u00E9sents mais pas \"monstres\". Pas moelleux.",
+            origin = "Toscane, Corse",
+            summary = "Rouge sec, vif et moyennement corsé, avec des tanins fermes. Cerise acidulée et herbes séchées : le cépage du Chianti.",
             profile = WineGuideProfile(sweetness = 0, body = 3, acidity = 4, tannins = 3),
             servingTempC = 16..18,
-            aging = "4-20 ans",
-            aromas = listOf("cerise", "tomate", "herbes", "cuir"),
-            pairings = listOf("pasta tomate", "osso buco", "pecorino"),
-            keywords = listOf("sec", "vif", "toscane", "chianti", "fruit\u00E9"),
+            aging = "4 à 15 ans",
+            aromas = listOf("griotte", "tomate séchée", "herbes aromatiques", "cuir"),
+            pairings = listOf("pâtes à la tomate", "osso buco", "pizza", "pecorino"),
+            styles = listOf("vif", "fruité", "tannique"),
+            keywords = listOf("Chianti", "Brunello di Montalcino", "Italie", "Niellucciu"),
         ),
-        entry(
+        WineGuideEntry(
             id = "nebbiolo",
             name = "Nebbiolo",
             kind = WineGuideKind.GRAPE,
             colors = listOf(WineColor.RED),
-            summary = "C\u00E9page du Pi\u00E9mont (Barolo, Barbaresco) : couleur claire mais tanins tr\u00E8s fermes, acidit\u00E9 haute, rose et goudron. Sec, aust\u00E8re jeune - \"fort\" en structure, pas en alcool excessif.",
+            origin = "Piémont",
+            summary = "Rouge sec, clair en couleur mais très tannique et acide. Austère jeune, il devient complexe après de longues années de garde.",
             profile = WineGuideProfile(sweetness = 0, body = 4, acidity = 5, tannins = 5),
             servingTempC = 16..18,
-            aging = "8-30 ans",
+            aging = "8 à 30 ans",
             aromas = listOf("rose", "cerise", "goudron", "truffe"),
-            pairings = listOf("risotto", "gibier", "fromages affin\u00E9s"),
-            keywords = listOf("sec", "tannique", "puissant", "barolo", "pi\u00E9mont", "fort"),
+            pairings = listOf("risotto aux cèpes", "bœuf braisé", "truffe", "parmesan affiné"),
+            styles = listOf("fort", "puissant", "corsé", "tannique"),
+            keywords = listOf("Barolo", "Barbaresco", "Italie"),
         ),
-        entry(
+        WineGuideEntry(
             id = "tempranillo",
             name = "Tempranillo",
             kind = WineGuideKind.GRAPE,
-            colors = listOf(WineColor.RED),
-            summary = "C\u00E9page d'Espagne (Rioja, Ribera) : rouge sec, cerise, vanille (\u00E9levage), tanins moyens. Style allant du l\u00E9ger (joven) au plus puissant (gran reserva).",
+            colors = listOf(WineColor.RED, WineColor.ROSE),
+            origin = "Rioja, Ribera del Duero",
+            summary = "Rouge sec de corps moyen, aux tanins modérés. Fruité jeune, vanillé et épicé après un élevage en fût.",
             profile = WineGuideProfile(sweetness = 0, body = 3, acidity = 3, tannins = 3),
-            servingTempC = 16..18,
-            aging = "3-20 ans",
-            aromas = listOf("cerise", "vanille", "tabac", "prune"),
-            pairings = listOf("tapas", "agneau", "jam\u00F3n"),
-            keywords = listOf("sec", "rioja", "Espagne", "rond", "fruit\u00E9"),
+            servingTempC = 15..17,
+            aging = "3 à 15 ans",
+            aromas = listOf("cerise", "prune", "vanille", "tabac"),
+            pairings = listOf("tapas", "agneau rôti", "jambon ibérique", "manchego"),
+            styles = listOf("fruité", "rond"),
+            keywords = listOf("Espagne", "Tinta de Toro"),
         ),
-        entry(
+        WineGuideEntry(
             id = "pinot-meunier",
             name = "Pinot Meunier",
             kind = WineGuideKind.GRAPE,
             colors = listOf(WineColor.SPARKLING, WineColor.RED),
-            summary = "C\u00E9page noir de Champagne (assemblages) : apporte fruit\u00E9 et souplesse. Rarement vinifi\u00E9 seul en rouge. Dans les bulles : sec (brut) le plus souvent, jamais tannique en bouche.",
-            profile = WineGuideProfile(sweetness = 1, body = 2, acidity = 3, tannins = 1),
+            origin = "Champagne",
+            summary = "Cépage noir surtout utilisé en champagne, donc en vin sec. Il apporte rondeur, souplesse et un fruité gourmand.",
+            profile = WineGuideProfile(sweetness = 0, body = 2, acidity = 3, tannins = 1),
             servingTempC = 8..10,
-            aging = "1-8 ans (Champagne)",
-            aromas = listOf("pomme rouge", "fraise", "brioche"),
-            pairings = listOf("ap\u00E9ritif", "fruits de mer", "fromages frais"),
-            keywords = listOf("sec", "champagne", "fruit\u00E9", "effervescent", "l\u00E9ger"),
+            aging = "1 à 5 ans pour un champagne brut",
+            aromas = listOf("pomme rouge", "poire", "fraise", "brioche"),
+            pairings = listOf("apéritif", "fruits de mer", "charcuterie fine", "fromages frais"),
+            styles = listOf("fruité", "léger", "souple", "rond"),
+            keywords = listOf("Meunier", "Vallée de la Marne"),
         ),
     )
 
-    // -- Regions & appellations (~18) ----------------------------------------
-
+    // Regions and appellations
     private val regions: List<WineGuideEntry> = listOf(
-        entry(
+        WineGuideEntry(
             id = "bordeaux",
             name = "Bordeaux",
             kind = WineGuideKind.REGION,
-            colors = listOf(WineColor.RED, WineColor.WHITE, WineColor.SPARKLING),
-            summary = "Grande r\u00E9gion : rouges souvent secs, structur\u00E9s (Cabernet / Merlot) - oui, peuvent \u00EAtre \"forts\" et tanniques. Blancs secs (Graves) ou liquoreux (Sauternes). Pas une seule r\u00E9ponse : du Bordeaux g\u00E9n\u00E9rique fruit\u00E9 au grand cru de garde.",
-            profile = WineGuideProfile(sweetness = 1, body = 4, acidity = 3, tannins = 4),
+            colors = listOf(WineColor.RED, WineColor.WHITE, WineColor.ROSE, WineColor.SPARKLING),
+            origin = "France · Sud-Ouest atlantique",
+            summary = "Les bordeaux rouges sont secs et souvent assez puissants et tanniques, sur des assemblages de Merlot et de Cabernet. On y trouve aussi des blancs secs et des liquoreux.",
+            profile = WineGuideProfile(sweetness = 0, body = 4, acidity = 3, tannins = 4),
             servingTempC = 16..18,
-            aging = "Rouges : 5-30 ans - blancs secs : 2-10 ans",
-            aromas = listOf("cassis", "c\u00E8dre", "prune", "vanille"),
-            pairings = listOf("agneau", "entrec\u00F4te", "fromages affin\u00E9s"),
-            keywords = listOf("sec", "fort", "puissant", "tannique", "cabernet", "merlot"),
+            aging = "5 à 20 ans pour les rouges, 2 à 8 ans pour les blancs secs",
+            aromas = listOf("cassis", "cèdre", "prune", "vanille"),
+            pairings = listOf("agneau de Pauillac", "entrecôte", "canard", "fromages affinés"),
+            styles = listOf("fort", "puissant", "corsé", "tannique"),
+            keywords = listOf("Médoc", "Pauillac", "Margaux", "Saint-Émilion", "Pomerol", "Graves", "Entre-deux-Mers", "Cabernet", "Merlot"),
         ),
-        entry(
+        WineGuideEntry(
             id = "bourgogne",
             name = "Bourgogne",
             kind = WineGuideKind.REGION,
-            colors = listOf(WineColor.RED, WineColor.WHITE),
-            summary = "Pinot Noir et Chardonnay quasi exclusifs. Rouges fins, rarement tr\u00E8s \"forts\" ; blancs secs, min\u00E9raux \u00E0 beurr\u00E9s. \u00C9l\u00E9gance avant puissance.",
+            colors = listOf(WineColor.RED, WineColor.WHITE, WineColor.SPARKLING),
+            origin = "France · Centre-Est",
+            summary = "Vins secs et élégants : rouges de Pinot Noir fins et fruités, blancs de Chardonnay minéraux ou beurrés. Plus de finesse que de puissance.",
             profile = WineGuideProfile(sweetness = 0, body = 2, acidity = 4, tannins = 2),
             servingTempC = 12..16,
-            aging = "3-20 ans selon le climat / cru",
-            aromas = listOf("cerise", "sous-bois", "beurre", "pierre"),
-            pairings = listOf("volaille", "escargots", "fromages locaux"),
-            keywords = listOf("sec", "fin", "\u00E9l\u00E9gant", "pinot", "chardonnay"),
+            aging = "3 à 15 ans selon le cru",
+            aromas = listOf("cerise", "sous-bois", "beurre", "noisette"),
+            pairings = listOf("bœuf bourguignon", "escargots", "œufs en meurette", "époisses"),
+            styles = listOf("fin", "élégant", "fruité", "léger"),
+            keywords = listOf("Pinot Noir", "Chardonnay", "Beaune", "Côte de Nuits", "Mâcon", "Meursault", "Aligoté", "Crémant"),
         ),
-        entry(
+        WineGuideEntry(
             id = "vallee-du-rhone",
-            name = "Vall\u00E9e du Rh\u00F4ne",
+            name = "Vallée du Rhône",
             kind = WineGuideKind.REGION,
             colors = listOf(WineColor.RED, WineColor.WHITE, WineColor.ROSE),
-            summary = "Nord : Syrah puissante (Hermitage, C\u00F4te-R\u00F4tie). Sud : Grenache & co, plus chaleureux (Ch\u00E2teauneuf). Rouges secs, souvent corses - oui, plut\u00F4t forts. Blancs (Viognier, Marsanne) opulents.",
-            profile = WineGuideProfile(sweetness = 1, body = 4, acidity = 3, tannins = 3),
-            servingTempC = 14..18,
-            aging = "4-20 ans",
+            origin = "France · Sud-Est",
+            summary = "Des rouges secs, généreux et plutôt puissants : Syrah poivrée au nord, Grenache chaleureux au sud. Les blancs sont souvent amples.",
+            profile = WineGuideProfile(sweetness = 0, body = 4, acidity = 3, tannins = 3),
+            servingTempC = 15..18,
+            aging = "3 à 15 ans",
             aromas = listOf("poivre", "garrigue", "fruits noirs", "violette"),
-            pairings = listOf("grillades", "daube", "fromages de caract\u00E8re"),
-            keywords = listOf("sec", "fort", "puissant", "syrah", "grenache", "\u00E9pic\u00E9"),
+            pairings = listOf("grillades", "daube", "gigot d'agneau", "fromages de chèvre"),
+            styles = listOf("fort", "puissant", "corsé", "épicé", "chaleureux"),
+            keywords = listOf("Rhône", "Côtes-du-Rhône", "Hermitage", "Côte-Rôtie", "Châteauneuf-du-Pape", "Gigondas", "Vacqueyras", "Tavel", "Condrieu", "Syrah", "Grenache"),
         ),
-        entry(
+        WineGuideEntry(
             id = "vallee-de-la-loire",
-            name = "Vall\u00E9e de la Loire",
+            name = "Vallée de la Loire",
             kind = WineGuideKind.REGION,
             colors = listOf(WineColor.WHITE, WineColor.RED, WineColor.ROSE, WineColor.SPARKLING),
-            summary = "Mosa\u00EFque : Sauvignon secs et vifs (Sancerre), Chenin du sec au moelleux, Cabernet Franc fruit\u00E9s (Chinon). Globalement plus l\u00E9gers / frais que Bordeaux ou Rh\u00F4ne sud.",
+            origin = "France · Centre et Ouest",
+            summary = "Des vins frais et plutôt légers : Sauvignon vifs, Chenin du sec au moelleux, Cabernet Franc fruités et rosés d'Anjou, secs ou demi-secs.",
             profile = WineGuideProfile(sweetness = 1, body = 2, acidity = 4, tannins = 2),
-            servingTempC = 8..16,
-            aging = "1-20 ans selon le style",
-            aromas = listOf("agrumes", "pomme", "frambois\u00E9", "silex"),
-            pairings = listOf("ch\u00E8vre", "poisson", "charcuterie"),
-            keywords = listOf("sec", "l\u00E9ger", "vif", "moelleux", "chenin", "sauvignon"),
+            servingTempC = 9..15,
+            aging = "1 à 10 ans selon le style",
+            aromas = listOf("agrumes", "pomme", "framboise", "silex"),
+            pairings = listOf("fromage de chèvre", "sandre", "rillons", "rillettes"),
+            styles = listOf("léger", "frais", "vif", "moelleux", "fruité"),
+            keywords = listOf("Loire", "Sancerre", "Pouilly-Fumé", "Vouvray", "Chinon", "Bourgueil", "Saumur", "Anjou", "Muscadet", "Touraine", "Chenin", "Sauvignon", "Cabernet Franc"),
         ),
-        entry(
+        WineGuideEntry(
             id = "alsace",
             name = "Alsace",
             kind = WineGuideKind.REGION,
-            colors = listOf(WineColor.WHITE, WineColor.SPARKLING),
-            summary = "Terre de blancs aromatiques (Riesling, Gewurz, Pinot Gris). Beaucoup de secs ; aussi vendanges tardives. Peu de rouges. Fraicheur et c\u00E9page avant puissance alcoolique.",
-            profile = WineGuideProfile(sweetness = 2, body = 3, acidity = 4, tannins = null),
-            servingTempC = 8..12,
-            aging = "3-20 ans",
-            aromas = listOf("fleurs", "agrumes", "\u00E9pic\u00E9s", "p\u00E9trole"),
-            pairings = listOf("choucroute", "foie gras", "cuisine asiatique"),
-            keywords = listOf("sec", "aromatique", "vif", "moelleux", "riesling"),
+            colors = listOf(WineColor.WHITE, WineColor.RED, WineColor.SPARKLING),
+            origin = "France · Nord-Est",
+            summary = "Surtout des blancs aromatiques, le plus souvent secs et vifs, mais aussi demi-secs ou moelleux selon le cépage. Les rouges de Pinot Noir sont légers.",
+            profile = WineGuideProfile(sweetness = 1, body = 3, acidity = 4, tannins = 0),
+            servingTempC = 9..11,
+            aging = "3 à 15 ans",
+            aromas = listOf("agrumes", "fleurs blanches", "pêche", "épices"),
+            pairings = listOf("choucroute", "flammekueche", "foie gras", "munster"),
+            styles = listOf("aromatique", "vif", "frais", "doux", "moelleux", "fruité"),
+            keywords = listOf("Riesling", "Gewurztraminer", "Pinot Gris", "Pinot Blanc", "Sylvaner", "Muscat", "Crémant d'Alsace"),
         ),
-        entry(
+        WineGuideEntry(
             id = "champagne",
             name = "Champagne",
             kind = WineGuideKind.REGION,
-            colors = listOf(WineColor.SPARKLING),
-            summary = "Effervescent : le Brut est sec (dosage bas). Blanc de blancs (Chardonnay) plus citronn\u00E9 ; blanc de noirs plus charnu. Pas tannique. Temp\u00E9rature bien fra\u00EEche.",
-            profile = WineGuideProfile(sweetness = 1, body = 2, acidity = 5, tannins = null),
+            colors = listOf(WineColor.SPARKLING, WineColor.ROSE),
+            origin = "France · Nord-Est",
+            summary = "Un effervescent sec lorsqu'il est brut, la version la plus courante. Léger, vif et fin ; les mentions « sec » ou « demi-sec » y indiquent un vin plus doux.",
+            profile = WineGuideProfile(sweetness = 1, body = 2, acidity = 5, tannins = 0),
             servingTempC = 8..10,
-            aging = "3-15 ans apr\u00E8s d\u00E9gorgement (grands mill\u00E9simes plus)",
-            aromas = listOf("brioche", "citron", "pomme", "amande"),
-            pairings = listOf("ap\u00E9ritif", "hu\u00EEtres", "fruits de mer", "fromages frais"),
-            keywords = listOf("sec", "effervescent", "brut", "vif", "bulles"),
+            aging = "2 à 5 ans pour un brut sans année, plus de 10 ans pour un millésimé",
+            aromas = listOf("brioche", "citron", "pomme verte", "amande"),
+            pairings = listOf("apéritif", "huîtres", "gougères", "fruits de mer"),
+            styles = listOf("sec", "vif", "frais", "léger", "bulles", "brut"),
+            keywords = listOf("Reims", "Épernay", "Chardonnay", "Pinot Noir", "Pinot Meunier", "blanc de blancs"),
         ),
-        entry(
+        WineGuideEntry(
             id = "provence",
             name = "Provence",
             kind = WineGuideKind.REGION,
             colors = listOf(WineColor.ROSE, WineColor.RED, WineColor.WHITE),
-            summary = "Surtout connue pour ses ros\u00E9s secs, p\u00E2les, l\u00E9gers et fruit\u00E9s - pas \"forts\". Rouges de Bandol (Mourvedre) nettement plus puissants.",
+            origin = "France · Sud-Est",
+            summary = "Connue pour ses rosés secs, pâles, frais et légers. Les rouges, notamment à Bandol, sont nettement plus puissants.",
             profile = WineGuideProfile(sweetness = 0, body = 2, acidity = 3, tannins = 1),
-            servingTempC = 8..14,
-            aging = "Ros\u00E9s : 1-3 ans - Bandol rouge : 5-15 ans",
-            aromas = listOf("fraise", "agrumes", "herbes de Provence", "p\u00EAche"),
-            pairings = listOf("salades", "grillades estivales", "cuisine m\u00E9diterran\u00E9enne"),
-            keywords = listOf("sec", "l\u00E9ger", "rose", "fruit\u00E9", "frais"),
+            servingTempC = 8..10,
+            aging = "1 à 2 ans pour les rosés, 5 à 15 ans pour un Bandol rouge",
+            aromas = listOf("fraise", "agrumes", "pêche blanche", "herbes de Provence"),
+            pairings = listOf("salade niçoise", "aïoli", "poisson grillé", "tapenade"),
+            styles = listOf("léger", "frais", "fruité"),
+            keywords = listOf("Côtes de Provence", "Bandol", "Cassis", "Palette", "Aix-en-Provence", "Grenache", "Cinsault", "Mourvèdre"),
         ),
-        entry(
+        WineGuideEntry(
             id = "beaujolais",
             name = "Beaujolais",
             kind = WineGuideKind.REGION,
-            colors = listOf(WineColor.RED),
-            summary = "Gamay : rouges secs, l\u00E9gers, fruit\u00E9s. Nouveau et Villages \u00E0 boire jeunes ; crus (Morgon, Moulin-a-Vent) un peu plus de structure. Rarement \"fort\".",
+            colors = listOf(WineColor.RED, WineColor.WHITE, WineColor.ROSE),
+            origin = "France · Centre-Est",
+            summary = "Rouges de Gamay secs, légers et très fruités, à boire jeunes et frais. Les crus comme Morgon ou Moulin-à-Vent ont un peu plus de corps.",
             profile = WineGuideProfile(sweetness = 0, body = 1, acidity = 3, tannins = 1),
             servingTempC = 12..14,
-            aging = "1-8 ans",
-            aromas = listOf("cerise", "bonbon", "iris", "r\u00E9glisse"),
-            pairings = listOf("charcuterie", "volaille", "fromages doux"),
-            keywords = listOf("sec", "l\u00E9ger", "fruit\u00E9", "gamay", "gouleyant"),
+            aging = "1 à 4 ans, jusqu'à 8 ans pour les crus",
+            aromas = listOf("cerise", "framboise", "iris", "bonbon"),
+            pairings = listOf("charcuterie", "saucisson brioché", "poulet rôti", "fromages frais"),
+            styles = listOf("léger", "fruité", "frais", "gouleyant"),
+            keywords = listOf("Gamay", "Morgon", "Fleurie", "Moulin-à-Vent", "Brouilly", "Juliénas", "Beaujolais nouveau", "Villages"),
         ),
-        entry(
+        WineGuideEntry(
             id = "languedoc-roussillon",
             name = "Languedoc-Roussillon",
             kind = WineGuideKind.REGION,
             colors = listOf(WineColor.RED, WineColor.WHITE, WineColor.ROSE, WineColor.SPARKLING),
-            summary = "Vaste sud : rouges souvent secs et g\u00E9n\u00E9reux (Grenache, Syrah, Carignan) - peuvent \u00EAtre puissants. Aussi blancs secs, roses, et vins doux naturels (Rivesaltes).",
-            profile = WineGuideProfile(sweetness = 1, body = 4, acidity = 2, tannins = 3),
-            servingTempC = 14..18,
-            aging = "3-12 ans (VDN plus longs)",
-            aromas = listOf("garrigue", "fruits noirs", "\u00E9pic\u00E9s", "soleil"),
-            pairings = listOf("grillades", "cassoulet", "tapas"),
-            keywords = listOf("sec", "fort", "puissant", "sud", "chaleureux"),
+            origin = "France · Sud",
+            summary = "Des rouges secs, solaires et généreux, souvent puissants. Le vignoble produit aussi des blancs, des rosés, des bulles à Limoux et des vins doux naturels.",
+            profile = WineGuideProfile(sweetness = 0, body = 4, acidity = 2, tannins = 3),
+            servingTempC = 15..17,
+            aging = "3 à 10 ans",
+            aromas = listOf("garrigue", "fruits noirs", "épices", "réglisse"),
+            pairings = listOf("cassoulet", "grillades", "anchois", "fromage de brebis"),
+            styles = listOf("fort", "puissant", "chaleureux", "corsé", "épicé"),
+            keywords = listOf("Corbières", "Minervois", "Faugères", "Pic Saint-Loup", "Saint-Chinian", "Collioure", "Banyuls", "Rivesaltes", "Limoux", "Pays d'Oc"),
         ),
-        entry(
+        WineGuideEntry(
             id = "sud-ouest",
             name = "Sud-Ouest",
             kind = WineGuideKind.REGION,
             colors = listOf(WineColor.RED, WineColor.WHITE),
-            summary = "Cahors (Malbec), Madiran (Tannat), Fronton, Juran\u00E7on (secs et moelleux). Rouges souvent tanniques et \"forts\" ; blancs de Juran\u00E7on du sec au liquoreux.",
-            profile = WineGuideProfile(sweetness = 1, body = 4, acidity = 3, tannins = 4),
-            servingTempC = 10..18,
-            aging = "5-20 ans",
-            aromas = listOf("pruneau", "\u00E9pic\u00E9s", "fruits confits", "noisette"),
-            pairings = listOf("confit de canard", "magret", "fromages de brebis"),
-            keywords = listOf("sec", "fort", "tannique", "moelleux", "cahors", "madiran"),
+            origin = "France · Sud-Ouest",
+            summary = "Des rouges secs, corsés et tanniques (Cahors, Madiran). Les blancs vont du sec au moelleux, notamment à Jurançon.",
+            profile = WineGuideProfile(sweetness = 0, body = 4, acidity = 3, tannins = 4),
+            servingTempC = 16..18,
+            aging = "4 à 15 ans",
+            aromas = listOf("pruneau", "cassis", "épices", "violette"),
+            pairings = listOf("confit de canard", "magret", "cassoulet", "ossau-iraty"),
+            styles = listOf("fort", "puissant", "corsé", "tannique", "moelleux"),
+            keywords = listOf("Cahors", "Madiran", "Bergerac", "Fronton", "Gaillac", "Jurançon", "Monbazillac", "Irouléguy", "Malbec", "Tannat"),
         ),
-        entry(
+        WineGuideEntry(
             id = "jura",
             name = "Jura",
             kind = WineGuideKind.REGION,
             colors = listOf(WineColor.WHITE, WineColor.RED, WineColor.SPARKLING),
-            summary = "Savagnin (vin jaune oxydatif), Chardonnay, Poulsard, Trousseau. Blancs secs souvent typ\u00E9s noix ; rouges l\u00E9gers. Style unique, pas \"fort\" au sens sudiste.",
+            origin = "France · Est",
+            summary = "Des blancs secs, vifs et singuliers, aux notes de noix pour le vin jaune. Les rouges sont légers et pâles, et le vin de paille est doux.",
             profile = WineGuideProfile(sweetness = 0, body = 3, acidity = 4, tannins = 1),
-            servingTempC = 12..16,
-            aging = "5-50 ans (vin jaune)",
-            aromas = listOf("noix", "curry", "fruits rouges", "sous-bois"),
-            pairings = listOf("comt\u00E9", "volaille aux morilles", "cuisine jurassienne"),
-            keywords = listOf("sec", "oxydatif", "min\u00E9ral", "jaune", "comt\u00E9"),
+            servingTempC = 12..14,
+            aging = "5 à 20 ans, davantage pour le vin jaune",
+            aromas = listOf("noix", "curry", "pomme", "fruits rouges"),
+            pairings = listOf("comté", "poulet aux morilles", "saucisse de Morteau", "mont-d'or"),
+            styles = listOf("vif", "minéral", "oxydatif"),
+            keywords = listOf("Arbois", "Château-Chalon", "L'Étoile", "Savagnin", "Poulsard", "Trousseau", "vin jaune", "Crémant du Jura"),
         ),
-        entry(
+        WineGuideEntry(
             id = "savoie",
             name = "Savoie",
             kind = WineGuideKind.REGION,
             colors = listOf(WineColor.WHITE, WineColor.RED, WineColor.SPARKLING),
-            summary = "Blancs alpins secs et vifs (Jacqu\u00E8re, Altesse), rouges l\u00E9gers (Mondeuse). Fraicheur de montagne - plut\u00F4t l\u00E9gers, rarement puissants.",
+            origin = "France · Alpes",
+            summary = "Des vins de montagne secs, légers et très frais, surtout blancs. La Mondeuse donne un rouge un peu plus épicé.",
             profile = WineGuideProfile(sweetness = 0, body = 1, acidity = 4, tannins = 1),
-            servingTempC = 8..14,
-            aging = "1-8 ans",
-            aromas = listOf("fleur", "agrumes", "pierre", "poivre (Mondeuse)"),
-            pairings = listOf("fondue", "raclette", "poisson de lac"),
-            keywords = listOf("sec", "l\u00E9ger", "vif", "alpin", "frais"),
+            servingTempC = 8..10,
+            aging = "1 à 5 ans",
+            aromas = listOf("fleurs blanches", "citron", "pomme verte", "pierre humide"),
+            pairings = listOf("raclette", "fondue savoyarde", "tartiflette", "féra"),
+            styles = listOf("léger", "frais", "vif", "minéral"),
+            keywords = listOf("Jacquère", "Altesse", "Roussette", "Apremont", "Mondeuse", "Chignin"),
         ),
-        entry(
+        WineGuideEntry(
             id = "corse",
             name = "Corse",
             kind = WineGuideKind.REGION,
             colors = listOf(WineColor.RED, WineColor.ROSE, WineColor.WHITE),
-            summary = "\u00CEle au climat chaud : Sciaccarellu, Niellucciu, Vermentinu. Rouges et ros\u00E9s secs, fruit\u00E9s a \u00E9pic\u00E9s ; blancs secs aromatiques. Corps moyen, soleil pr\u00E9sent.",
+            origin = "France · Méditerranée",
+            summary = "Des vins secs et ensoleillés, de corps moyen, parfumés par le maquis. Les rosés et les blancs de Vermentinu sont frais et faciles à boire.",
             profile = WineGuideProfile(sweetness = 0, body = 3, acidity = 3, tannins = 2),
-            servingTempC = 10..17,
-            aging = "2-10 ans",
-            aromas = listOf("maquis", "fruits rouges", "agrumes", "herbes"),
-            pairings = listOf("charcuterie corse", "agneau", "poissons grill\u00E9s"),
-            keywords = listOf("sec", "fruit\u00E9", "m\u00E9diterran\u00E9en", "\u00E9pic\u00E9"),
+            servingTempC = 9..16,
+            aging = "2 à 8 ans",
+            aromas = listOf("maquis", "fruits rouges", "agrumes", "épices"),
+            pairings = listOf("charcuterie corse", "brocciu", "agneau rôti", "poisson grillé"),
+            styles = listOf("fruité", "épicé", "frais", "méditerranéen"),
+            keywords = listOf("Patrimonio", "Ajaccio", "Sciaccarellu", "Niellucciu", "Vermentinu", "Calvi", "Porto-Vecchio"),
         ),
-        entry(
+        WineGuideEntry(
             id = "chablis",
             name = "Chablis",
             kind = WineGuideKind.REGION,
             colors = listOf(WineColor.WHITE),
-            summary = "Appellation bourguignonne 100 % Chardonnay : blanc sec, tranchant, min\u00E9ral (kimmeridgien). Jamais moelleux. Leger \u00E0 moyen, acidit\u00E9 haute - servi bien frais.",
-            profile = WineGuideProfile(sweetness = 0, body = 2, acidity = 5, tannins = null),
+            origin = "Bourgogne · France",
+            summary = "Blanc 100 % Chardonnay, très sec, vif et minéral. Léger et tendu, sans sucre résiduel.",
+            profile = WineGuideProfile(sweetness = 0, body = 2, acidity = 5, tannins = 0),
             servingTempC = 9..11,
-            aging = "3-15 ans (grands crus)",
-            aromas = listOf("citron", "hu\u00EEtre", "pierre a fusil", "pomme verte"),
-            pairings = listOf("hu\u00EEtres", "fruits de mer", "ch\u00E8vre frais"),
-            keywords = listOf("sec", "min\u00E9ral", "vif", "chardonnay", "l\u00E9ger"),
+            aging = "2 à 8 ans, plus de 10 ans pour les grands crus",
+            aromas = listOf("citron", "coquille d'huître", "pierre à fusil", "pomme verte"),
+            pairings = listOf("huîtres", "crevettes", "andouillette", "gougères"),
+            styles = listOf("vif", "minéral", "frais", "léger", "acidulé"),
+            keywords = listOf("Chardonnay", "Petit Chablis", "Premier Cru", "Grand Cru"),
         ),
-        entry(
+        WineGuideEntry(
             id = "sauternes",
             name = "Sauternes",
             kind = WineGuideKind.REGION,
             colors = listOf(WineColor.WHITE),
-            summary = "Appellation liquoreuse de Bordeaux (S\u00E9millon / Sauvignon, botrytis) : clairement moelleux / doux, pas sec. Corps ample, acidit\u00E9 qui \u00E9quilibre le sucre. Riche en bouche, pas tannique.",
-            profile = WineGuideProfile(sweetness = 5, body = 4, acidity = 3, tannins = null),
+            origin = "Bordeaux · France",
+            summary = "Un grand blanc liquoreux, doux et riche. Son acidité équilibre le miel et les fruits confits ; idéal avec un foie gras ou un fromage bleu.",
+            profile = WineGuideProfile(sweetness = 5, body = 4, acidity = 3, tannins = 0),
             servingTempC = 8..10,
-            aging = "10-50 ans+",
-            aromas = listOf("miel", "abricot", "safran", "fruits confits"),
-            pairings = listOf("foie gras", "roquefort", "desserts aux fruits"),
-            keywords = listOf("doux", "moelleux", "liquoreux", "sucr\u00E9", "bordeaux"),
+            aging = "10 à 30 ans et plus",
+            aromas = listOf("miel", "abricot confit", "safran", "orange confite"),
+            pairings = listOf("foie gras", "roquefort", "tarte Tatin", "poulet à la vanille"),
+            styles = listOf("doux", "moelleux", "liquoreux", "sucré", "riche"),
+            keywords = listOf("Sémillon", "Sauvignon Blanc", "Muscadelle", "Barsac"),
         ),
-        entry(
+        WineGuideEntry(
             id = "toscane",
             name = "Toscane",
             kind = WineGuideKind.REGION,
             colors = listOf(WineColor.RED, WineColor.WHITE),
-            summary = "Chianti, Brunello, Super Tuscans : rouges secs \u00E0 base de Sangiovese (ou Cabernet). Acidite et tanins pr\u00E9sents - structur\u00E9s, pas forc\u00E9ment \"monstres\". Blancs (Vernaccia) secs.",
+            origin = "Italie · Centre",
+            summary = "Des rouges secs, vifs et structurés, dominés par le Sangiovese. Corps moyen et tanins présents, parfaits à table.",
             profile = WineGuideProfile(sweetness = 0, body = 3, acidity = 4, tannins = 3),
             servingTempC = 16..18,
-            aging = "4-25 ans",
-            aromas = listOf("cerise", "herbes", "cuir", "tabac"),
-            pairings = listOf("pasta", "bistecca", "pecorino"),
-            keywords = listOf("sec", "chianti", "sangiovese", "italien", "tannique"),
+            aging = "4 à 20 ans",
+            aromas = listOf("griotte", "herbes séchées", "cuir", "tabac"),
+            pairings = listOf("pâtes à la bolognaise", "bœuf grillé", "osso buco", "pecorino"),
+            styles = listOf("vif", "fruité", "tannique", "structuré"),
+            keywords = listOf("Italie", "Chianti", "Brunello di Montalcino", "Bolgheri", "Vernaccia", "Sangiovese", "Super Toscan"),
         ),
-        entry(
+        WineGuideEntry(
             id = "piemont",
-            name = "Pi\u00E9mont",
+            name = "Piémont",
             kind = WineGuideKind.REGION,
             colors = listOf(WineColor.RED, WineColor.WHITE, WineColor.SPARKLING),
-            summary = "Barolo / Barbaresco (Nebbiolo) : rouges secs, tr\u00E8s tanniques - oui, \"forts\" en structure. Aussi Barbera fruit\u00E9e, Moscato doux, blancs (Arneis). Contrastes marqu\u00E9s.",
+            origin = "Italie · Nord-Ouest",
+            summary = "Célèbre pour ses rouges de Nebbiolo, secs, très tanniques et puissants. On y trouve aussi des Barbera fruités et le Moscato d'Asti, doux et pétillant.",
             profile = WineGuideProfile(sweetness = 0, body = 4, acidity = 5, tannins = 5),
-            servingTempC = 10..18,
-            aging = "Barolo : 10-30 ans",
-            aromas = listOf("rose", "truffe", "cerise", "goudron"),
-            pairings = listOf("risotto", "truffe", "fromages affin\u00E9s"),
-            keywords = listOf("sec", "fort", "tannique", "barolo", "puissant"),
+            servingTempC = 16..18,
+            aging = "8 à 25 ans pour un Barolo, 2 à 6 ans pour une Barbera",
+            aromas = listOf("rose", "cerise", "truffe", "goudron"),
+            pairings = listOf("risotto", "truffe blanche", "bœuf braisé", "parmesan"),
+            styles = listOf("fort", "puissant", "corsé", "tannique"),
+            keywords = listOf("Italie", "Barolo", "Barbaresco", "Barbera", "Dolcetto", "Moscato", "Asti", "Gavi", "Nebbiolo"),
         ),
-        entry(
+        WineGuideEntry(
             id = "rioja",
             name = "Rioja",
             kind = WineGuideKind.REGION,
             colors = listOf(WineColor.RED, WineColor.WHITE, WineColor.ROSE),
-            summary = "Espagne : Tempranillo dominant. Rouges secs, du joven fruit\u00E9 au gran reserva bois\u00E9. Corps moyen, tanins polis - rarement extr\u00EAme, mais peut \u00EAtre ample.",
+            origin = "Espagne · Nord",
+            summary = "Des rouges secs, de corps moyen et aux tanins polis. Fruités jeunes, plus vanillés et boisés en Crianza, Reserva ou Gran Reserva.",
             profile = WineGuideProfile(sweetness = 0, body = 3, acidity = 3, tannins = 3),
-            servingTempC = 16..18,
-            aging = "3-20 ans",
-            aromas = listOf("cerise", "vanille", "coco", "tabac"),
-            pairings = listOf("tapas", "agneau", "fromages de brebis"),
-            keywords = listOf("sec", "Espagne", "tempranillo", "rond", "\u00E9levage"),
+            servingTempC = 15..17,
+            aging = "3 à 15 ans",
+            aromas = listOf("cerise", "vanille", "noix de coco", "tabac"),
+            pairings = listOf("tapas", "agneau rôti", "chorizo", "jambon ibérique"),
+            styles = listOf("fruité", "rond", "boisé"),
+            keywords = listOf("Espagne", "Tempranillo", "Garnacha", "Graciano", "Viura"),
         ),
     )
 
-    private fun entry(
-        id: String,
-        name: String,
-        kind: WineGuideKind,
-        colors: List<WineColor>,
-        summary: String,
-        profile: WineGuideProfile,
-        servingTempC: IntRange,
-        aging: String,
-        aromas: List<String>,
-        pairings: List<String>,
-        keywords: List<String> = emptyList(),
-    ) = WineGuideEntry(
-        id = id,
-        name = name,
-        kind = kind,
-        colors = colors,
-        summary = summary,
-        profile = profile,
-        servingTempC = servingTempC,
-        aging = aging,
-        aromas = aromas,
-        pairings = pairings,
-        keywords = keywords,
-    )
+    private val all: List<WineGuideEntry> = grapes + regions
+    private val index: List<Doc> = all.map(::buildDoc)
 }

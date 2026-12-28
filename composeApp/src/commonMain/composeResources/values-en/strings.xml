@@ -638,8 +638,10 @@
     <string name="wine_guide_filter_regions">Regions</string>
     <string name="wine_guide_kind_grape">Grape</string>
     <string name="wine_guide_kind_region">Region &amp; appellation</string>
-    <string name="wine_guide_sweetness">Dry ↔ sweet</string>
-    <string name="wine_guide_body">Light ↔ bold</string>
+    <string name="wine_guide_dry">Dry</string>
+    <string name="wine_guide_mellow">Sweet</string>
+    <string name="wine_guide_light">Light</string>
+    <string name="wine_guide_bold">Bold</string>
     <string name="wine_guide_acidity">Acidity</string>
     <string name="wine_guide_tannins">Tannins</string>
     <string name="wine_guide_serving_temp">Serving</string>
