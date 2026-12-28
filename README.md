@@ -233,8 +233,10 @@ Keys present in `local.properties` but **not read by the app code** (used by CI/
   and a valued CSV export. Products: `vincent_pro_monthly`, `vincent_pro_annual` and
   `vincent_pro_lifetime`, grouped in the current RevenueCat offering as the monthly,
   annual and lifetime packages. `PriceCompareUrlBuilder` only adds affiliate
-  parameters when they are configured (retailer keys: `nicolas`, `vinatis`, `amazon`,
-  `lavinia`, `vivino`, `wine-searcher`, `google`).
+  parameters when they are configured (retailer keys: `nicolas`, `vinatis`,
+  `lavinia`, `millesima`, `idealwine`, `vivino`, `wine-searcher`, `amazon`,
+  `google`). Quick Buy partners appear on bottle detail; a restock CTA opens
+  when quantity is 0 or 1.
 - **Barcode (wired, V1).** `ai/Barcode.kt` (expect) + `Barcode.android.kt`: **Google Code
   Scanner** (`play-services-code-scanner`, no camera permission, module preloaded via
   the manifest `mlkit.vision.DEPENDENCIES` meta-data) reads the EAN/UPC. `data/ProductLookup.kt`
