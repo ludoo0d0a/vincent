@@ -12,7 +12,7 @@ Vincent — Cave à vin
 
 ## Description courte  *(max 80 caractères)*
 ```
-Gérez votre cave : scan, photo ou voix, casiers, prix et accords par IA.
+Gérez votre cave : code-barres, casiers, import PLOC & tableau de bord.
 ```
 `72 / 80`
 
@@ -23,13 +23,13 @@ Vincent range votre cave à vin — simplement.
 Inventoriez vos bouteilles en quelques secondes, retrouvez-les d'un coup d'œil et ne servez plus jamais un grand cru trop tôt. Vincent reprend le meilleur de PLOC et de Vivino dans une interface claire et épurée.
 
 ▸ AJOUT EXPRESS
-Scannez l'étiquette, prenez une photo ou dictez à la voix : l'IA reconnaît le domaine, le millésime et la couleur, et propose même un prix estimé. Tout reste éditable.
+Scannez un code-barres (Open Food Facts) ou saisissez manuellement domaine, millésime et couleur. Tout reste éditable.
 
 ▸ PLAN DES CASIERS « TYPE BLOCK »
 Visualisez votre cave comme une grille de casiers, colorée par type de vin. Basculez l'affichage entre couleur, prix, millésime ou catégorie, et filtrez par tranche d'années ou de prix.
 
 ▸ FICHE VIN RICHE
-Note, fenêtre de garde (apogée), notes de dégustation, provenance, caviste, date d'achat et occasion. Vincent suggère aussi des accords mets-vin par IA.
+Note, fenêtre de garde (apogée), notes de dégustation, provenance, caviste, date d'achat et occasion.
 
 ▸ RECHERCHE FINE
 Filtrez par couleur, prix, goût/arômes (fruité, sec, minéral…), cépage, provenance, caviste ou occasion. Les critères les plus courants sont à portée de main, le reste dans un sélecteur complet.
@@ -41,13 +41,13 @@ Reprenez votre cave existante : importez un CSV de PLOC, Vivino ou d'un tableur 
 Valeur estimée de la cave, nombre de bouteilles, répartition par couleur, vins prêts à boire et derniers ajouts.
 
 ▸ COMPTE & FAVORIS
-Connexion Google, favoris et sauvegarde — votre cave vous suit.
+Connexion Google optionnelle et favoris — vos données restent d'abord locales sur l'appareil.
 
 Couleurs prises en charge : rouge, blanc, rosé, pétillant.
 
-Vincent est gratuit. Les prix affichés sont des estimations fournies à titre indicatif.
+Vincent V1 est gratuit. Les fonctions d'IA (reconnaissance d'étiquette, estimation de prix) et la réalité augmentée ne sont pas incluses dans cette version.
 ```
-`~1320 / 4000`
+`~1450 / 4000`
 
 ---
 
@@ -68,7 +68,7 @@ Vincent est gratuit. Les prix affichés sont des estimations fournies à titre i
 | `feature-1024x500.png` | 1024 × 500 | Image de présentation (feature graphic) |
 | `screenshot-1-dashboard.png` | 1080 × 1920 | Captures téléphone **+** tablette 7″ **+** tablette 10″ |
 | `screenshot-2-casiers.png` | 1080 × 1920 | idem |
-| `screenshot-3-ia.png` | 1080 × 1920 | idem |
+| `screenshot-3-ia.png` | 1080 × 1920 | idem (à remplacer par un écran d'ajout / code-barres pour V1) |
 | `screenshot-4-recherche.png` | 1080 × 1920 | idem |
 
 > Les 4 captures **1080×1920 (9:16)** satisfont les trois sections : téléphone

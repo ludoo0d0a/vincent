@@ -698,7 +698,7 @@ private data class ManualSeed(
     val domain: String = "",
     val appellation: String = "",
     val color: WineColor = WineColor.RED,
-    val category: WineCategory = WineCategory.BORDEAUX,
+    val category: WineCategory = WineCategory.OTHER,
     val vintage: String = "",
     val price: String = "",
     val agingPotential: String = "",
@@ -727,7 +727,7 @@ private fun ManualPane(
     var domain by remember { mutableStateOf("") }
     var appellation by remember { mutableStateOf("") }
     var color by remember { mutableStateOf(WineColor.RED) }
-    var category by remember { mutableStateOf(WineCategory.BORDEAUX) }
+    var category by remember { mutableStateOf(WineCategory.OTHER) }
     var vintage by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }
     var agingPotential by remember { mutableStateOf("") }

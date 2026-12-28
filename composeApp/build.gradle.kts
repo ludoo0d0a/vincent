@@ -181,7 +181,12 @@ android {
             buildConfigField("boolean", "DEBUG_DEV", secretFlag("DEBUG_DEV").toString())
         }
         getByName("release") {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             buildConfigField("String", "GEMINI_API_KEY", "\"$geminiKey\"")
             // Play Store AABs must not ship developer UI. Do not read DEBUG_DEV from
             // local.properties here — a local DEBUG_DEV=true would otherwise bake into release.

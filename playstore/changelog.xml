@@ -1,18 +1,20 @@
-<fr-FR>
-Première version de Vincent 🍷
-• Ajout express : scan, photo ou voix, avec reconnaissance et prix estimé par IA
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Legacy / alternate changelog snippets (prefer whatsnew.xml for Play uploads). -->
+<changelog>
+  <release versionName="1.0.0">
+    <locale code="fr-FR">
+• Cave locale : casiers, fiches, prêts à boire
+• Ajout par code-barres (Open Food Facts) ou saisie manuelle
 • Plan des casiers coloré par type de vin, filtres par millésime/prix
-• Fiche vin : accords mets-vin, fenêtre de garde, notes
-• Recherche par goût, cépage, provenance, caviste…
 • Import/export CSV (PLOC, Vivino)
-• Connexion Google et favoris
-</fr-FR>
-<en-US>
-Vincent 1.0 🍷
-• Quick add: scan, photo or voice, with AI recognition and price estimate
+• Connexion Google optionnelle et favoris
+    </locale>
+    <locale code="en-US">
+• Local cellar: racks, bottle sheets, ready-to-drink
+• Add via barcode (Open Food Facts) or manual entry
 • Rack plan coloured by wine type, filter by vintage/price
-• Rich bottle sheet: food pairings, drink window, notes
-• Search by taste, grape, region, merchant…
 • CSV import/export (PLOC, Vivino)
-• Google sign-in and favourites
-</en-US>
+• Optional Google sign-in and favourites
+    </locale>
+  </release>
+</changelog>

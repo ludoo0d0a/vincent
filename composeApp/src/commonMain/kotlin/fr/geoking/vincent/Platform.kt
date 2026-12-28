@@ -8,3 +8,6 @@ expect fun formatShortDateTime(epochMs: Long): String
 expect fun getCurrentYear(): Int
 
 expect fun getCurrentTimeMillis(): Long
+
+/** True for debug APKs (`BuildConfig.DEBUG`); false for Play Store release builds. */
+expect fun isDebugBuild(): Boolean

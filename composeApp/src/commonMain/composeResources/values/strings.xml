@@ -321,6 +321,7 @@
     <string name="cat_provence">Provence</string>
     <string name="cat_loire">Loire</string>
     <string name="cat_champagne">Champagne</string>
+    <string name="cat_other">Autre</string>
 
     <string name="source_voice">Voix</string>
     <string name="source_scan">Scan</string>

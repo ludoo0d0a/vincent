@@ -45,7 +45,7 @@ footer a{color:var(--muted)}
 
 <header class="doc"><div class="wrap">
   <h1>Conditions d'utilisation & confidentialité</h1>
-  <div class="meta">Dernière mise à jour : 13 juin 2026</div>
+  <div class="meta">Dernière mise à jour : 28 décembre 2026</div>
 </div></header>
 
 <main><div class="wrap">
@@ -59,46 +59,53 @@ footer a{color:var(--muted)}
   responsable de l'exactitude des données que vous saisissez et de l'usage que vous
   faites de l'application. Vous vous engagez à ne pas l'utiliser à des fins illicites.</p>
 
-  <h2>2. Données &amp; confidentialité</h2>
-  <p>Vincent privilégie le stockage <strong>local</strong> de vos données sur votre
-  appareil. Certaines fonctionnalités font appel à des services tiers, uniquement
-  lorsque vous les déclenchez :</p>
+  <h2>2. Données &amp; confidentialité (V1)</h2>
+  <p>La version V1 de Vincent privilégie le stockage <strong>local</strong> de vos
+  données sur votre appareil (base Room). Aucun traitement par intelligence artificielle
+  / LLM n'est activé dans cette version. Certaines fonctionnalités font appel à des
+  services tiers, uniquement lorsque vous les déclenchez :</p>
   <ul>
-    <li><strong>Reconnaissance &amp; prix (IA)</strong> — le texte ou la photo
-    d'étiquette que vous soumettez est envoyé à l'API <em>Google Gemini</em> pour
-    en extraire les informations et estimer un prix. Aucune image n'est conservée
-    par l'application au-delà du traitement.</li>
-    <li><strong>Dictée vocale</strong> — la reconnaissance vocale utilise le service
-    du système Android. L'audio n'est pas stocké par l'application.</li>
-    <li><strong>Caméra &amp; photos</strong> — utilisées uniquement pour capturer une
-    étiquette à analyser ; l'autorisation est demandée au moment de l'usage.</li>
-    <li><strong>Compte Google</strong> — utilisé, si vous vous connectez, pour
-    afficher votre nom/e-mail et préparer la sauvegarde et les favoris. Vincent ne
-    revend ni ne partage vos données.</li>
-    <li><strong>Import / Export</strong> — les fichiers CSV que vous importez ou
-    exportez restent sous votre contrôle (stockage de votre appareil).</li>
+    <li><strong>Stockage local</strong> — inventaire, casiers, dégustations et
+    métadonnées associées restent sur l'appareil (Room).</li>
+    <li><strong>Code-barres → Open Food Facts</strong> — si vous scannez un code-barres,
+    l'identifiant produit est envoyé à l'API publique Open Food Facts pour préremplir
+    le nom / la marque. Aucune image n'est envoyée pour cette recherche.</li>
+    <li><strong>Caméra</strong> — utilisée pour le scan de code-barres (module Google
+    Code Scanner) ou pour photographier une étiquette conservée localement ; l'autorisation
+    est demandée au moment de l'usage.</li>
+    <li><strong>Compte Google (optionnel)</strong> — Firebase Authentication, si vous
+    vous connectez, pour afficher votre nom/e-mail et, lorsque la synchronisation cloud
+    est activée, préparer la sauvegarde Firestore de vos métadonnées de cave.
+    Vincent ne revend ni ne partage vos données.</li>
+    <li><strong>Import / Export</strong> — les fichiers CSV / sauvegardes que vous
+    importez ou exportez restent sous votre contrôle (stockage de votre appareil).</li>
   </ul>
-  <p class="muted">Les prix affichés sont des <strong>estimations</strong> générées
-  par IA, fournies à titre indicatif, sans garantie d'exactitude ni valeur
-  commerciale.</p>
+  <p class="muted">Les fonctionnalités d'IA (reconnaissance d'étiquette, estimation de
+  prix, accords mets-vin génératifs) et la réalité augmentée sont désactivées en V1
+  et pourront être proposées dans une version ultérieure, avec une mise à jour de
+  cette politique.</p>
 
   <h2>3. Permissions Android</h2>
   <ul>
-    <li><code>CAMERA</code> — photographier une étiquette.</li>
-    <li><code>RECORD_AUDIO</code> — dictée vocale d'une bouteille.</li>
-    <li><code>INTERNET</code> — reconnaissance IA, estimation de prix, synchronisation.</li>
+    <li><code>CAMERA</code> — photographier une étiquette ou utiliser le scan.</li>
+    <li><code>INTERNET</code> — recherche code-barres (Open Food Facts), connexion
+    Google / Firebase, mises à jour in-app.</li>
+    <li><code>POST_NOTIFICATIONS</code> — notification de mise à jour disponible
+    (Android 13+).</li>
   </ul>
+  <p class="muted"><code>RECORD_AUDIO</code> peut apparaître dans le manifeste pour
+  une dictée vocale future ; la dictée IA n'est pas proposée en V1.</p>
 
   <h2>4. Limitation de responsabilité</h2>
   <p>L'application est fournie sans garantie d'aucune sorte. L'éditeur ne saurait
-  être tenu responsable d'une perte de données, d'une estimation de prix erronée ou
-  de tout dommage résultant de l'utilisation de l'application. Pensez à exporter
-  régulièrement votre cave (CSV) pour conserver une sauvegarde.</p>
+  être tenu responsable d'une perte de données ou de tout dommage résultant de
+  l'utilisation de l'application. Pensez à exporter régulièrement votre cave (CSV
+  ou sauvegarde Vincent) pour conserver une copie.</p>
 
   <h2>5. Propriété</h2>
   <p>Les marques et noms de domaines, d'appellations ou de producteurs cités
   appartiennent à leurs détenteurs respectifs et ne sont utilisés qu'à des fins
-  d'identification.</p>
+  d'identification. Open Food Facts est un projet collaboratif sous licence ODbL.</p>
 
   <h2>6. Modifications</h2>
   <p>Ces conditions peuvent évoluer avec l'application ; la date de mise à jour

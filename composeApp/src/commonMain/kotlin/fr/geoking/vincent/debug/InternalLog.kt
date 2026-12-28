@@ -20,9 +20,19 @@ data class LogEntry(
 )
 
 object InternalLog {
+    /**
+     * In-app log buffer + Settings toggle. Forced off in release builds even if a
+     * leftover preference was true from a prior debug install.
+     */
     var enabled: Boolean
-        get() = Settings.internalLogEnabled
-        set(value) = Settings.setInternalLogEnabled(value)
+        get() = fr.geoking.vincent.isDebugBuild() && Settings.internalLogEnabled
+        set(value) {
+            if (!fr.geoking.vincent.isDebugBuild()) {
+                Settings.setInternalLogEnabled(false)
+                return
+            }
+            Settings.setInternalLogEnabled(value)
+        }
 
     val entries = mutableStateListOf<LogEntry>()
     private const val MAX_ENTRIES = 500

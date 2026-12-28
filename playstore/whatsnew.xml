@@ -7,20 +7,18 @@
   The most recent release is the FIRST <release> element.
 -->
 <whatsnew>
-  <release versionName="1.0.0" versionCode="1" date="2026-06-13">
-    <locale code="fr-FR">Première version de Vincent 🍷
-• Ajout express : scan, photo ou voix, avec reconnaissance et prix estimé par IA
-• Plan des casiers coloré par type de vin, filtres par millésime/prix
-• Fiche vin : accords mets-vin, fenêtre de garde, notes
-• Recherche par goût, cépage, provenance, caviste…
+  <release versionName="1.0.0" versionCode="1" date="2026-12-28">
+    <locale code="fr-FR">Vincent V1 🍷
+• Cave locale (Room) : casiers, fiches, prêts à boire
+• Ajout par code-barres (Open Food Facts) ou saisie manuelle
 • Import/export CSV (PLOC, Vivino)
-• Connexion Google et favoris</locale>
-    <locale code="en-US">Vincent 1.0 🍷
-• Quick add: scan, photo or voice, with AI recognition and price estimate
-• Rack plan coloured by wine type, filter by vintage/price
-• Rich bottle sheet: food pairings, drink window, notes
-• Search by taste, grape, region, merchant…
+• Connexion Google optionnelle et favoris
+• Sans IA / LLM ni réalité augmentée dans cette version</locale>
+    <locale code="en-US">Vincent V1 🍷
+• Local cellar (Room): racks, bottle sheets, ready-to-drink
+• Add via barcode (Open Food Facts) or manual entry
 • CSV import/export (PLOC, Vivino)
-• Google sign-in and favourites</locale>
+• Optional Google sign-in and favourites
+• No AI/LLM or AR in this release</locale>
   </release>
 </whatsnew>
