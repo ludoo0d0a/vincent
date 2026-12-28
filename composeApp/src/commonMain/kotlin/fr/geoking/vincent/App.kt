@@ -81,6 +81,7 @@ import fr.geoking.vincent.screens.TastingsScreen
 import fr.geoking.vincent.screens.ProducersScreen
 import fr.geoking.vincent.screens.RackEditScreen
 import fr.geoking.vincent.screens.SuppliersScreen
+import fr.geoking.vincent.screens.WineGuideScreen
 import fr.geoking.vincent.debug.HttpDebugBar
 import fr.geoking.vincent.debug.initHttpDebug
 import fr.geoking.vincent.theme.VincentColors
@@ -124,6 +125,8 @@ private sealed interface Dest {
     data class BottleTastings(val bottle: Bottle) : Dest
     data class Placement(val bottle: Bottle) : Dest
     data object FoodPairings : Dest
+    /** Offline wine basics (cépages & appellations). */
+    data object WineGuide : Dest
 }
 
 @Composable
@@ -203,6 +206,7 @@ fun App() = VincentTheme {
                         if (FeatureFlags.ORIGINS_MAP_ENABLED) stack.add(Dest.OriginsMap())
                     },
                     onOpenFoodPairings = { stack.add(Dest.FoodPairings) },
+                    onOpenWineGuide = { stack.add(Dest.WineGuide) },
                     onOpenDataManagement = { stack.add(Dest.DataManagement) },
                     onOpenAr = {
                         if (FeatureFlags.AR_ENABLED) stack.add(Dest.Ar(it))
@@ -366,6 +370,7 @@ fun App() = VincentTheme {
                     onBack = ::pop,
                     onOpenBottle = { stack.add(Dest.Detail(it)) },
                 )
+                Dest.WineGuide -> WineGuideScreen(onBack = ::pop)
             }
           }
           }
@@ -454,6 +459,7 @@ private fun MainScaffold(
     onAccount: () -> Unit,
     onOpenOriginsMap: () -> Unit,
     onOpenFoodPairings: () -> Unit,
+    onOpenWineGuide: () -> Unit,
     onOpenDataManagement: () -> Unit,
     onOpenAr: (Int) -> Unit,
     onEditRack: (Int) -> Unit,
@@ -503,6 +509,7 @@ private fun MainScaffold(
                 onAccount = onAccount,
                 onOpenOriginsMap = onOpenOriginsMap,
                 onOpenFoodPairings = onOpenFoodPairings,
+                onOpenWineGuide = onOpenWineGuide,
             )
             Tab.CELLAR -> CellarScreen(
                 content,

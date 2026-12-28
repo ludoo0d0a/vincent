@@ -651,6 +651,30 @@
     <string name="dashboard_origins_title">Origines de ma cave</string>
     <string name="dashboard_origins_subtitle">%1$d origines distinctes</string>
     <string name="dashboard_origins_action">Voir la carte</string>
+
+    <string name="dashboard_wine_guide_title">Guide des vins</string>
+    <string name="dashboard_wine_guide_subtitle">Cépages &amp; appellations — 100 % hors ligne</string>
+    <string name="dashboard_wine_guide_action">Ouvrir</string>
+
+    <string name="wine_guide_title">Guide des vins</string>
+    <string name="wine_guide_subtitle">Cépages &amp; appellations · hors ligne</string>
+    <string name="wine_guide_search_placeholder">Chardonnay, Bordeaux, sec, fort…</string>
+    <string name="wine_guide_filter_all">Tous</string>
+    <string name="wine_guide_filter_grapes">Cépages</string>
+    <string name="wine_guide_filter_regions">Régions</string>
+    <string name="wine_guide_kind_grape">Cépage</string>
+    <string name="wine_guide_kind_region">Région &amp; appellation</string>
+    <string name="wine_guide_dry">Sec</string>
+    <string name="wine_guide_mellow">Moelleux</string>
+    <string name="wine_guide_light">Léger</string>
+    <string name="wine_guide_bold">Puissant</string>
+    <string name="wine_guide_acidity">Acidité</string>
+    <string name="wine_guide_tannins">Tanins</string>
+    <string name="wine_guide_serving_temp">Température</string>
+    <string name="wine_guide_aging">Garde typique</string>
+    <string name="wine_guide_aromas">Arômes</string>
+    <string name="wine_guide_pairings">Accords</string>
+    <string name="wine_guide_empty">Aucun résultat — essayez un autre mot (cépage, région, sec, fort…).</string>
     <string name="detail_view_on_map">Voir sur la carte</string>
 
     <string name="catalog_source_archive_2017">Archive 2017</string>

@@ -625,6 +625,30 @@
     <string name="dashboard_origins_title">Cellar origins</string>
     <string name="dashboard_origins_subtitle">%1$d distinct origins</string>
     <string name="dashboard_origins_action">View map</string>
+
+    <string name="dashboard_wine_guide_title">Wine guide</string>
+    <string name="dashboard_wine_guide_subtitle">Grapes &amp; appellations — 100% offline</string>
+    <string name="dashboard_wine_guide_action">Open</string>
+
+    <string name="wine_guide_title">Wine guide</string>
+    <string name="wine_guide_subtitle">Grapes &amp; appellations · offline</string>
+    <string name="wine_guide_search_placeholder">Chardonnay, Bordeaux, dry, bold…</string>
+    <string name="wine_guide_filter_all">All</string>
+    <string name="wine_guide_filter_grapes">Grapes</string>
+    <string name="wine_guide_filter_regions">Regions</string>
+    <string name="wine_guide_kind_grape">Grape</string>
+    <string name="wine_guide_kind_region">Region &amp; appellation</string>
+    <string name="wine_guide_dry">Dry</string>
+    <string name="wine_guide_mellow">Sweet</string>
+    <string name="wine_guide_light">Light</string>
+    <string name="wine_guide_bold">Bold</string>
+    <string name="wine_guide_acidity">Acidity</string>
+    <string name="wine_guide_tannins">Tannins</string>
+    <string name="wine_guide_serving_temp">Serving</string>
+    <string name="wine_guide_aging">Typical aging</string>
+    <string name="wine_guide_aromas">Aromas</string>
+    <string name="wine_guide_pairings">Pairings</string>
+    <string name="wine_guide_empty">No results — try another word (grape, region, dry, bold…).</string>
     <string name="detail_view_on_map">View on map</string>
 
     <string name="catalog_source_archive_2017">Archive 2017</string>
