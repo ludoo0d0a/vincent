@@ -1,8 +1,5 @@
 pluginManagement {
     repositories {
-        // Plugin Portal first: avoids flaky "plugin not found" when Google/Maven
-        // are queried for org.gradle.toolchains.* markers that only exist here.
-        gradlePluginPortal()
         google {
             mavenContent {
                 includeGroupAndSubgroups("androidx")
@@ -11,14 +8,12 @@ pluginManagement {
             }
         }
         mavenCentral()
+        gradlePluginPortal()
     }
 }
 
-plugins {
-    // Auto-provision JVMs for jvmToolchain / gradle-daemon-jvm.properties when
-    // the requested JDK is not already installed (CI usually has JDK 21 via setup-java).
-    id("org.gradle.toolchains.foojay-resolver-convention") version "0.10.0"
-}
+// No foojay toolchain resolver: it is only published on the Gradle Plugin Portal,
+// and the daemon already needs an installed JDK 21 (gradle/gradle-daemon-jvm.properties).
 
 dependencyResolutionManagement {
     repositories {
