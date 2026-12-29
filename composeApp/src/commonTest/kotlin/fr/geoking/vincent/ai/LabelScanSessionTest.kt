@@ -3,6 +3,7 @@ package fr.geoking.vincent.ai
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -78,8 +79,10 @@ class LabelScanSessionTest {
         assertTrue(progress.domain.isValidated, "domain should be validated: ${progress.domain}")
         assertTrue(progress.appellation.isValidated || progress.fields.appellation.value.contains("Bandol", true))
         assertTrue(progress.vintage.isValidated || progress.fields.vintage.value == "2018")
-        assertTrue(progress.finished || session.forceFinish().finished)
-        assertTrue(session.forceFinish().finished)
+        assertTrue(progress.validatedReady, "key fields validated → ready for auto-capture")
+        assertFalse(progress.finished, "form opens only after capture / Use this")
+        assertTrue(session.markCaptureComplete(byteArrayOf(1, 2, 3)).finished)
+        assertContentEquals(byteArrayOf(1, 2, 3), session.bestFrameJpeg)
     }
 
     @Test
@@ -551,7 +554,9 @@ class ChateauLaLouviereScanTest {
         assertTrue(p.vintage.isValidated, p.vintage.toString())
         val domain = p.domain.value.ifBlank { p.fields.domain.value }
         assertTrue(WineLabelNormalizer.fold(domain).contains("louviere"), domain)
-        assertTrue(p.finished, "key fields validated → auto-finish")
+        assertTrue(p.validatedReady, "key fields validated → ready for auto-capture")
+        assertFalse(p.finished, "finished only after capture")
+        assertTrue(session.markCaptureComplete().finished)
     }
 
     @Test

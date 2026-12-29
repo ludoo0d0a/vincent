@@ -80,7 +80,8 @@ internal object MlKitLabelOcr : LabelOcr {
 }
 
 internal fun toOcrResult(result: Text, width: Int, height: Int): OcrResult {
-    val rawLines = mutableListOf<Triple<String, OcrBox, Float>>()
+    data class Raw(val text: String, val box: OcrBox, val conf: Float, val corners: List<OcrPoint>?)
+    val rawLines = mutableListOf<Raw>()
     for (block in result.textBlocks) {
         for (line in block.lines) {
             val text = line.text.trim().replace(Regex("""\s+"""), " ")
@@ -96,18 +97,22 @@ internal fun toOcrResult(result: Text, width: Int, height: Int): OcrResult {
             } else {
                 OcrBox(0f, 0f, 0f, 0f)
             }
+            val corners = line.cornerPoints
+                ?.takeIf { it.size >= 3 }
+                ?.map { OcrPoint(it.x.toFloat(), it.y.toFloat()) }
             val conf = lineConfidence(line)
-            rawLines += Triple(text, box, conf)
+            rawLines += Raw(text, box, conf, corners)
         }
     }
-    val maxH = rawLines.maxOfOrNull { (_, b, _) -> b.height }?.takeIf { it > 0f } ?: 1f
-    val lines = rawLines.map { (text, box, conf) ->
-        val hasGeom = box.width > 0f || box.height > 0f
+    val maxH = rawLines.maxOfOrNull { it.box.height }?.takeIf { it > 0f } ?: 1f
+    val lines = rawLines.map { raw ->
+        val hasGeom = raw.box.width > 0f || raw.box.height > 0f
         OcrLine(
-            text = text,
-            box = box.takeIf { hasGeom },
-            relativeHeight = if (hasGeom) (box.height / maxH).coerceIn(0f, 1f) else 0f,
-            confidence = conf,
+            text = raw.text,
+            box = raw.box.takeIf { hasGeom },
+            relativeHeight = if (hasGeom) (raw.box.height / maxH).coerceIn(0f, 1f) else 0f,
+            confidence = raw.conf,
+            corners = raw.corners,
         )
     }
     val full = result.text.trim().ifBlank { lines.joinToString("\n") { it.text } }
