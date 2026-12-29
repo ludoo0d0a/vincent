@@ -531,7 +531,7 @@
     <string name="update_downloading">Downloading update…</string>
     <string name="update_downloading_percent">%1$d%</string>
     <string name="update_installing">Installing… The app will restart.</string>
-    <string name="update_check_up_to_date">You\'re up to date</string>
+    <string name="update_check_up_to_date">You're up to date</string>
     <string name="update_check_error_title">Update check</string>
     <string name="update_check_ok">OK</string>
     <string name="action_update">Update</string>
@@ -867,7 +867,7 @@
     <string name="valuation_by_color">By colour</string>
     <string name="valuation_by_region">By region</string>
     <string name="export_valued_title">Valued export</string>
-    <string name="export_valued_desc">CSV with each reference\'s value and a cellar summary.</string>
+    <string name="export_valued_desc">CSV with each reference's value and a cellar summary.</string>
     <string name="export_valued_button">Export valued CSV</string>
     <string name="export_valued_locked">Available with Vincent Pro: value per reference and cellar summary.</string>
 
