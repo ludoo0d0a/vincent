@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import fr.geoking.vincent.NavBackHandler
 import fr.geoking.vincent.model.Bottle
 import fr.geoking.vincent.theme.VincentColors
 import fr.geoking.vincent.ui.ColorTag
@@ -207,6 +208,28 @@ fun GroupPhotoFlowScreen(
     val imgW = session.ocr.imageWidth.coerceAtLeast(1).toFloat()
     val imgH = session.ocr.imageHeight.coerceAtLeast(1).toFloat()
 
+    fun navigateGroupBack() {
+        when (currentPhase) {
+            GroupFlowPhase.CORRECTION -> onDismiss()
+            GroupFlowPhase.BATCH -> {
+                currentPhase = GroupFlowPhase.CORRECTION
+                phase = currentPhase.name
+            }
+            GroupFlowPhase.EDIT -> {
+                currentPhase = GroupFlowPhase.BATCH
+                phase = currentPhase.name
+                editingId = null
+            }
+            GroupFlowPhase.CAP_SELECT -> {
+                currentPhase = GroupFlowPhase.BATCH
+                phase = currentPhase.name
+            }
+        }
+    }
+
+    // Takes precedence over App.kt's stack pop so system back never closes Add.
+    NavBackHandler(enabled = true, onBack = ::navigateGroupBack)
+
     Column(
         Modifier
             .fillMaxSize()
@@ -225,24 +248,7 @@ fun GroupPhotoFlowScreen(
                     .background(VincentColors.Surface2)
                     .border(1.dp, VincentColors.Border, RoundedCornerShape(12.dp))
                     .semantics { contentDescription = "Back" }
-                    .clickable {
-                        when (currentPhase) {
-                            GroupFlowPhase.CORRECTION -> onDismiss()
-                            GroupFlowPhase.BATCH -> {
-                                currentPhase = GroupFlowPhase.CORRECTION
-                                phase = currentPhase.name
-                            }
-                            GroupFlowPhase.EDIT -> {
-                                currentPhase = GroupFlowPhase.BATCH
-                                phase = currentPhase.name
-                                editingId = null
-                            }
-                            GroupFlowPhase.CAP_SELECT -> {
-                                currentPhase = GroupFlowPhase.BATCH
-                                phase = currentPhase.name
-                            }
-                        }
-                    },
+                    .clickable(onClick = ::navigateGroupBack),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Filled.Close, contentDescription = stringResource(Res.string.back), tint = VincentColors.Fg, modifier = Modifier.size(18.dp))

@@ -124,3 +124,16 @@ internal fun <T> mergeScanOptional(
     if (touched) return previous
     return scan ?: previous
 }
+
+/**
+ * Live scan / group-photo overlays keep [ManualPane] composed underneath.
+ * While either is open the form must not receive pointer input or a11y focus.
+ */
+internal fun addOverlayShieldsForm(liveScanOpen: Boolean, groupOpen: Boolean): Boolean =
+    liveScanOpen || groupOpen
+
+/**
+ * System back while the group splitter is open must dismiss that overlay only
+ * (keep the add form), never fall through to [fr.geoking.vincent.App]'s stack pop.
+ */
+internal fun addOverlayBackDismissesGroupOnly(groupOpen: Boolean): Boolean = groupOpen

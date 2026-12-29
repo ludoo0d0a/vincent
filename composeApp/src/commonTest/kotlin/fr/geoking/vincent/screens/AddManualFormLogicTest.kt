@@ -184,4 +184,18 @@ class AddManualFormLogicTest {
         assertEquals(WineColor.WHITE, mergeScanOptional(WineColor.WHITE, WineColor.RED, touched = true))
         assertEquals(WineColor.RED, mergeScanOptional(WineColor.WHITE, WineColor.RED, touched = false))
     }
+
+    @Test
+    fun overlayShieldsFormWhileLiveScanOrGroupOpen() {
+        assertFalse(addOverlayShieldsForm(liveScanOpen = false, groupOpen = false))
+        assertTrue(addOverlayShieldsForm(liveScanOpen = true, groupOpen = false))
+        assertTrue(addOverlayShieldsForm(liveScanOpen = false, groupOpen = true))
+        assertTrue(addOverlayShieldsForm(liveScanOpen = true, groupOpen = true))
+    }
+
+    @Test
+    fun systemBackDismissesGroupOnlyWhenGroupOpen() {
+        assertFalse(addOverlayBackDismissesGroupOnly(groupOpen = false))
+        assertTrue(addOverlayBackDismissesGroupOnly(groupOpen = true))
+    }
 }

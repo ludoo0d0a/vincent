@@ -79,7 +79,10 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -723,8 +726,27 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
 
     // Overlay the live scan so ManualPane stays composed: cancel / rescan keep
     // typed fields, placement, and userTouched (no remount wipe).
+    val overlayOpen = addOverlayShieldsForm(
+        liveScanOpen = showLiveScan,
+        groupOpen = groupSession != null,
+    )
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    LaunchedEffect(overlayOpen) {
+        if (overlayOpen) {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().background(VincentColors.Bg).imePadding()) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(VincentColors.Bg)
+            .imePadding()
+            .then(if (overlayOpen) Modifier.clearAndSetSemantics {} else Modifier),
+    ) {
         Row(
             Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -943,7 +965,15 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
     }
 
     if (showLiveScan) {
-        Box(Modifier.fillMaxSize().zIndex(1f)) {
+        // Opaque + pointerInput: consume taps/scrolls that miss overlay controls
+        // so they never hit chips / fields on the still-composed form underneath.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .zIndex(1f)
+                .background(Color(0xFF1A1A20))
+                .pointerInput(Unit) {},
+        ) {
             LabelLiveScanScreen(
                 onResult = { applyLiveScanResult(it) },
                 onDismiss = { showLiveScan = false },
@@ -954,7 +984,13 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
     // Group correction overlays the form too: dismissing the multi-bottle splitter
     // must keep typed fields and placement (no ManualPane remount).
     groupSession?.let { session ->
-        Box(Modifier.fillMaxSize().zIndex(2f)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .zIndex(2f)
+                .background(VincentColors.Bg)
+                .pointerInput(Unit) {},
+        ) {
             GroupPhotoFlowScreen(
                 session = session,
                 currentBottleTotal = Cellar.totalBottles(),
