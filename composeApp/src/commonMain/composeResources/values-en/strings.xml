@@ -521,7 +521,10 @@
     <string name="update_available_title">Update available</string>
     <string name="update_available_message">A new version of Vincent is available. Download it in the background — the app will restart when ready.</string>
     <string name="update_in_progress">Update in progress</string>
-    <string name="update_downloading">Downloading update… The app will restart once the download completes.</string>
+    <string name="update_pending">Preparing update…</string>
+    <string name="update_downloading">Downloading update…</string>
+    <string name="update_downloading_percent">%1$d%</string>
+    <string name="update_installing">Installing… The app will restart.</string>
     <string name="update_check_up_to_date">You\'re up to date</string>
     <string name="update_check_error_title">Update check</string>
     <string name="update_check_ok">OK</string>

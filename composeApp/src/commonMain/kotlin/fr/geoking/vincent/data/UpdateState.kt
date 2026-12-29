@@ -17,13 +17,51 @@ object UpdateState {
     var progress by mutableStateOf<Float?>(null)
         private set
 
-    fun onDownloading(progress: Float?) {
-        this.progress = progress
-        downloading = true
+    /** Which banner copy to show (pending / downloading / installing). */
+    var phase by mutableStateOf(UpdateBannerPhase.Hidden)
+        private set
+
+    /**
+     * Apply a full install-state update (status + byte counts) from Vincent's
+     * [InstallStateUpdatedListener].
+     */
+    fun onInstallProgress(
+        installStatus: Int,
+        bytesDownloaded: Long,
+        totalBytesToDownload: Long,
+    ) {
+        apply(
+            mapUpdateDownload(
+                installStatus = installStatus,
+                bytesDownloaded = bytesDownloaded,
+                totalBytesToDownload = totalBytesToDownload,
+                previousProgress = progress,
+            ),
+        )
+    }
+
+    /**
+     * Apply a status-only change (e.g. the shared helper's [installStatus] flow).
+     * Preserves a known [progress] so a later status emission cannot wipe it to null.
+     */
+    fun onInstallStatus(installStatus: Int) {
+        apply(
+            mapUpdateDownload(
+                installStatus = installStatus,
+                bytesDownloaded = null,
+                totalBytesToDownload = null,
+                previousProgress = progress,
+            ),
+        )
     }
 
     fun onIdle() {
-        downloading = false
-        progress = null
+        apply(UpdateBannerUi.Hidden)
+    }
+
+    private fun apply(ui: UpdateBannerUi) {
+        downloading = ui.visible
+        progress = ui.progress
+        phase = ui.phase
     }
 }
