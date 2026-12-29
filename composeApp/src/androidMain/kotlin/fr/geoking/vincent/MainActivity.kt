@@ -49,6 +49,7 @@ import fr.geoking.tools.inappupdate.CheckFeedback
 import fr.geoking.vincent.ui.UpdateAvailableDialog
 import fr.geoking.vincent.ui.UpdateCheckFeedbackDialog
 import fr.geoking.vincent.update.InAppUpdateHelper
+import fr.geoking.vincent.update.UpdateDownloadProgressMonitor
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 
@@ -137,6 +138,11 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    /** Byte-level progress; coexists with [inAppUpdateHelper]'s status listener. */
+    private val updateDownloadProgressMonitor by lazy {
+        UpdateDownloadProgressMonitor(applicationContext)
+    }
+
     private val updateResultLauncher = registerForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult(),
     ) { /* cancel / failure: no-op */ }
@@ -216,6 +222,7 @@ class MainActivity : ComponentActivity() {
 
         inAppUpdateHelper.consumeLaunchIntent(intent)
         Updater.triggerUpdate = { manual -> inAppUpdateHelper.checkForUpdate(manual) }
+        updateDownloadProgressMonitor.register()
         inAppUpdateHelper.checkForUpdate()
 
         setContent {
@@ -230,13 +237,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Drive the commonMain download banner from the shared helper status.
+            // Status from the shared helper (pending / installing / failed…).
+            // Status-only mapping preserves a known download fraction so this
+            // emission cannot wipe progress reported by [updateDownloadProgressMonitor].
             LaunchedEffect(installStatus) {
-                val inProgress = installStatus == InstallStatus.PENDING ||
-                    installStatus == InstallStatus.DOWNLOADING ||
-                    installStatus == InstallStatus.INSTALLING ||
-                    installStatus == InstallStatus.DOWNLOADED
-                if (inProgress) UpdateState.onDownloading(null) else UpdateState.onIdle()
+                UpdateState.onInstallStatus(installStatus)
             }
 
             App()
@@ -282,6 +287,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        updateDownloadProgressMonitor.unregister()
         inAppUpdateHelper.unregister()
         Updater.triggerUpdate = null
         stopBilling(this)
