@@ -108,29 +108,68 @@ internal object FrameMetricsAndroid {
      * Uses stride-correct NV21 packing, then rotates pixels by [rotationDegrees]
      * so portrait captures are not saved sideways.
      */
+    /** Long side cap for stored label photos (enough for OCR / cellar thumbnails). */
+    const val MAX_LABEL_PHOTO_LONG_SIDE = 2400
+
     fun imageProxyToJpeg(proxy: ImageProxy, quality: Int = 70): ByteArray? {
+        return imageProxyToJpegCapped(proxy, quality, MAX_LABEL_PHOTO_LONG_SIDE)
+    }
+
+    fun imageProxyToJpegCapped(
+        proxy: ImageProxy,
+        quality: Int = 70,
+        maxLongSide: Int = MAX_LABEL_PHOTO_LONG_SIDE,
+    ): ByteArray? {
         return try {
             val rotation = proxy.imageInfo.rotationDegrees
-            // Prefer CameraX's stride-aware toBitmap, then rotate pixels.
+            // Prefer CameraX's stride-aware toBitmap, then downscale **before**
+            // rotate so a full-sensor capture never holds two huge bitmaps.
             val raw = proxy.toBitmap()
-            val upright = rotateBitmap(raw, rotation)
-            if (upright !== raw) raw.recycle()
+            val scaled = scaleToLongSide(raw, maxLongSide)
+            if (scaled !== raw) raw.recycle()
+            val capped = rotateBitmap(scaled, rotation)
+            if (capped !== scaled) scaled.recycle()
             val out = ByteArrayOutputStream()
-            val ok = upright.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(40, 95), out)
-            upright.recycle()
+            val ok = capped.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(40, 95), out)
+            capped.recycle()
             if (!ok) return null
             out.toByteArray().takeIf { it.isNotEmpty() }
         } catch (_: Exception) {
             // Fallback: manual NV21 path with rotation applied afterwards.
             try {
-                imageProxyToJpegViaNv21(proxy, quality)
+                imageProxyToJpegViaNv21(proxy, quality, maxLongSide)
             } catch (_: Exception) {
                 null
             }
         }
     }
 
-    private fun imageProxyToJpegViaNv21(proxy: ImageProxy, quality: Int): ByteArray? {
+    internal fun decodeJpegSampled(jpeg: ByteArray, maxLongSide: Int): Bitmap? {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, bounds)
+        val longSide = max(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
+        var sample = 1
+        while (maxLongSide > 0 && longSide / (sample * 2) >= maxLongSide) {
+            sample *= 2
+        }
+        val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+        return android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, opts)
+    }
+
+    internal fun scaleToLongSide(source: Bitmap, maxLongSide: Int): Bitmap {
+        val longSide = max(source.width, source.height)
+        if (longSide <= maxLongSide || maxLongSide <= 0) return source
+        val scale = maxLongSide.toFloat() / longSide.toFloat()
+        val w = max(1, (source.width * scale).toInt())
+        val h = max(1, (source.height * scale).toInt())
+        return Bitmap.createScaledBitmap(source, w, h, true)
+    }
+
+    private fun imageProxyToJpegViaNv21(
+        proxy: ImageProxy,
+        quality: Int,
+        maxLongSide: Int = MAX_LABEL_PHOTO_LONG_SIDE,
+    ): ByteArray? {
         if (proxy.format != ImageFormat.YUV_420_888 && proxy.planes.size < 3) return null
         val yP = proxy.planes[0]
         val uP = proxy.planes[1]
@@ -155,13 +194,14 @@ internal object FrameMetricsAndroid {
         }
         val jpeg = jpegOut.toByteArray()
         val rotation = proxy.imageInfo.rotationDegrees
-        if (rotation == 0) return jpeg
-        val decoded = android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return jpeg
-        val upright = rotateBitmap(decoded, rotation)
-        if (upright !== decoded) decoded.recycle()
+        val decoded = decodeJpegSampled(jpeg, maxLongSide) ?: return jpeg
+        val scaled = scaleToLongSide(decoded, maxLongSide)
+        if (scaled !== decoded) decoded.recycle()
+        val capped = rotateBitmap(scaled, rotation)
+        if (capped !== scaled) scaled.recycle()
         val rotatedOut = ByteArrayOutputStream()
-        upright.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(40, 95), rotatedOut)
-        upright.recycle()
+        capped.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(40, 95), rotatedOut)
+        capped.recycle()
         return rotatedOut.toByteArray()
     }
 

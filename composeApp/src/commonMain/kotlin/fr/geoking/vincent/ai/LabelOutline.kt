@@ -58,6 +58,12 @@ object LabelOutlineDetector {
         luma: ByteArray? = null,
         lumaWidth: Int = 0,
         lumaHeight: Int = 0,
+        /** CameraX buffer rotation applied to obtain upright OCR coords. */
+        rotationDegrees: Int = 0,
+        /** Unrotated analysis buffer width (defaults to upright width when rotation is 0). */
+        bufferWidth: Int = imageWidth,
+        /** Unrotated analysis buffer height (defaults to upright height when rotation is 0). */
+        bufferHeight: Int = imageHeight,
     ): LabelOutline {
         if (imageWidth <= 0 || imageHeight <= 0) return LabelOutline()
         val seeds = collectSeedPoints(lines)
@@ -72,9 +78,19 @@ object LabelOutlineDetector {
         if (hull.size < 3) return LabelOutline()
         val padded = padPolygon(hull, imageWidth, imageHeight)
         if (luma != null && lumaWidth > 1 && lumaHeight > 1 && luma.size >= lumaWidth * lumaHeight) {
-            val refined = refineWithLuma(padded, imageWidth, imageHeight, luma, lumaWidth, lumaHeight)
+            val refined = refineWithLuma(
+                hull = padded,
+                imageWidth = imageWidth,
+                imageHeight = imageHeight,
+                luma = luma,
+                lumaWidth = lumaWidth,
+                lumaHeight = lumaHeight,
+                rotationDegrees = rotationDegrees,
+                bufferWidth = bufferWidth,
+                bufferHeight = bufferHeight,
+            )
             if (refined.size >= 3 && polygonArea(refined) >= polygonArea(padded) * 0.95f) {
-                return finalizeOutline(refined, imageWidth, imageHeight, OutlineSource.EDGE_REFINED, refine = false)
+                return finalizeOutline(refined, imageWidth, imageHeight, OutlineSource.EDGE_REFINED, refine = true)
             }
         }
         return finalizeOutline(padded, imageWidth, imageHeight, OutlineSource.TEXT_HULL, refine = false)
@@ -182,7 +198,10 @@ object LabelOutlineDetector {
 
     /**
      * Walk each hull vertex outward; stop when luma gradient falls off.
-     * Uses bilinear-ish nearest sample on the downsampled plane.
+     * Hull points are in **upright** OCR space. The luma plane from
+     * [FrameMetricsAndroid.yPlane] is the **unrotated** buffer, so upright
+     * coordinates are mapped back through [ScanCoordinateMapper.rotateUprightPointToBuffer]
+     * before sampling.
      */
     fun refineWithLuma(
         hull: List<OcrPoint>,
@@ -191,12 +210,21 @@ object LabelOutlineDetector {
         luma: ByteArray,
         lumaWidth: Int,
         lumaHeight: Int,
+        rotationDegrees: Int = 0,
+        bufferWidth: Int = imageWidth,
+        bufferHeight: Int = imageHeight,
     ): List<OcrPoint> {
         if (hull.isEmpty()) return hull
-        val sx = lumaWidth.toFloat() / imageWidth.toFloat()
-        val sy = lumaHeight.toFloat() / imageHeight.toFloat()
+        val sx = lumaWidth.toFloat() / bufferWidth.toFloat().coerceAtLeast(1f)
+        val sy = lumaHeight.toFloat() / bufferHeight.toFloat().coerceAtLeast(1f)
         val cx = hull.map { it.x }.average().toFloat()
         val cy = hull.map { it.y }.average().toFloat()
+        fun sampleUpright(ux: Float, uy: Float): Float {
+            val buf = ScanCoordinateMapper.rotateUprightPointToBuffer(
+                ux, uy, bufferWidth, bufferHeight, rotationDegrees,
+            )
+            return sampleLuma(luma, lumaWidth, lumaHeight, buf.x * sx, buf.y * sy)
+        }
         return hull.map { p ->
             val dx = p.x - cx
             val dy = p.y - cy
@@ -205,13 +233,13 @@ object LabelOutlineDetector {
             val ny = dy / len
             var best = p
             var peakGrad = 0f
-            var prev = sampleLuma(luma, lumaWidth, lumaHeight, p.x * sx, p.y * sy)
+            var prev = sampleUpright(p.x, p.y)
             for (step in 1..EDGE_MAX_STEPS) {
                 val x = (p.x + nx * step * (imageWidth / 40f))
                     .coerceIn(0f, imageWidth - 1f)
                 val y = (p.y + ny * step * (imageHeight / 40f))
                     .coerceIn(0f, imageHeight - 1f)
-                val v = sampleLuma(luma, lumaWidth, lumaHeight, x * sx, y * sy)
+                val v = sampleUpright(x, y)
                 val grad = kotlin.math.abs(v - prev)
                 prev = v
                 if (grad > peakGrad) {
@@ -223,6 +251,25 @@ object LabelOutlineDetector {
             }
             best
         }
+    }
+
+    /** Sample the unrotated luma plane at an upright OCR coordinate (tests). */
+    fun sampleUprightLuma(
+        uprightX: Float,
+        uprightY: Float,
+        luma: ByteArray,
+        lumaWidth: Int,
+        lumaHeight: Int,
+        rotationDegrees: Int,
+        bufferWidth: Int,
+        bufferHeight: Int,
+    ): Float {
+        val buf = ScanCoordinateMapper.rotateUprightPointToBuffer(
+            uprightX, uprightY, bufferWidth, bufferHeight, rotationDegrees,
+        )
+        val sx = lumaWidth.toFloat() / bufferWidth.toFloat().coerceAtLeast(1f)
+        val sy = lumaHeight.toFloat() / bufferHeight.toFloat().coerceAtLeast(1f)
+        return sampleLuma(luma, lumaWidth, lumaHeight, buf.x * sx, buf.y * sy)
     }
 
     fun isCutOff(points: List<OcrPoint>, imageWidth: Int, imageHeight: Int): Boolean {
@@ -241,10 +288,9 @@ object LabelOutlineDetector {
         source: OutlineSource,
         refine: Boolean,
     ): LabelOutline {
-        val src = if (refine) OutlineSource.EDGE_REFINED else source
         return LabelOutline(
             points = points,
-            source = if (points.size >= 3) src else OutlineSource.NONE,
+            source = if (points.size >= 3) source else OutlineSource.NONE,
             cutOff = isCutOff(points, imageWidth, imageHeight),
         )
     }

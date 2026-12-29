@@ -17,7 +17,6 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import fr.geoking.vincent.theme.VincentColors
-import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
@@ -148,39 +147,12 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawOutlineProgress
     alpha: Float,
     strokeWidth: Float,
 ) {
-    if (points.size < 2) return
-    val ring = points + points.first()
-    val segLens = FloatArray(ring.size - 1)
-    var total = 0f
-    for (i in 0 until ring.size - 1) {
-        val len = hypot(
-            (ring[i + 1].x - ring[i].x).toDouble(),
-            (ring[i + 1].y - ring[i].y).toDouble(),
-        ).toFloat()
-        segLens[i] = len
-        total += len
-    }
-    if (total < 1f) return
-    var remaining = total * progress.coerceIn(0f, 1f)
+    val walked = OverlayGeometry.outlineProgressPoints(points, progress)
+    if (walked.size < 2) return
     val path = Path()
-    var started = false
-    for (i in 0 until ring.size - 1) {
-        if (remaining <= 0f) break
-        val len = segLens[i]
-        val a = ring[i]
-        val b = ring[i + 1]
-        if (!started) {
-            path.moveTo(a.x, a.y)
-            started = true
-        }
-        if (remaining >= len) {
-            path.lineTo(b.x, b.y)
-            remaining -= len
-        } else {
-            val t = remaining / len.coerceAtLeast(1e-3f)
-            path.lineTo(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
-            remaining = 0f
-        }
+    path.moveTo(walked[0].x, walked[0].y)
+    for (i in 1 until walked.size) {
+        path.lineTo(walked[i].x, walked[i].y)
     }
     drawPath(
         path,

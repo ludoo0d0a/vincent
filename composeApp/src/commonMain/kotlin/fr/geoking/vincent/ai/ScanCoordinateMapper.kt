@@ -191,4 +191,26 @@ object ScanCoordinateMapper {
             else -> OcrPoint(x, y)
         }
     }
+
+    /**
+     * Inverse of [rotateBufferPointToUpright]: map an ML Kit / upright point back
+     * onto the unrotated analysis buffer (same space as [FrameMetricsAndroid.yPlane]).
+     */
+    fun rotateUprightPointToBuffer(
+        x: Float,
+        y: Float,
+        bufferWidth: Int,
+        bufferHeight: Int,
+        rotationDegrees: Int,
+    ): OcrPoint {
+        val w = bufferWidth.toFloat()
+        val h = bufferHeight.toFloat()
+        return when (normalizeRotation(rotationDegrees)) {
+            0 -> OcrPoint(x, y)
+            90 -> OcrPoint(y, h - x)
+            180 -> OcrPoint(w - x, h - y)
+            270 -> OcrPoint(w - y, x)
+            else -> OcrPoint(x, y)
+        }
+    }
 }

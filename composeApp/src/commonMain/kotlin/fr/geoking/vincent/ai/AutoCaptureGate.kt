@@ -3,8 +3,8 @@ package fr.geoking.vincent.ai
 /**
  * Decides when the live scan may take the label photo by itself.
  *
- * Never auto-captures an unvalidated label. Quality uses the same FrameMetrics
- * signals as [ScanGuidance] (sharpness, glare, text stability) — no network, no LLM.
+ * Never auto-captures an unvalidated label. Quality uses sharpness / glare plus
+ * geometric steadiness vs the previous analysed frame (not the accumulated merge).
  */
 enum class AutoCaptureDecision {
     /** Key fields not yet validated under GK-52 rules. */
@@ -23,28 +23,26 @@ enum class AutoCaptureDecision {
  * Pure gate evaluated on the analysis thread (or in tests).
  *
  * [validatedReady] comes from [LabelScanSession] (estate + appellation/grape, etc.).
- * [steadyHoldMs] is how long quality has already been acceptable; the UI may require
- * a short additional hold before firing ImageCapture.
+ * [steadyHoldMs] is how long quality has already been acceptable.
  */
 object AutoCaptureGate {
     /** Minimum sharpness (laplacian-style 0..1) to capture. */
     const val MIN_SHARPNESS = 0.28f
     /** Maximum glare ratio tolerated at capture. */
     const val MAX_GLARE = 0.10f
-    /** Maximum OCR text delta vs previous frame (0 = identical). */
-    const val MAX_TEXT_DELTA = 0.28f
     /** How long quality must stay good before READY (ms). */
     const val MIN_STEADY_MS = 350L
 
     fun evaluate(
         validatedReady: Boolean,
         metrics: FrameMetrics,
+        motion: MotionMeasure,
         qualitySteadyMs: Long = MIN_STEADY_MS,
     ): AutoCaptureDecision {
         if (!validatedReady) return AutoCaptureDecision.WAIT_VALIDATION
         if (metrics.sharpness < MIN_SHARPNESS) return AutoCaptureDecision.BLOCKED_BLUR
         if (metrics.glareRatio >= MAX_GLARE) return AutoCaptureDecision.BLOCKED_GLARE
-        if (metrics.textDelta >= MAX_TEXT_DELTA) return AutoCaptureDecision.BLOCKED_MOTION
+        if (CaptureSteadiness.isMoving(motion)) return AutoCaptureDecision.BLOCKED_MOTION
         if (qualitySteadyMs < MIN_STEADY_MS) return AutoCaptureDecision.BLOCKED_MOTION
         return AutoCaptureDecision.READY
     }
@@ -61,7 +59,12 @@ object AutoCaptureGate {
 
         fun lastDecision(): AutoCaptureDecision = lastDecision
 
-        fun onFrame(validatedReady: Boolean, metrics: FrameMetrics, nowMs: Long = clock()): AutoCaptureDecision {
+        fun onFrame(
+            validatedReady: Boolean,
+            metrics: FrameMetrics,
+            motion: MotionMeasure,
+            nowMs: Long = clock(),
+        ): AutoCaptureDecision {
             if (!validatedReady) {
                 goodSinceMs = -1L
                 lastDecision = AutoCaptureDecision.WAIT_VALIDATION
@@ -69,15 +72,15 @@ object AutoCaptureGate {
             }
             val qualityOk = metrics.sharpness >= MIN_SHARPNESS &&
                 metrics.glareRatio < MAX_GLARE &&
-                metrics.textDelta < MAX_TEXT_DELTA
+                !CaptureSteadiness.isMoving(motion)
             if (!qualityOk) {
                 goodSinceMs = -1L
-                lastDecision = evaluate(true, metrics, qualitySteadyMs = 0L)
+                lastDecision = evaluate(true, metrics, motion, qualitySteadyMs = 0L)
                 return lastDecision
             }
             if (goodSinceMs < 0L) goodSinceMs = nowMs
             val steady = (nowMs - goodSinceMs).coerceAtLeast(0L)
-            lastDecision = evaluate(true, metrics, qualitySteadyMs = steady)
+            lastDecision = evaluate(true, metrics, motion, qualitySteadyMs = steady)
             return lastDecision
         }
 

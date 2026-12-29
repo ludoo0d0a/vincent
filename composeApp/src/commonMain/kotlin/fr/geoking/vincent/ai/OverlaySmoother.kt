@@ -1,12 +1,15 @@
 package fr.geoking.vincent.ai
 
-import kotlin.math.abs
-import kotlin.math.hypot
+import kotlin.math.exp
+import kotlin.math.max
 import kotlin.math.min
 
 /**
  * Interpolates overlay geometry between detections and fades when lost.
- * Avoids flicker and stale outlines: after [FADE_MS] without a hit, geometry clears.
+ * Avoids flicker and stale outlines: after grace + fade without a hit, geometry clears.
+ *
+ * [submit] stores targets (analysis / Main). [animate] eases displayed geometry
+ * toward those targets on every display frame (time-based).
  */
 data class SmoothedOutline(
     val points: List<OcrPoint> = emptyList(),
@@ -23,9 +26,17 @@ data class SmoothedLine(
     val kind: OverlayLineKind = OverlayLineKind.NEUTRAL,
     val field: StableField? = null,
     val alpha: Float = 0f,
+    val text: String = "",
 ) {
     val visible: Boolean get() = alpha > 0.02f && corners.size >= 2
 }
+
+data class OverlayLineTarget(
+    val corners: List<OcrPoint>,
+    val text: String,
+    val kind: OverlayLineKind,
+    val field: StableField?,
+)
 
 data class SmoothedOverlay(
     val outline: SmoothedOutline = SmoothedOutline(),
@@ -33,108 +44,153 @@ data class SmoothedOverlay(
 )
 
 /**
- * Exponential smoothing for label outline + text-line quads.
- * Call [update] from the analysis path with new detections; call [tick] so fade-out
- * continues without OCR. Designed to avoid per-draw allocation spikes: geometry is
- * replaced only on detection updates.
+ * Overlay animation confined to the caller (Main in production).
+ * Grace stays longer than the measured detection cadence so alpha does not
+ * pulse between OCR ticks.
  */
 class OverlaySmoother(
-    private val lerpFactor: Float = 0.42f,
+    private val tauMs: Float = 90f,
     private val fadeMs: Long = FADE_MS,
+    private val minGraceMs: Long = MIN_GRACE_MS,
     private val clock: () -> Long = { 0L },
 ) {
     companion object {
-        const val FADE_MS = 380L
-        const val MAX_POINT_DELTA = 4
+        const val FADE_MS = 280L
+        const val MIN_GRACE_MS = 900L
+        const val CADENCE_SMOOTH = 0.65f
     }
 
-    private var outlinePoints: List<OcrPoint> = emptyList()
+    private var displayedOutline: List<OcrPoint> = emptyList()
+    private var targetOutline: List<OcrPoint> = emptyList()
     private var outlineAlpha: Float = 0f
     private var outlineSource: OutlineSource = OutlineSource.NONE
     private var outlineCutOff: Boolean = false
     private var lastOutlineMs: Long = -1L
 
-    private var lines: MutableList<SmoothedLine> = mutableListOf()
+    private var displayedLines: MutableList<SmoothedLine> = mutableListOf()
+    private var targetLines: List<OverlayLineTarget> = emptyList()
     private var lastLinesMs: Long = -1L
 
     private var captureProgress: Float = 0f
+    private var holdVisible: Boolean = false
+
+    private var lastSubmitMs: Long = -1L
+    private var cadenceMs: Float = -1f
+    private var lastAnimateMs: Long = -1L
 
     fun snapshot(): SmoothedOverlay = SmoothedOverlay(
         outline = SmoothedOutline(
-            points = outlinePoints,
+            points = displayedOutline,
             alpha = outlineAlpha,
             source = outlineSource,
             cutOff = outlineCutOff,
             captureProgress = captureProgress,
         ),
-        lines = lines.toList(),
+        lines = displayedLines.toList(),
     )
 
+    fun graceMs(): Long {
+        // Until two detections arrive, [minGraceMs] is the full-alpha window.
+        // After that, stay above the measured cadence so the overlay does not pulse.
+        if (cadenceMs <= 0f) return minGraceMs
+        return max(minGraceMs, (cadenceMs * 1.45f + 80f).toLong())
+    }
+
     /**
-     * Feed a new detection. Empty outline / lines starts fading without a hard clear.
+     * Store a new detection. [nowMs] must be the time the detection is delivered
+     * (after OCR), not the timestamp captured before OCR started.
      */
-    fun update(
+    fun submit(
         outline: LabelOutline?,
-        lineCornersIn: List<List<OcrPoint>>,
-        lineStyles: List<OverlayLineStyle>,
+        lines: List<OverlayLineTarget>,
         nowMs: Long = clock(),
-        captureProgress: Float = this.captureProgress,
     ): SmoothedOverlay {
-        this.captureProgress = captureProgress.coerceIn(0f, 1f)
+        if (lastSubmitMs >= 0L) {
+            val interval = (nowMs - lastSubmitMs).toFloat().coerceAtLeast(1f)
+            cadenceMs = if (cadenceMs < 0f) {
+                interval
+            } else {
+                cadenceMs * CADENCE_SMOOTH + interval * (1f - CADENCE_SMOOTH)
+            }
+        }
+        lastSubmitMs = nowMs
+
         if (outline != null && !outline.isEmpty) {
-            outlinePoints = lerpPolygon(outlinePoints, outline.points)
+            val aligned = OverlayGeometry.alignRing(
+                outline.points,
+                reference = if (displayedOutline.size == OverlayGeometry.CANONICAL_RING_COUNT) {
+                    displayedOutline
+                } else {
+                    emptyList()
+                },
+            )
+            targetOutline = aligned
+            if (displayedOutline.isEmpty()) displayedOutline = aligned
             outlineAlpha = 1f
             outlineSource = outline.source
             outlineCutOff = outline.cutOff
             lastOutlineMs = nowMs
         }
 
-        val n = min(lineCornersIn.size, lineStyles.size)
-        if (n > 0) {
-            val nextLines = ArrayList<SmoothedLine>(n)
-            for (i in 0 until n) {
-                val corners = lineCornersIn[i]
-                if (corners.size < 2) continue
-                val prev = lines.getOrNull(i)?.corners.orEmpty()
-                val style = lineStyles[i]
-                nextLines += SmoothedLine(
-                    corners = lerpPolygon(prev, corners),
-                    kind = style.kind,
-                    field = style.field,
+        if (lines.isNotEmpty()) {
+            val match = OverlayGeometry.matchLines(
+                displayedLines,
+                lines.map { it.corners },
+                lines.map { it.text },
+            )
+            val nextDisplayed = ArrayList<SmoothedLine>(lines.size)
+            for (i in lines.indices) {
+                val t = lines[i]
+                if (t.corners.size < 2) continue
+                val prevIdx = match[i]
+                val prev = if (prevIdx >= 0) displayedLines.getOrNull(prevIdx) else null
+                val start = prev?.corners?.takeIf { it.size >= 2 } ?: t.corners
+                nextDisplayed += SmoothedLine(
+                    corners = start,
+                    kind = t.kind,
+                    field = t.field,
                     alpha = 1f,
+                    text = t.text,
                 )
             }
-            lines = nextLines
+            displayedLines = nextDisplayed
+            targetLines = lines
             lastLinesMs = nowMs
         }
 
-        return tick(nowMs)
+        return animate(nowMs)
     }
 
-    /** Advance fade without a new detection. */
-    fun tick(nowMs: Long = clock()): SmoothedOverlay {
-        if (lastOutlineMs >= 0L) {
-            val age = nowMs - lastOutlineMs
-            if (age >= fadeMs) {
-                outlinePoints = emptyList()
-                outlineAlpha = 0f
-                outlineSource = OutlineSource.NONE
-                outlineCutOff = false
-                lastOutlineMs = -1L
-            } else if (age > 0L) {
-                outlineAlpha = (1f - age.toFloat() / fadeMs.toFloat()).coerceIn(0f, 1f)
-            }
+    /** Ease displayed geometry toward targets and apply grace/fade. */
+    fun animate(nowMs: Long = clock()): SmoothedOverlay {
+        val dt = if (lastAnimateMs < 0L) 16L else (nowMs - lastAnimateMs).coerceAtLeast(0L)
+        lastAnimateMs = nowMs
+        val step = if (dt <= 0L) {
+            0f
+        } else {
+            (1f - exp(-dt.toFloat() / tauMs.coerceAtLeast(1f))).coerceIn(0f, 1f)
         }
-        if (lastLinesMs >= 0L) {
-            val age = nowMs - lastLinesMs
-            if (age >= fadeMs) {
-                lines = mutableListOf()
-                lastLinesMs = -1L
-            } else if (age > 0L && lines.isNotEmpty()) {
-                val a = (1f - age.toFloat() / fadeMs.toFloat()).coerceIn(0f, 1f)
-                lines = lines.map { it.copy(alpha = min(it.alpha, a)) }.toMutableList()
-            }
+
+        if (targetOutline.size >= 3 && displayedOutline.size >= 3) {
+            displayedOutline = OverlayGeometry.lerpAligned(displayedOutline, targetOutline, step)
+        } else if (targetOutline.size >= 3 && displayedOutline.isEmpty()) {
+            displayedOutline = targetOutline
         }
+
+        // After submit(), displayedLines and targetLines share the same order.
+        if (targetLines.isNotEmpty() && displayedLines.size == targetLines.size) {
+            displayedLines = displayedLines.mapIndexed { i, line ->
+                val target = targetLines[i]
+                line.copy(
+                    corners = lerpCorners(line.corners, target.corners, step),
+                    kind = target.kind,
+                    field = target.field,
+                    text = target.text,
+                )
+            }.toMutableList()
+        }
+
+        applyFade(nowMs)
         return snapshot()
     }
 
@@ -142,71 +198,94 @@ class OverlaySmoother(
         captureProgress = progress.coerceIn(0f, 1f)
     }
 
+    /** During the hold-still phase keep the outline fully visible. */
+    fun setHoldVisible(hold: Boolean) {
+        holdVisible = hold
+        if (hold) {
+            outlineAlpha = 1f
+            displayedLines = displayedLines.map { it.copy(alpha = 1f) }.toMutableList()
+        }
+    }
+
     fun reset() {
-        outlinePoints = emptyList()
+        displayedOutline = emptyList()
+        targetOutline = emptyList()
         outlineAlpha = 0f
         outlineSource = OutlineSource.NONE
         outlineCutOff = false
         lastOutlineMs = -1L
-        lines = mutableListOf()
+        displayedLines = mutableListOf()
+        targetLines = emptyList()
         lastLinesMs = -1L
         captureProgress = 0f
+        holdVisible = false
+        lastSubmitMs = -1L
+        cadenceMs = -1f
+        lastAnimateMs = -1L
     }
 
-    /**
-     * Lerp two polygons. If vertex counts differ a lot, replace; otherwise resample
-     * the shorter ring onto the longer one's count for a stable morph.
-     */
-    internal fun lerpPolygon(from: List<OcrPoint>, to: List<OcrPoint>): List<OcrPoint> {
+    private fun applyFade(nowMs: Long) {
+        if (holdVisible) {
+            outlineAlpha = if (displayedOutline.size >= 3) 1f else outlineAlpha
+            displayedLines = displayedLines.map { it.copy(alpha = 1f) }.toMutableList()
+            return
+        }
+        val grace = graceMs()
+        if (lastOutlineMs >= 0L) {
+            val age = nowMs - lastOutlineMs
+            when {
+                age <= grace -> outlineAlpha = 1f
+                age >= grace + fadeMs -> {
+                    displayedOutline = emptyList()
+                    targetOutline = emptyList()
+                    outlineAlpha = 0f
+                    outlineSource = OutlineSource.NONE
+                    outlineCutOff = false
+                    lastOutlineMs = -1L
+                }
+                else -> {
+                    val t = (age - grace).toFloat() / fadeMs.toFloat()
+                    outlineAlpha = (1f - t).coerceIn(0f, 1f)
+                }
+            }
+        }
+        if (lastLinesMs >= 0L) {
+            val age = nowMs - lastLinesMs
+            when {
+                age <= grace -> {
+                    displayedLines = displayedLines.map { it.copy(alpha = 1f) }.toMutableList()
+                }
+                age >= grace + fadeMs -> {
+                    displayedLines = mutableListOf()
+                    targetLines = emptyList()
+                    lastLinesMs = -1L
+                }
+                else -> {
+                    val a = (1f - (age - grace).toFloat() / fadeMs.toFloat()).coerceIn(0f, 1f)
+                    displayedLines = displayedLines.map { it.copy(alpha = min(it.alpha, a)) }.toMutableList()
+                }
+            }
+        }
+    }
+
+    private fun lerpCorners(from: List<OcrPoint>, to: List<OcrPoint>, t: Float): List<OcrPoint> {
         if (to.isEmpty()) return from
         if (from.isEmpty()) return to
-        if (abs(from.size - to.size) > MAX_POINT_DELTA) return to
-        val n = maxOf(from.size, to.size)
-        val a = resampleClosed(from, n)
-        val b = resampleClosed(to, n)
-        val t = lerpFactor.coerceIn(0.05f, 1f)
+        val n = max(from.size, to.size).coerceAtLeast(4)
+        val a = OverlayGeometry.resampleClosed(from, n)
+        val b = OverlayGeometry.resampleClosed(
+            OverlayGeometry.cyclicAlign(
+                OverlayGeometry.resampleClosed(to, n),
+                a,
+            ),
+            n,
+        )
+        val u = t.coerceIn(0f, 1f)
         return List(n) { i ->
             OcrPoint(
-                x = a[i].x + (b[i].x - a[i].x) * t,
-                y = a[i].y + (b[i].y - a[i].y) * t,
+                x = a[i].x + (b[i].x - a[i].x) * u,
+                y = a[i].y + (b[i].y - a[i].y) * u,
             )
         }
-    }
-
-    /** Resample a closed ring to [count] vertices by arc-length. */
-    internal fun resampleClosed(points: List<OcrPoint>, count: Int): List<OcrPoint> {
-        if (points.isEmpty() || count <= 0) return emptyList()
-        if (points.size == count) return points
-        if (points.size == 1) return List(count) { points[0] }
-        val ring = points + points.first()
-        val segLens = FloatArray(ring.size - 1)
-        var total = 0f
-        for (i in 0 until ring.size - 1) {
-            val dx = ring[i + 1].x - ring[i].x
-            val dy = ring[i + 1].y - ring[i].y
-            val len = hypot(dx, dy)
-            segLens[i] = len
-            total += len
-        }
-        if (total < 1e-3f) return List(count) { points[0] }
-        val out = ArrayList<OcrPoint>(count)
-        for (k in 0 until count) {
-            val target = total * (k.toFloat() / count.toFloat())
-            var acc = 0f
-            var idx = 0
-            while (idx < segLens.size && acc + segLens[idx] < target) {
-                acc += segLens[idx]
-                idx++
-            }
-            if (idx >= segLens.size) {
-                out.add(points.last())
-                continue
-            }
-            val local = ((target - acc) / segLens[idx].coerceAtLeast(1e-3f)).coerceIn(0f, 1f)
-            val a = ring[idx]
-            val b = ring[idx + 1]
-            out.add(OcrPoint(a.x + (b.x - a.x) * local, a.y + (b.y - a.y) * local))
-        }
-        return out
     }
 }

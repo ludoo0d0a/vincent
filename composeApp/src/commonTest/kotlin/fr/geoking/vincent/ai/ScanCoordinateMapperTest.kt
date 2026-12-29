@@ -177,5 +177,11 @@ class ScanCoordinateMapperTest {
         val r270 = ScanCoordinateMapper.rotateBufferPointToUpright(p.x, p.y, w, h, 270)
         assertNear(5f, r270.x)
         assertNear(w - 10f, r270.y)
+        for (rot in listOf(0, 90, 180, 270)) {
+            val up = ScanCoordinateMapper.rotateBufferPointToUpright(p.x, p.y, w, h, rot)
+            val back = ScanCoordinateMapper.rotateUprightPointToBuffer(up.x, up.y, w, h, rot)
+            assertNear(p.x, back.x, msg = "inverse rot=$rot x")
+            assertNear(p.y, back.y, msg = "inverse rot=$rot y")
+        }
     }
 }
