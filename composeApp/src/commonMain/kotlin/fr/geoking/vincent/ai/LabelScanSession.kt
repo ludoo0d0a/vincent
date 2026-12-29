@@ -49,6 +49,8 @@ class LabelScanSession(
     /** Fingerprint of the bottle we are currently scanning (not the previous frame alone). */
     private var baselineFingerprint: Set<String> = emptySet()
     private var bottleChangeStreak: Int = 0
+    /** Frames that looked like a possible bottle change; replayed if the same bottle continues. */
+    private val pendingChangeFrames = ArrayDeque<PendingScanFrame>()
     private var lastResetReason: String = ""
     private var acceptedCount: Int = 0
     private var bestFrameScore: Float = -1f
@@ -194,87 +196,63 @@ class LabelScanSession(
         framesAnalysed++
         lastOcrLines = ocr.lines.take(12).map { it.text to it.confidence }
 
+        val frameParsed = WineLabelParser.parseLines(ocr.lines, dictionary = resolveDictionary())
         val fingerprint = fingerprint(ocr)
-        var skipEvidenceThisFrame = false
-        if (baselineFingerprint.isNotEmpty() && fingerprint.isNotEmpty() && acceptedCount >= 2) {
-            val delta = setDelta(baselineFingerprint, fingerprint)
-            if (delta >= bottleChangeDelta) {
-                bottleChangeStreak++
-                if (bottleChangeStreak >= bottleChangeConfirmFrames) {
+
+        if (isBottleChangeCandidate(fingerprint, ocr, frameParsed)) {
+            // Capture JPEG now: this frame may be replayed after the camera proxy is closed.
+            pendingChangeFrames.addLast(
+                PendingScanFrame(ocr, metrics, jpegProvider?.invoke(), nowMs),
+            )
+            bottleChangeStreak = pendingChangeFrames.size
+            if (pendingChangeFrames.size >= bottleChangeConfirmFrames) {
+                val pending = pendingChangeFrames.toList()
+                pendingChangeFrames.clear()
+                bottleChangeStreak = 0
+                if (pendingAgreeOnOtherIdentity(pending)) {
                     reset(
                         keepGuidance = true,
-                        reason = "sustained_bottle_change delta=$delta streak=$bottleChangeStreak",
+                        reason = "sustained_bottle_change streak=${pending.size}",
                     )
-                    baselineFingerprint = fingerprint
-                    bottleChangeStreak = 0
+                    for (frame in pending) {
+                        ingestAcceptedFrame(frame)
+                    }
+                    val lastFp = fingerprint(pending.last().ocr)
+                    if (lastFp.isNotEmpty()) baselineFingerprint = lastFp
                 } else {
-                    // Pending change — do not poison evidence / baseline with the other bottle.
-                    skipEvidenceThisFrame = true
+                    // Different-looking frames that do not agree on another identity:
+                    // still the same bottle — keep their evidence.
+                    for (frame in pending) {
+                        ingestAcceptedFrame(frame)
+                    }
+                    if (fingerprint.isNotEmpty()) baselineFingerprint = fingerprint
                 }
             } else {
+                guidance.update(metrics.copy(lineCount = ocr.lines.size), nowMs)
+                lastActivity = ScanActivity.READING
+                return progress()
+            }
+        } else {
+            if (pendingChangeFrames.isNotEmpty()) {
+                val pending = pendingChangeFrames.toList()
+                pendingChangeFrames.clear()
                 bottleChangeStreak = 0
-                // Refresh baseline gently with agreeing frames.
+                for (frame in pending) {
+                    ingestAcceptedFrame(frame)
+                }
+            }
+            ingestAcceptedFrame(
+                PendingScanFrame(ocr, metrics, jpeg = null, nowMs),
+                jpegProvider = jpegProvider,
+            )
+            if (fingerprint.isNotEmpty()) {
                 baselineFingerprint = fingerprint
             }
-        } else if (fingerprint.isNotEmpty()) {
-            baselineFingerprint = fingerprint
         }
-
-        if (skipEvidenceThisFrame) {
-            guidance.update(metrics.copy(lineCount = ocr.lines.size), nowMs)
-            lastActivity = ScanActivity.READING
-            return progress()
-        }
-
-        frames.addLast(ocr)
-        while (frames.size > maxKeptFrames) {
-            frames.removeFirst()
-        }
-        val frameIndex = acceptedCount
-        acceptedCount++
-
-        val dict = resolveDictionary()
-        merged = OcrFrameMerger.merge(frames.toList())
-        fields = WineLabelParser.parseLines(merged.lines, dictionary = dict)
-            .let { if (it.rawText.isBlank()) it.copy(rawText = merged.fullText) else it }
-            .withOcrDigitAlternatives()
-
-        // Independent evidence from this frame alone (not the merge).
-        val frameParsed = WineLabelParser.parseLines(ocr.lines, dictionary = dict)
-        recordFrameEvidence(frameIndex, frameParsed)
-        recomputeValidation()
-
-        // Activity: empty OCR with usable light → NO_TEXT; otherwise READING.
-        lastActivity = when {
-            frameParsed.hasAnySignal || ocr.lines.isNotEmpty() -> ScanActivity.READING
-            metrics.sharpness < FrameMetrics.BLUR_THRESHOLD -> ScanActivity.SKIPPED_BLURRY
-            else -> ScanActivity.NO_TEXT
-        }
-
-        val score = frameScore(ocr, metrics, frameParsed)
-        if (score >= bestFrameScore) {
-            if (jpegProvider != null) {
-                val jpeg = jpegProvider.invoke()
-                if (jpeg != null) {
-                    bestFrameScore = score
-                    bestFrameJpeg = jpeg
-                    bestFrameIndex = acceptedCount - 1
-                }
-            } else {
-                bestFrameScore = score
-                bestFrameIndex = acceptedCount - 1
-            }
-        }
-
-        val textDelta = if (frames.size >= 2) {
-            ocrTextDelta(frames[frames.size - 2].fullText, ocr.fullText)
-        } else {
-            0f
-        }
-        guidance.update(metrics.copy(textDelta = textDelta, lineCount = ocr.lines.size), nowMs)
 
         if (shouldAutoFinish()) {
             finished = true
+            fields = fields.withDisplayOverrides(displayRaw, validated)
             fields = fieldsForForm()
         }
         return progress()
@@ -310,12 +288,22 @@ class LabelScanSession(
     /** User tapped "Use this" — freeze current merge even if not fully stable. */
     fun forceFinish(): LabelScanProgress {
         finished = true
+        if (pendingChangeFrames.isNotEmpty()) {
+            val pending = pendingChangeFrames.toList()
+            pendingChangeFrames.clear()
+            bottleChangeStreak = 0
+            for (frame in pending) {
+                ingestAcceptedFrame(frame)
+            }
+        }
         if (frames.isNotEmpty()) {
             merged = OcrFrameMerger.merge(frames.toList())
             fields = WineLabelParser.parseLines(merged.lines, dictionary = resolveDictionary())
                 .let { if (it.rawText.isBlank()) it.copy(rawText = merged.fullText) else it }
                 .withOcrDigitAlternatives()
         }
+        // Live display is the source of truth for the form.
+        fields = fields.withDisplayOverrides(displayRaw, validated)
         fields = fieldsForForm()
         return progress()
     }
@@ -330,6 +318,7 @@ class LabelScanSession(
         notValidatedReason.clear()
         baselineFingerprint = emptySet()
         bottleChangeStreak = 0
+        pendingChangeFrames.clear()
         lastResetReason = reason
         acceptedCount = 0
         bestFrameScore = -1f
@@ -438,13 +427,15 @@ class LabelScanSession(
             val best = ranked.first()
             val incumbentFold = displayRaw[field]?.let { WineLabelNormalizer.fold(it) }.orEmpty()
             val incumbentHits = if (incumbentFold.isNotEmpty()) byValue[incumbentFold]?.size ?: 0 else 0
-            val rival = ranked.firstOrNull { it.key != incumbentFold }
+            val rival = ranked.firstOrNull { it.key != incumbentFold && !isSameBottleMisjoin(field, it.key) }
+            val rivalRaw = rival?.let { rawByFold[field]?.get(it.key) ?: it.key }.orEmpty()
 
             // Sustained contradiction: rival has enough distinct frames and at least ties incumbent.
-            // A single differing frame never qualifies.
+            // Implausible OCR (digits in words, unknown appellation, …) never un-validates a good reading.
             val sustainedRival = rival != null &&
                 rival.value.size >= minContradictionHits &&
-                rival.value.size >= maxOf(incumbentHits, 1)
+                rival.value.size >= maxOf(incumbentHits, 1) &&
+                canValidate(field, rivalRaw, rival.key)
 
             if (sustainedRival) {
                 contradicted += field
@@ -456,6 +447,7 @@ class LabelScanSession(
             // Replace displayed value only when another reading clearly wins.
             val canReplaceDisplay = incumbentFold.isEmpty() ||
                 (best.key != incumbentFold &&
+                    !isSameBottleMisjoin(field, best.key) &&
                     best.value.size >= minContradictionHits &&
                     best.value.size >= incumbentHits + displayReplaceMargin)
 
@@ -548,7 +540,17 @@ class LabelScanSession(
 
     private fun syncDisplayFromFields(field: StableField) {
         val v = fieldValue(fields, field)
-        if (v.isNotBlank() && v != "NM") displayRaw[field] = v
+        if (v.isBlank() || v == "NM") return
+        // Geometry-only / low-confidence guesses (noise lines) must not become the live identity.
+        val conf = when (field) {
+            StableField.DOMAIN -> fields.domain.confidence
+            StableField.APPELLATION -> fields.appellation.confidence
+            StableField.VINTAGE -> fields.vintage.confidence
+            StableField.CUVEE -> fields.cuvee.confidence
+            StableField.GRAPE -> fields.grapesConfidence
+        }
+        if (conf < FieldConfidence.MEDIUM) return
+        displayRaw[field] = v
     }
 
     /**
@@ -578,20 +580,24 @@ class LabelScanSession(
         return hasEstate && (hasAppellation || hasGrape) && (!vintageVisible || hasVintage)
     }
 
-    /** Promote validated fields to HIGH confidence; leave others reviewable. */
+    /** Promote validated fields to HIGH only when the form value is the validated reading. */
     private fun fieldsForForm(): WineLabelFields {
+        fun matchesValidated(field: StableField, value: String): Boolean {
+            if (field !in validated) return false
+            val displayed = displayRaw[field].orEmpty()
+            if (displayed.isBlank() || value.isBlank() || value == "NM") return false
+            return valuesCompatible(displayed, value)
+        }
         fun adj(field: StableField, pf: ParsedField): ParsedField {
             if (pf.value.isBlank() || pf.value == "NM") return pf
-            return if (field in validated) {
+            return if (matchesValidated(field, pf.value)) {
                 pf.copy(confidence = FieldConfidence.HIGH)
             } else {
-                // Unvalidated → needs review (confidence LOW so needsReview is true).
-                pf.copy(confidence = minOf(pf.confidence, FieldConfidence.LOW).let {
-                    if (it == FieldConfidence.NONE) FieldConfidence.LOW else FieldConfidence.LOW
-                })
+                pf.copy(confidence = FieldConfidence.LOW)
             }
         }
-        val grapesConf = if (StableField.GRAPE in validated) {
+        val grapeValue = fields.grapes.firstOrNull().orEmpty()
+        val grapesConf = if (matchesValidated(StableField.GRAPE, grapeValue)) {
             FieldConfidence.HIGH
         } else if (fields.grapes.isNotEmpty()) {
             FieldConfidence.LOW
@@ -607,18 +613,205 @@ class LabelScanSession(
         )
     }
 
+    private fun ingestAcceptedFrame(
+        frame: PendingScanFrame,
+        jpegProvider: (() -> ByteArray?)? = null,
+    ) {
+        val ocr = frame.ocr
+        val metrics = frame.metrics
+        frames.addLast(ocr)
+        while (frames.size > maxKeptFrames) {
+            frames.removeFirst()
+        }
+        val frameIndex = acceptedCount
+        acceptedCount++
+
+        val dict = resolveDictionary()
+        merged = OcrFrameMerger.merge(frames.toList())
+        fields = WineLabelParser.parseLines(merged.lines, dictionary = dict)
+            .let { if (it.rawText.isBlank()) it.copy(rawText = merged.fullText) else it }
+            .withOcrDigitAlternatives()
+
+        val frameParsed = WineLabelParser.parseLines(ocr.lines, dictionary = dict)
+        recordFrameEvidence(frameIndex, frameParsed)
+        recomputeValidation()
+
+        lastActivity = when {
+            frameParsed.hasAnySignal || ocr.lines.isNotEmpty() -> ScanActivity.READING
+            metrics.sharpness < FrameMetrics.BLUR_THRESHOLD -> ScanActivity.SKIPPED_BLURRY
+            else -> ScanActivity.NO_TEXT
+        }
+
+        val score = frameScore(ocr, metrics, frameParsed)
+        if (score >= bestFrameScore) {
+            val provider = jpegProvider ?: frame.jpeg?.let { bytes -> { bytes } }
+            if (provider != null) {
+                val jpeg = provider.invoke()
+                if (jpeg != null) {
+                    bestFrameScore = score
+                    bestFrameJpeg = jpeg
+                    bestFrameIndex = acceptedCount - 1
+                }
+            } else {
+                bestFrameScore = score
+                bestFrameIndex = acceptedCount - 1
+            }
+        }
+
+        val textDelta = if (frames.size >= 2) {
+            ocrTextDelta(frames[frames.size - 2].fullText, ocr.fullText)
+        } else {
+            0f
+        }
+        guidance.update(metrics.copy(textDelta = textDelta, lineCount = ocr.lines.size), frame.nowMs)
+    }
+
+    private fun isBottleChangeCandidate(
+        fingerprint: Set<String>,
+        ocr: OcrResult,
+        parsed: WineLabelFields,
+    ): Boolean {
+        if (baselineFingerprint.isEmpty() || fingerprint.isEmpty() || acceptedCount < 2) return false
+        // Same bottle if this frame still supports a displayed identity, even fuzzily.
+        if (frameSupportsDisplayedIdentity(ocr, parsed)) return false
+        return fuzzySetDelta(baselineFingerprint, fingerprint) >= bottleChangeDelta
+    }
+
+    private fun frameSupportsDisplayedIdentity(ocr: OcrResult, parsed: WineLabelFields): Boolean {
+        fun supports(displayed: String, parsedValue: String): Boolean {
+            if (displayed.isBlank() || displayed == "NM") return false
+            if (parsedValue.isNotBlank() && parsedValue != "NM" && valuesCompatible(displayed, parsedValue)) {
+                return true
+            }
+            val dFold = WineLabelNormalizer.fold(displayed)
+            val dCompact = dFold.replace(" ", "")
+            for (line in ocr.lines) {
+                val lf = WineLabelNormalizer.fold(line.text)
+                if (lf.isEmpty()) continue
+                if (OcrFrameMerger.linesCompatible(dFold, lf)) return true
+                val lCompact = lf.replace(" ", "")
+                if (lCompact.length >= 4 && dCompact.contains(lCompact)) return true
+                if (dCompact.length >= 4 && lCompact.contains(dCompact)) return true
+            }
+            return displayed.all { it.isDigit() } && ocr.fullText.contains(displayed)
+        }
+        val domainDisplayed = displayRaw[StableField.DOMAIN].orEmpty().ifBlank { fields.domain.value }
+        val appellationDisplayed = displayRaw[StableField.APPELLATION].orEmpty().ifBlank { fields.appellation.value }
+        val vintageDisplayed = displayRaw[StableField.VINTAGE].orEmpty()
+            .ifBlank { fields.vintage.value }
+            .let { if (it == "NM") "" else it }
+        return supports(domainDisplayed, parsed.domain.value) ||
+            supports(appellationDisplayed, parsed.appellation.value) ||
+            supports(vintageDisplayed, parsed.vintage.value)
+    }
+
+    private fun pendingAgreeOnOtherIdentity(pending: List<PendingScanFrame>): Boolean {
+        if (pending.size < bottleChangeConfirmFrames) return false
+        val currentDomain = displayRaw[StableField.DOMAIN].orEmpty()
+        val currentAppellation = displayRaw[StableField.APPELLATION].orEmpty()
+        // "Another" identity only makes sense once we already know the current bottle.
+        if (currentDomain.isBlank() && currentAppellation.isBlank()) return false
+        val dict = resolveDictionary()
+        val parses = pending.map { WineLabelParser.parseLines(it.ocr.lines, dictionary = dict) }
+        fun sharedOther(field: StableField, values: List<String>, current: String): Boolean {
+            if (current.isBlank()) return false
+            if (values.any { it.isBlank() || it == "NM" }) return false
+            val first = values.first()
+            if (!values.all { valuesCompatible(it, first) }) return false
+            if (valuesCompatible(current, first)) return false
+            // Garbage joins (prefix + noise) are not a new bottle identity.
+            if (!canValidate(field, first, WineLabelNormalizer.fold(first))) return false
+            if (field == StableField.DOMAIN && parses.all { p ->
+                    isPrefixAppellationJoin(first, p.appellation.value)
+                }
+            ) {
+                return false
+            }
+            return true
+        }
+        // Domain-only agreement is not enough while the current appellation is still visible
+        // on later frames; require a conflicting domain or appellation against a known identity.
+        val otherDomain = sharedOther(StableField.DOMAIN, parses.map { it.domain.value }, currentDomain)
+        val otherAppellation = sharedOther(
+            StableField.APPELLATION,
+            parses.map { it.appellation.value },
+            currentAppellation,
+        )
+        return otherDomain || otherAppellation
+    }
+
+    /**
+     * Prefix + appellation (or other displayed field) is a parser join of the same bottle,
+     * not a rival estate. Example: "CHÂTEAU PESSAC-LÉOGNAN" while "LA LOUVIÈRE" is missing.
+     */
+    private fun isSameBottleMisjoin(field: StableField, rivalFold: String): Boolean {
+        if (field != StableField.DOMAIN || rivalFold.isBlank()) return false
+        val appellation = displayRaw[StableField.APPELLATION].orEmpty()
+            .ifBlank { fields.appellation.value }
+        val appTokens = WineLabelNormalizer.foldWords(appellation)
+        if (appTokens.isEmpty()) return false
+        val rivalTokens = WineLabelNormalizer.foldWords(rivalFold)
+        if (rivalTokens.isEmpty()) return false
+        val prefixes = setOf(
+            "chateau", "domaine", "clos", "maison", "cave", "mas", "winery", "estate",
+            "weingut", "bodega", "tenuta", "castello", "fattoria", "podere", "herdade", "quinta",
+        )
+        val particles = setOf("la", "le", "les", "du", "de", "des", "d", "l")
+        val remainder = rivalTokens.filter { tok ->
+            tok !in prefixes && tok !in particles && tok !in appTokens
+        }
+        // "CHÂTEAU PESSAC-LÉOGNAN": prefix + appellation, no estate name left.
+        return remainder.isEmpty() && rivalTokens.any { it in appTokens }
+    }
+
+    private fun isPrefixAppellationJoin(domain: String, appellation: String): Boolean {
+        if (domain.isBlank() || appellation.isBlank()) return false
+        val appTokens = WineLabelNormalizer.foldWords(appellation)
+        val domainTokens = WineLabelNormalizer.foldWords(domain)
+        if (appTokens.isEmpty() || domainTokens.isEmpty()) return false
+        val prefixes = setOf(
+            "chateau", "domaine", "clos", "maison", "cave", "mas", "winery", "estate",
+            "weingut", "bodega", "tenuta", "castello", "fattoria", "podere", "herdade", "quinta",
+        )
+        val particles = setOf("la", "le", "les", "du", "de", "des", "d", "l")
+        val remainder = domainTokens.filter { tok ->
+            tok !in prefixes && tok !in particles && tok !in appTokens
+        }
+        return remainder.isEmpty() && domainTokens.any { it in appTokens }
+    }
+
+    private fun valuesCompatible(a: String, b: String): Boolean {
+        if (a.isBlank() || b.isBlank()) return false
+        val fa = WineLabelNormalizer.fold(a)
+        val fb = WineLabelNormalizer.fold(b)
+        if (fa == fb) return true
+        if (WineLabelNormalizer.fuzzyMatch(a, b)) return true
+        return OcrFrameMerger.linesCompatible(fa, fb)
+    }
+
     private fun fingerprint(ocr: OcrResult): Set<String> =
         ocr.lines
             .map { WineLabelNormalizer.fold(it.text) }
             .filter { it.length >= 3 }
             .toSet()
 
-    private fun setDelta(a: Set<String>, b: Set<String>): Float {
+    private fun fuzzySetDelta(a: Set<String>, b: Set<String>): Float {
         if (a.isEmpty() && b.isEmpty()) return 0f
         if (a.isEmpty() || b.isEmpty()) return 1f
-        val inter = a.intersect(b).size
-        val union = a.union(b).size
-        return 1f - inter.toFloat() / union.toFloat()
+        val bList = b.toList()
+        val used = BooleanArray(bList.size)
+        var matched = 0
+        for (left in a) {
+            val idx = bList.indices.firstOrNull { i ->
+                !used[i] && OcrFrameMerger.linesCompatible(left, bList[i])
+            }
+            if (idx != null) {
+                used[idx] = true
+                matched++
+            }
+        }
+        val union = a.size + b.size - matched
+        return if (union <= 0) 0f else 1f - matched.toFloat() / union.toFloat()
     }
 
     private fun frameScore(ocr: OcrResult, metrics: FrameMetrics, parsed: WineLabelFields): Float {
@@ -794,6 +987,13 @@ object OcrResultChooser {
         return strong < 2 || ocr.lines.size <= 2
     }
 }
+
+private data class PendingScanFrame(
+    val ocr: OcrResult,
+    val metrics: FrameMetrics,
+    val jpeg: ByteArray?,
+    val nowMs: Long,
+)
 
 private fun fieldValue(fields: WineLabelFields, field: StableField): String = when (field) {
     StableField.DOMAIN -> fields.domain.value

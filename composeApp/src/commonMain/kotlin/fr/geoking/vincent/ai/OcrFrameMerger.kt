@@ -311,6 +311,10 @@ object OcrFrameMerger {
  private fun bestHeight(): Float = observations.maxOf { it.relativeHeight }
  }
 
+ /** Same-line OCR variants (folded). Used by merge and live bottle-change checks. */
+ internal fun linesCompatible(aFolded: String, bFolded: String): Boolean =
+     textsCompatible(aFolded, bFolded)
+
  private fun textsCompatible(a: String, b: String): Boolean {
  if (a.isEmpty() || b.isEmpty()) return false
  if (a == b) return true

@@ -364,6 +364,96 @@ class LabelScanSessionTest {
         val p = session.acceptFrame(OcrResult(""), metrics(sharpness = 0.8f), nowMs = 50)
         assertEquals(ScanActivity.NO_TEXT, p.activity)
     }
+
+    @Test
+    fun forceFinish_keepsValidatedDisplayAndHighOnlyWhenValueMatches() {
+        // Garbled merge must not replace a validated good reading on the form,
+        // and HIGH is only granted when the form value is the validated one.
+        val session = LabelScanSession(
+            dictionary = louviereDict,
+            minStableHits = 3,
+            minFramesBeforeAutoFinish = 50,
+            minContradictionHits = 8,
+            // Drop the good frames so the cumulative merge is garbled-only.
+            maxKeptFrames = 3,
+        )
+        val good = frame(
+            "2024",
+            "CHÂTEAU",
+            "LA LOUVIÈRE",
+            "PESSAC-LÉOGNAN",
+            "Grand Vin de Bordeaux",
+            "FAMILLE ANDRÉ LURTON",
+        )
+        val garbled = frame("2024", "CHÂTEAU", "LA LO VIÈRE0U", "PESSAC-LÉOGNAN")
+        repeat(3) { session.acceptFrame(good, metrics()) }
+        assertTrue(session.progress().domain.isValidated, session.progress().domain.toString())
+        val validatedDomain = session.progress().domain.value
+        assertTrue(WineLabelNormalizer.fold(validatedDomain).contains("louviere"), validatedDomain)
+        repeat(4) { session.acceptFrame(garbled, metrics()) }
+        assertTrue(
+            session.merged.lines.any { it.text.contains("0") } ||
+                session.merged.fullText.contains("0"),
+            "precondition: merge should be garbled, got ${session.merged.fullText}",
+        )
+        val live = session.progress()
+        assertTrue(
+            WineLabelNormalizer.fold(live.domain.value).contains("louviere"),
+            "display must stay on the validated good reading: ${live.domain}",
+        )
+        val finished = session.forceFinish()
+        assertEquals(
+            WineLabelNormalizer.fold(live.domain.value),
+            WineLabelNormalizer.fold(finished.fields.domain.value),
+            "form domain must match the live display, form=${finished.fields.domain.value} live=${live.domain.value}",
+        )
+        if (live.domain.isValidated) {
+            assertEquals(FieldConfidence.HIGH, finished.fields.domain.confidence)
+        }
+        assertFalse(
+            WineLabelNormalizer.fold(finished.fields.domain.value).contains("0"),
+            "garbled merge must not reach the form: ${finished.fields.domain.value}",
+        )
+        // If a field is validated but the reparsed merge value differs, it must not be HIGH.
+        if (finished.fields.appellation.value.isNotBlank() &&
+            WineLabelNormalizer.fold(finished.fields.appellation.value) !=
+            WineLabelNormalizer.fold(live.appellation.value)
+        ) {
+            assertTrue(
+                finished.fields.appellation.confidence < FieldConfidence.HIGH,
+                "HIGH only when form value is the validated reading",
+            )
+        }
+    }
+
+    @Test
+    fun pendingNoisyFrames_keptWhenSameBottleContinues() {
+        val session = LabelScanSession(
+            dictionary = louviereDict,
+            minStableHits = 3,
+            minFramesBeforeAutoFinish = 50,
+            bottleChangeDelta = 0.72f,
+            bottleChangeConfirmFrames = 3,
+        )
+        repeat(3) {
+            session.acceptFrame(frame("Domaine Alpha", "Bandol", "2018"), metrics())
+        }
+        val before = session.frameCount
+        // Two incomplete / noisy frames of the SAME bottle, then a clear same-bottle frame.
+        session.acceptFrame(frame("zzzzqx", "n0ise1"), metrics())
+        session.acceptFrame(frame("qqqwww", "n0ise2"), metrics())
+        session.acceptFrame(frame("Domaine Alpha", "Bandol", "2018"), metrics())
+        assertEquals(
+            before + 3,
+            session.frameCount,
+            "pending same-bottle frames must not lose evidence, frameCount=${session.frameCount}",
+        )
+        assertTrue(session.progress().domain.hasValue)
+        assertTrue(
+            WineLabelNormalizer.fold(session.progress().domain.value).contains("alpha"),
+            session.progress().domain.value,
+        )
+    }
 }
 
 class ChateauLaLouviereScanTest {
@@ -504,6 +594,144 @@ class ChateauLaLouviereScanTest {
         imageWidth = 400,
         imageHeight = 600,
     )
+
+    private val realLines = listOf(
+        "2024",
+        "CHÂTEAU",
+        "LA LOUVIÈRE",
+        "PESSAC-LÉOGNAN",
+        "Grand Vin de Bordeaux",
+        "FAMILLE ANDRÉ LURTON",
+    )
+
+    private val noisePool = listOf(
+        "QZXWVU",
+        "l1l1l1",
+        "N0ISEA",
+        "xx##yy",
+        "~~~~",
+        "R4ND0M",
+        "K7K7K7",
+        "!!!!",
+    )
+
+    /**
+     * Curved-label OCR: each of the 6 real lines is kept independently ~60% of the time,
+     * plus one or two random noise lines. Seeded so the run is reproducible.
+     */
+    private fun noisyLouviereFrame(rng: kotlin.random.Random): OcrResult {
+        val kept = realLines.filter { rng.nextFloat() < 0.60f }
+        val noiseCount = 1 + rng.nextInt(2)
+        val noise = List(noiseCount) { noisePool[rng.nextInt(noisePool.size)] }
+        val texts = (kept + noise).ifEmpty { listOf(noisePool[rng.nextInt(noisePool.size)]) }
+        return frameOf(*texts.toTypedArray())
+    }
+
+    @Test
+    fun noisyLouviereSimulation_neverResetsAndKeepsValidation() {
+        val sequences = 200
+        val framesPerSequence = 40
+        var resets = 0
+        var validationDrops = 0
+        var sequencesWithValidatedDomain = 0
+        var sequencesWithValidatedAppellation = 0
+        var sequencesWithValidatedVintage = 0
+        repeat(sequences) { seq ->
+            val rng = kotlin.random.Random(seed = 52_000 + seq)
+            val session = LabelScanSession(
+                dictionary = dict,
+                minStableHits = 3,
+                minFramesBeforeAutoFinish = 200,
+                bottleChangeDelta = 0.72f,
+                bottleChangeConfirmFrames = 3,
+            )
+            var domainLocked: String? = null
+            var appellationLocked: String? = null
+            var vintageLocked: String? = null
+            var resetThisSequence = false
+            repeat(framesPerSequence) {
+                session.acceptFrame(noisyLouviereFrame(rng), metrics)
+                if (session.debugSnapshot().lastResetReason.startsWith("sustained_bottle_change")) {
+                    resetThisSequence = true
+                }
+                val p = session.progress()
+                fun checkStay(
+                    reading: FieldReading,
+                    locked: String?,
+                    right: (String) -> Boolean,
+                ): String? {
+                    if (locked != null) {
+                        if (!reading.isValidated || WineLabelNormalizer.fold(reading.value) != WineLabelNormalizer.fold(locked)) {
+                            validationDrops++
+                        }
+                        return locked
+                    }
+                    if (reading.isValidated && right(reading.value)) {
+                        return reading.value
+                    }
+                    return null
+                }
+                domainLocked = checkStay(p.domain, domainLocked) {
+                    WineLabelNormalizer.fold(it).contains("louviere") &&
+                        !WineLabelNormalizer.fold(it).contains("0")
+                }
+                appellationLocked = checkStay(p.appellation, appellationLocked) {
+                    WineLabelNormalizer.fold(it).contains("pessac")
+                }
+                vintageLocked = checkStay(p.vintage, vintageLocked) { it == "2024" }
+            }
+            // Flush any buffered same-bottle frames so evidence is not left pending.
+            session.acceptFrame(louviereFrame(), metrics)
+            if (resetThisSequence ||
+                session.debugSnapshot().lastResetReason.startsWith("sustained_bottle_change")
+            ) {
+                resets++
+            }
+            if (domainLocked != null) sequencesWithValidatedDomain++
+            if (appellationLocked != null) sequencesWithValidatedAppellation++
+            if (vintageLocked != null) sequencesWithValidatedVintage++
+        }
+        println(
+            "noisyLouviereSimulation sequences=$sequences framesEach=$framesPerSequence " +
+                "resets=$resets validationDrops=$validationDrops " +
+                "validatedDomain=$sequencesWithValidatedDomain " +
+                "validatedAppellation=$sequencesWithValidatedAppellation " +
+                "validatedVintage=$sequencesWithValidatedVintage",
+        )
+        assertEquals(0, resets, "noisy same-bottle OCR must never reset")
+        assertEquals(0, validationDrops, "once validated with the right value, a field must stay validated")
+        assertTrue(
+            sequencesWithValidatedDomain >= sequences / 2,
+            "most sequences should validate domain, got $sequencesWithValidatedDomain / $sequences",
+        )
+    }
+
+    @Test
+    fun realBottleChange_afterLouviere_resets() {
+        val session = LabelScanSession(
+            dictionary = dict,
+            minStableHits = 3,
+            minFramesBeforeAutoFinish = 50,
+            bottleChangeDelta = 0.72f,
+            bottleChangeConfirmFrames = 3,
+        )
+        repeat(4) { session.acceptFrame(louviereFrame(), metrics) }
+        assertTrue(session.progress().domain.hasValue)
+        val other = frameOf("Domaine Tempier", "Bandol", "2018", "Mourvèdre")
+        session.acceptFrame(other, metrics)
+        session.acceptFrame(other, metrics)
+        assertTrue(session.frameCount >= 4, "two other-bottle frames must not reset yet")
+        session.acceptFrame(other, metrics)
+        assertTrue(
+            session.frameCount <= 3,
+            "three agreeing frames of another bottle must reset, frameCount=${session.frameCount}",
+        )
+        val domain = session.progress().domain.value.ifBlank { session.fields.domain.value }
+        assertFalse(
+            WineLabelNormalizer.fold(domain).contains("louviere"),
+            "after reset the Louvière identity must be gone: $domain",
+        )
+    }
 }
 
 class ScanGuidanceTest {

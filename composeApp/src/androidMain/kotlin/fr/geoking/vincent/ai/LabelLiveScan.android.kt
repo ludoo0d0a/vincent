@@ -144,6 +144,8 @@ actual fun LabelLiveScanScreen(
     val cameraProviderRef = remember { AtomicReference<ProcessCameraProvider?>(null) }
     var cameraBound by remember { mutableStateOf(false) }
     val showDebugOverlay = Settings.developerModeEnabled && Settings.debugScanOverlay
+    val debugOverlayEnabled = remember { AtomicBoolean(false) }
+    debugOverlayEnabled.set(showDebugOverlay)
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -336,12 +338,11 @@ actual fun LabelLiveScanScreen(
                                         lastOcrAt = lastOcrAt,
                                         lastOcrMs = lastOcrMs,
                                         mutex = mutex,
-                                        onProgress = { p ->
+                                        debugOverlayEnabled = debugOverlayEnabled,
+                                        onProgress = { p, snap ->
                                             scope.launch(Dispatchers.Main) {
                                                 progress = p
-                                                if (Settings.developerModeEnabled && Settings.debugScanOverlay) {
-                                                    debugSnapshot = session.debugSnapshot(ocrMs = lastOcrMs.get())
-                                                }
+                                                if (snap != null) debugSnapshot = snap
                                                 if (p.finished) emitAfterAutoFinish(p)
                                             }
                                         },
@@ -442,16 +443,16 @@ actual fun LabelLiveScanScreen(
                     }
                 }
             }
-        }
 
-        if (showDebugOverlay) {
-            DebugScanOverlay(
-                snapshot = debugSnapshot,
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(start = 8.dp, top = 120.dp, bottom = 200.dp)
-                    .fillMaxWidth(0.55f),
-            )
+            if (showDebugOverlay) {
+                Spacer(Modifier.height(8.dp))
+                DebugScanOverlay(
+                    snapshot = debugSnapshot,
+                    modifier = Modifier
+                        .fillMaxWidth(0.72f)
+                        .heightIn(max = 220.dp),
+                )
+            }
         }
 
         Column(
@@ -758,7 +759,8 @@ private fun analyzeFrame(
     lastOcrAt: AtomicLong,
     lastOcrMs: AtomicLong = AtomicLong(-1L),
     mutex: Mutex,
-    onProgress: (LabelScanProgress) -> Unit,
+    debugOverlayEnabled: AtomicBoolean = AtomicBoolean(false),
+    onProgress: (LabelScanProgress, ScanDebugSnapshot?) -> Unit,
     onModelError: () -> Unit,
     onOcrOk: () -> Unit,
 ) {
@@ -785,14 +787,36 @@ private fun analyzeFrame(
             priorLineCount = session.merged.lines.size,
         )
     ) {
-        val p = session.noteBlurrySkip(nowMs = now)
-        onProgress(p)
+        val (p, snap) = kotlinx.coroutines.runBlocking {
+            mutex.withLock {
+                val progress = session.noteBlurrySkip(nowMs = now)
+                val snapshot = if (debugOverlayEnabled.get()) {
+                    session.debugSnapshot(ocrMs = lastOcrMs.get())
+                } else {
+                    null
+                }
+                progress to snapshot
+            }
+        }
+        onProgress(p, snap)
         analyzing.set(false)
         proxy.close()
         return
     }
 
-    runCatching { session.noteAnalyzing() }.onSuccess { onProgress(it) }
+    runCatching {
+        kotlinx.coroutines.runBlocking {
+            mutex.withLock {
+                val progress = session.noteAnalyzing()
+                val snapshot = if (debugOverlayEnabled.get()) {
+                    session.debugSnapshot(ocrMs = lastOcrMs.get())
+                } else {
+                    null
+                }
+                progress to snapshot
+            }
+        }
+    }.onSuccess { (progress, snap) -> onProgress(progress, snap) }
 
     val rotation = proxy.imageInfo.rotationDegrees
     val mediaImage = proxy.image
@@ -854,7 +878,12 @@ private fun analyzeFrame(
                             null
                         }
                     val p = session.acceptFrame(ocr, metrics, jpegProvider, nowMs = now)
-                    if (liveEnabled.get()) onProgress(p)
+                    val snap = if (debugOverlayEnabled.get()) {
+                        session.debugSnapshot(ocrMs = lastOcrMs.get())
+                    } else {
+                        null
+                    }
+                    if (liveEnabled.get()) onProgress(p, snap)
                 }
             }
         } finally {
