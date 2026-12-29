@@ -14,18 +14,20 @@ import kotlin.math.min
  */
 object OcrFrameMerger {
 
- private const val Y_BAND_FRAC = 0.045f
  /** Stricter than early builds (3): short overlaps glued garbled fragments. */
  private const val MIN_JOIN_OVERLAP_CHARS = 5
  private const val MIN_JOIN_OVERLAP_RATIO = 0.45f
 
  /**
  * Merge OCR results from successive camera frames into one [OcrResult].
- * Empty input yields an empty result. A single frame is returned sorted by Y when boxes exist.
+ * Empty input yields an empty result. A single frame is assembled for reading
+ * order when boxes exist.
  */
  fun merge(frames: List<OcrResult>): OcrResult {
  if (frames.isEmpty()) return OcrResult("")
- if (frames.size == 1) return sortLines(frames.first())
+ if (frames.size == 1) {
+ return OcrUprightNormalizer.assembleVisualLines(sortLines(frames.first()))
+ }
 
  val imgW = frames.maxOf { it.imageWidth }
  val imgH = frames.maxOf { it.imageHeight }.coerceAtLeast(1)
@@ -45,18 +47,20 @@ object OcrFrameMerger {
  }
  }
 
- joinPartialFragments(clusters, imgW, imgH)
+ joinPartialFragments(clusters)
 
  val mergedLines = clusters
  .mapNotNull { it.bestLine() }
  .sortedWith(compareBy({ it.box?.centerY ?: Float.MAX_VALUE }, { it.box?.left ?: 0f }))
 
- return OcrResult(
+ val result = OcrResult(
  fullText = mergedLines.joinToString("\n") { it.text },
  lines = mergedLines,
  imageWidth = imgW,
  imageHeight = if (imgH == 1 && frames.all { it.imageHeight == 0 }) 0 else imgH,
  )
+ // Final pass: side-by-side fragments join left→right (geometric, no % image H).
+ return OcrUprightNormalizer.assembleVisualLines(result)
  }
 
  private fun sortLines(result: OcrResult): OcrResult {
@@ -72,10 +76,10 @@ object OcrFrameMerger {
 
  /**
  * Join left/right cut fragments when they share a clear overlapping token sequence
- * and sit on the same horizontal band. Only concatenates observed text - never
+ * and sit side-by-side on one visual line. Only concatenates observed text - never
  * invents characters between fragments.
  */
- private fun joinPartialFragments(clusters: MutableList<LineCluster>, imgW: Int, imgH: Int) {
+ private fun joinPartialFragments(clusters: MutableList<LineCluster>) {
  if (clusters.size < 2) return
  var changed = true
  while (changed) {
@@ -85,16 +89,20 @@ object OcrFrameMerger {
  if (i == j) continue
  val a = clusters[i]
  val b = clusters[j]
- if (!sameBand(a, b, imgH)) continue
- val joined = tryJoin(a.bestText(), b.bestText()) ?: continue
- // Prefer horizontal order when boxes exist.
+ if (!sideBySideClusters(a, b)) continue
  val leftFirst = when {
  a.avgCenterX() != null && b.avgCenterX() != null ->
  a.avgCenterX()!! <= b.avgCenterX()!!
  else -> true
  }
  val (left, right) = if (leftFirst) a to b else b to a
- val ordered = tryJoin(left.bestText(), right.bestText()) ?: joined
+ val joined = tryJoin(left.bestText(), right.bestText())
+ val gapJoin = if (joined == null) {
+ tryGapJoin(left, right)
+ } else {
+ null
+ }
+ val ordered = joined ?: gapJoin ?: continue
  val keep = left
  val drop = right
  keep.mergeFrom(drop, ordered)
@@ -104,6 +112,25 @@ object OcrFrameMerger {
  }
  }
  }
+ }
+
+ /** Join neighbouring side-by-side short fragments with a small horizontal gap. */
+ private fun tryGapJoin(left: LineCluster, right: LineCluster): String? {
+ if (!sideBySideClusters(left, right)) return null
+ val la = left.bestText().trim()
+ val lb = right.bestText().trim()
+ if (la.isEmpty() || lb.isEmpty()) return null
+ if (WineLabelNormalizer.fold(la) == WineLabelNormalizer.fold(lb)) {
+ return if (la.length >= lb.length) la else lb
+ }
+ if (min(la.length, lb.length) > 12) return null
+ return OcrUprightNormalizer.glueFragmentTexts(la, lb)
+ }
+
+ private fun sideBySideClusters(a: LineCluster, b: LineCluster): Boolean {
+ val la = a.asOcrLine()
+ val lb = b.asOcrLine()
+ return OcrUprightNormalizer.areSideBySideFragments(la, lb)
  }
 
  /**
@@ -185,13 +212,6 @@ object OcrFrameMerger {
  return i.coerceIn(0, original.length)
  }
 
- private fun sameBand(a: LineCluster, b: LineCluster, imgH: Int): Boolean {
- val ya = a.avgCenterY() ?: return a.bestText().isNotBlank()
- val yb = b.avgCenterY() ?: return false
- val band = max(imgH * Y_BAND_FRAC, 12f)
- return abs(ya - yb) <= band
- }
-
  private data class LineObservation(
  val text: String,
  val box: OcrBox?,
@@ -224,14 +244,28 @@ object OcrFrameMerger {
 
  fun matches(obs: LineObservation, imgH: Int): Boolean {
  val best = observations.maxBy { it.score }
- if (textsCompatible(best.folded, obs.folded)) {
- val ya = avgCenterY()
- val yb = obs.box?.centerY
- if (ya == null || yb == null) return true
- val band = max(imgH * Y_BAND_FRAC, 14f)
- return abs(ya - yb) <= band * 1.6f
+ if (!textsCompatible(best.folded, obs.folded)) return false
+ val box = avgBox()
+ val other = obs.box
+ // No geometry: text identity alone (still / plain frames).
+ if (box == null || other == null) return true
+ // Same visual line across frames: centres close relative to line size,
+ // not a fraction of full image height (that glued stacked label lines).
+ val ref = max(max(box.height, other.height), max(box.width, other.width) * 0.25f)
+ val maxDist = max(ref * 1.35f, 18f)
+ val dx = box.centerX - other.centerX
+ val dy = box.centerY - other.centerY
+ return dx * dx + dy * dy <= maxDist * maxDist
  }
- return false
+
+ fun asOcrLine(): OcrLine {
+ val best = observations.maxBy { it.score }
+ return OcrLine(
+ text = best.text,
+ box = avgBox() ?: best.box,
+ relativeHeight = best.relativeHeight,
+ confidence = best.confidence,
+ )
  }
 
  fun bestText(): String = observations.maxBy { it.score }.text
@@ -296,7 +330,7 @@ object OcrFrameMerger {
  return if (xs.isEmpty()) null else xs.average().toFloat()
  }
 
- private fun avgBox(): OcrBox? {
+ fun avgBox(): OcrBox? {
  val boxes = observations.mapNotNull { it.box }
  if (boxes.isEmpty()) return null
  return OcrBox(
@@ -326,9 +360,10 @@ object OcrFrameMerger {
  val minLen = min(ca.length, cb.length)
  if (minLen >= 4) {
  if (ca.startsWith(cb) || cb.startsWith(ca) || ca.endsWith(cb) || cb.endsWith(ca)) {
- return abs(ca.length - cb.length) <= max(3, minLen / 2)
+ if (abs(ca.length - cb.length) <= max(3, minLen / 2)) return true
+ // Long rare extension of a short vote: fall through to contains.
  }
- // Shared long substring (contains) for cut edges.
+ // Shared long substring (contains) for cut edges / garbled tails.
  if (ca.contains(cb) || cb.contains(ca)) return true
  }
  // Token overlap for multi-word lines.

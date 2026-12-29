@@ -115,6 +115,35 @@ internal object FrameMetricsAndroid {
         return imageProxyToJpegCapped(proxy, quality, MAX_LABEL_PHOTO_LONG_SIDE)
     }
 
+    /**
+     * Build an upright ARGB bitmap from an analysis [ImageProxy] for ML Kit OCR.
+     * Coordinates from `InputImage.fromBitmap(bitmap, 0)` are then unambiguous
+     * (same upright space as [ScanCoordinateMapper]). Caller must [Bitmap.recycle].
+     *
+     * Uses the full analysis resolution by default ([maxLongSide] ≤ 0): small text
+     * on a distant label is already hard to read. When a positive cap is set,
+     * callers must [OcrUprightNormalizer.scaleToImageSize] boxes back to the full
+     * upright size before mapping onto the preview. Rotates in place when possible
+     * to avoid holding an extra full-size copy longer than needed.
+     */
+    fun imageProxyToUprightBitmap(
+        proxy: ImageProxy,
+        maxLongSide: Int = 0,
+    ): Bitmap? {
+        return try {
+            val rotation = proxy.imageInfo.rotationDegrees
+            val raw = proxy.toBitmap()
+            val upright = rotateBitmap(raw, rotation)
+            if (upright !== raw) raw.recycle()
+            if (maxLongSide <= 0) return upright
+            val capped = scaleToLongSide(upright, maxLongSide)
+            if (capped !== upright) upright.recycle()
+            capped
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun imageProxyToJpegCapped(
         proxy: ImageProxy,
         quality: Int = 70,

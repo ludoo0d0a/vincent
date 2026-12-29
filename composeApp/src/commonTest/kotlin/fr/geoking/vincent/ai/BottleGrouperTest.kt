@@ -2,6 +2,7 @@ package fr.geoking.vincent.ai
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class BottleGrouperTest {
@@ -223,6 +224,37 @@ class BottleGrouperTest {
                 parsed.rawText.contains("Tempier", ignoreCase = true) ||
                 parsed.appellation.value.contains("Bandol", ignoreCase = true),
             "mid group parse: ${parsed.rawText}",
+        )
+    }
+
+    @Test
+    fun twoCloseBottles_rawLinesNotAssembledBeforeGrouping() {
+        // Neighbouring bottles with same-band lines that would glue if assembleVisualLines
+        // ran on the whole rack (gap small enough for side-by-side join).
+        val raw = ocr(
+            line("CHATEAU", 100f, 200f, 250f, 240f),
+            line("A", 100f, 250f, 160f, 290f),
+            line("DOMAINE", 270f, 205f, 420f, 245f),
+            line("B", 270f, 255f, 330f, 295f),
+        )
+        val wouldGlue = OcrUprightNormalizer.areSideBySideFragments(raw.lines[0], raw.lines[2])
+        assertTrue(
+            wouldGlue,
+            "fixture must be close enough that a global assemble would join bottle lines",
+        )
+        // Group photo must feed raw (unassembled) OCR to BottleGrouper.
+        val grouped = BottleGrouper.group(raw)
+        assertEquals(2, grouped.groupCount, grouped.groups.map { it.bounds }.toString())
+        // Assembling first would collapse columns — prove the hazard.
+        val assembled = OcrUprightNormalizer.assembleVisualLines(raw)
+        val afterAssemble = BottleGrouper.group(assembled)
+        assertTrue(
+            afterAssemble.groupCount < 2 ||
+                assembled.lines.any {
+                    WineLabelNormalizer.fold(it.text).contains("chateau") &&
+                        WineLabelNormalizer.fold(it.text).contains("domaine")
+                },
+            "assemble-before-group hazard: lines=${assembled.lines.map { it.text}} groups=${afterAssemble.groupCount}",
         )
     }
 

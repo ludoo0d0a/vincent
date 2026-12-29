@@ -59,6 +59,9 @@ internal object MlKitLabelOcr : LabelOcr {
         if (bitmap.width <= 0 || bitmap.height <= 0) return OcrResult("")
         return try {
             val result = client.process(InputImage.fromBitmap(bitmap, 0)).await()
+            // Raw display-space geometry only. Do NOT assemble / rotate here:
+            // BottleGrouper needs per-line boxes on whole-rack photos; live scan
+            // calls [OcrUprightNormalizer.forReading] after grouping / for the session.
             toOcrResult(result, bitmap.width, bitmap.height)
         } catch (_: Exception) {
             OcrResult("")

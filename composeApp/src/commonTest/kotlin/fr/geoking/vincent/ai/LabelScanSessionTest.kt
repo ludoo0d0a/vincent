@@ -819,7 +819,7 @@ class ScanGuidanceTest {
 
     @Test
     fun rateLimitsHintChanges() {
-        val g = ScanGuidance(minHoldMs = 1000)
+        val g = ScanGuidance(minHoldMs = 1000, confirmFrames = 2)
         g.update(FrameMetrics(brightness = 0.1f, lineCount = 0), nowMs = 0)
         assertEquals(ScanHint.TOO_DARK, g.hint())
         g.update(
@@ -827,6 +827,7 @@ class ScanGuidanceTest {
             nowMs = 200,
         )
         assertEquals(ScanHint.TOO_DARK, g.hint())
+        // Hold elapsed + second consecutive glare frame → switch.
         g.update(
             FrameMetrics(brightness = 0.6f, glareRatio = 0.25f, lineCount = 1, sharpness = 0.5f),
             nowMs = 1200,

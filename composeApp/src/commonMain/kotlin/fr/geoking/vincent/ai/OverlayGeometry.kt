@@ -146,6 +146,13 @@ object OverlayGeometry {
         return OcrPoint(sx / n, sy / n)
     }
 
+    fun centroidDistance(a: List<OcrPoint>, b: List<OcrPoint>): Float {
+        if (a.isEmpty() || b.isEmpty()) return Float.POSITIVE_INFINITY
+        val ca = centroid(a)
+        val cb = centroid(b)
+        return hypot(ca.x - cb.x, ca.y - cb.y)
+    }
+
     fun aabb(points: List<OcrPoint>): OcrBox {
         if (points.isEmpty()) return OcrBox(0f, 0f, 0f, 0f)
         var minX = points[0].x

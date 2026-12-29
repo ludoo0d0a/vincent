@@ -66,10 +66,13 @@ object LabelOutlineDetector {
         bufferHeight: Int = imageHeight,
     ): LabelOutline {
         if (imageWidth <= 0 || imageHeight <= 0) return LabelOutline()
-        val seeds = collectSeedPoints(lines)
+        // Background fridge / paper text must not enter the hull — keep the
+        // dominant spatial cluster (label) only. No reliable cluster → no outline.
+        val labelLines = dominantLineCluster(lines, imageWidth, imageHeight)
+        if (labelLines.isEmpty()) return LabelOutline()
+        val seeds = collectSeedPoints(labelLines)
         if (seeds.size < 3) {
-            // Degenerate: fall back to AABB of boxes if we have at least one.
-            val boxPts = lines.mapNotNull { it.box }.flatMap { boxCorners(it) }
+            val boxPts = labelLines.mapNotNull { it.box }.flatMap { boxCorners(it) }
             if (boxPts.size < 2) return LabelOutline()
             val hull = convexHull(boxPts)
             return finalizeOutline(hull, imageWidth, imageHeight, OutlineSource.TEXT_HULL, refine = false)
@@ -94,6 +97,82 @@ object LabelOutlineDetector {
             }
         }
         return finalizeOutline(padded, imageWidth, imageHeight, OutlineSource.TEXT_HULL, refine = false)
+    }
+
+    /**
+     * Keep the densest / tallest cluster of OCR lines (the bottle label).
+     * Isolated background lines more than ~18% of the image diagonal away are dropped.
+     */
+    fun dominantLineCluster(
+        lines: List<OcrLine>,
+        imageWidth: Int,
+        imageHeight: Int,
+    ): List<OcrLine> {
+        val withBox = lines.filter { it.box != null || (it.corners != null && it.corners!!.size >= 2) }
+        if (withBox.size <= 1) return withBox
+        val diag = hypot(imageWidth.toFloat(), imageHeight.toFloat()).coerceAtLeast(1f)
+        val linkDist = diag * 0.18f
+        fun center(line: OcrLine): OcrPoint {
+            val c = line.corners
+            if (c != null && c.size >= 2) return OverlayGeometry.centroid(c)
+            val b = line.box!!
+            return OcrPoint(b.centerX, b.centerY)
+        }
+        val centers = withBox.map(::center)
+        // Greedy: seed with tallest line, grow by proximity.
+        val seed = withBox.indices.maxBy { withBox[it].relativeHeight }
+        val used = BooleanArray(withBox.size)
+        val cluster = ArrayList<Int>()
+        val queue = ArrayDeque<Int>()
+        used[seed] = true
+        queue.add(seed)
+        cluster.add(seed)
+        while (queue.isNotEmpty()) {
+            val i = queue.removeFirst()
+            val ci = centers[i]
+            for (j in withBox.indices) {
+                if (used[j]) continue
+                val cj = centers[j]
+                if (hypot(ci.x - cj.x, ci.y - cj.y) <= linkDist) {
+                    used[j] = true
+                    queue.add(j)
+                    cluster.add(j)
+                }
+            }
+        }
+        // Prefer the cluster that covers the most relativeHeight mass.
+        // If the seed cluster is tiny, try other seeds and pick the heaviest.
+        var best = cluster
+        var bestMass = cluster.sumOf { withBox[it].relativeHeight.toDouble() }
+        for (s in withBox.indices) {
+            if (s == seed) continue
+            val u = BooleanArray(withBox.size)
+            val c = ArrayList<Int>()
+            val q = ArrayDeque<Int>()
+            u[s] = true
+            q.add(s)
+            c.add(s)
+            while (q.isNotEmpty()) {
+                val i = q.removeFirst()
+                val ci = centers[i]
+                for (j in withBox.indices) {
+                    if (u[j]) continue
+                    val cj = centers[j]
+                    if (hypot(ci.x - cj.x, ci.y - cj.y) <= linkDist) {
+                        u[j] = true
+                        q.add(j)
+                        c.add(j)
+                    }
+                }
+            }
+            val mass = c.sumOf { withBox[it].relativeHeight.toDouble() }
+            if (mass > bestMass || (mass == bestMass && c.size > best.size)) {
+                best = c
+                bestMass = mass
+            }
+        }
+        if (best.size < 2 && bestMass < 0.8) return emptyList()
+        return best.map { withBox[it] }
     }
 
     /** Padded axis-aligned hull of [boxes] — used by tests and as a simple fallback. */

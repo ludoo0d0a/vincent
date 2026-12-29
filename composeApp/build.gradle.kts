@@ -162,6 +162,13 @@ android {
         // Developer UI: on for debug builds; off for release / Play Store by default.
         // Debug can still opt via local.properties DEBUG_DEV (redundant with BuildConfig.DEBUG).
         buildConfigField("boolean", "DEBUG_DEV", "false")
+        // Short commit for debug_scan_overlay (one screenshot diagnoses the build).
+        val gitSha = providers.exec {
+            commandLine("git", "rev-parse", "--short", "HEAD")
+            workingDir = rootProject.projectDir
+            isIgnoreExitValue = true
+        }.standardOutput.asText.get().trim().ifBlank { "unknown" }
+        buildConfigField("String", "GIT_SHA", "\"${gitSha.replace("\"", "")}\"")
     }
 
     buildFeatures {

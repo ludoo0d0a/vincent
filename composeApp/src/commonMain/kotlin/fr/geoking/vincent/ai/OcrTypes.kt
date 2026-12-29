@@ -1,7 +1,7 @@
 package fr.geoking.vincent.ai
 
 /**
- * Point in image pixel space (after EXIF / ML Kit rotation).
+ * Point in **upright analysis** pixel space (see [OcrUprightNormalizer]).
  */
 data class OcrPoint(
     val x: Float,
@@ -9,8 +9,8 @@ data class OcrPoint(
 )
 
 /**
- * Axis-aligned box in image pixel space (after EXIF orientation).
- * Coordinates are inclusive of the origin at the top-left of the bitmap.
+ * Axis-aligned box in **upright analysis** pixel space (see [OcrUprightNormalizer]).
+ * Origin at the top-left of the upright image.
  */
 data class OcrBox(
     val left: Float,

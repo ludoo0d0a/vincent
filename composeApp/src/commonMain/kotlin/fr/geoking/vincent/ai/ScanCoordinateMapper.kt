@@ -3,11 +3,12 @@ package fr.geoking.vincent.ai
 import kotlin.math.max
 
 /**
- * Maps OCR / analysis-image coordinates onto a PreviewView that uses FILL_CENTER.
+ * Maps **upright analysis** coordinates onto a PreviewView that uses FILL_CENTER.
  *
- * ML Kit boxes and corner points are in the **upright** image after [rotationDegrees]
- * is applied. CameraX [crop*] is in the unrotated buffer. This mapper rotates the crop
- * into upright space, then applies the same FILL_CENTER scale/offset as the preview.
+ * Coordinate space contract (see [OcrUprightNormalizer]): OCR boxes / corners must
+ * already be in upright analysis pixels. CameraX [crop*] is still in the unrotated
+ * buffer — this mapper rotates the crop into upright space, then applies the same
+ * FILL_CENTER scale/offset as the preview. Do not rotate OCR points again here.
  *
  * Pure and allocation-light: call sites should reuse [ScanViewMapping] across draws.
  */
