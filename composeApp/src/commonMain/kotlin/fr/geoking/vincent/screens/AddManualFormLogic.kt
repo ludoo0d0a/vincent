@@ -1,5 +1,7 @@
 package fr.geoking.vincent.screens
 
+import fr.geoking.vincent.model.BottlePhotoKind
+
 /**
  * Offline guided label scan (ML Kit OCR + [fr.geoking.vincent.ai.WineLabelParser]) is a
  * V1 feature, independent of [fr.geoking.vincent.FeatureFlags.AI_ENABLED].
@@ -33,20 +35,92 @@ internal fun preservePlacementAfterScan(
 )
 
 /**
+ * True when [value] must not replace a filled form field: blank, or vintage "NM".
+ */
+internal fun isBlankOrUnknownScanValue(key: String, value: String): Boolean {
+    if (value.isBlank()) return true
+    if (key == "vintage" && value.equals("NM", ignoreCase = true)) return true
+    return false
+}
+
+/**
+ * Merge one scan string into the form: touched fields win; blank/unknown scan
+ * never clears a filled previous value.
+ */
+internal fun mergeScanFieldValue(
+    key: String,
+    previous: String,
+    scan: String,
+    touched: Boolean,
+): String {
+    if (touched) return previous
+    if (isBlankOrUnknownScanValue(key, scan)) return previous
+    return scan
+}
+
+/**
  * Merge OCR/scan field values into the form without overwriting fields the user
- * already typed. Blank scan values never wipe a filled previous value.
+ * already typed. Blank or unknown scan values never wipe a filled previous value.
  *
- * [userTouched] keys match ManualPane field ids: domain, appellation, cuvee, …
+ * [userTouched] keys match ManualPane field ids: domain, appellation, cuvee, ...
  */
 internal fun mergeScanFieldsIntoForm(
     previous: Map<String, String>,
     scan: Map<String, String>,
     userTouched: Set<String>,
 ): Map<String, String> {
-    val merged = previous.toMutableMap()
-    for ((key, value) in scan) {
-        if (key in userTouched) continue
-        if (value.isNotBlank()) merged[key] = value
+    val keys = previous.keys + scan.keys
+    return keys.associateWith { key ->
+        mergeScanFieldValue(
+            key = key,
+            previous = previous[key].orEmpty(),
+            scan = scan[key].orEmpty(),
+            touched = key in userTouched,
+        )
     }
-    return merged
+}
+
+/**
+ * Merge grape lists: touched or empty scan keeps previous; non-empty scan replaces
+ * when untouched.
+ */
+internal fun mergeScanGrapes(
+    previous: List<String>,
+    scan: List<String>,
+    touched: Boolean,
+): List<String> {
+    if (touched) return previous
+    if (scan.isEmpty()) return previous
+    return scan
+}
+
+/**
+ * Merge bottle photos from a seed. Null or blank seed paths never remove a photo
+ * already on the form.
+ */
+internal fun mergeManualPhotos(
+    previous: Map<BottlePhotoKind, String?>,
+    seedPhotos: Map<BottlePhotoKind, String?>,
+    seedImageUrl: String? = null,
+): Map<BottlePhotoKind, String?> {
+    val out = previous.toMutableMap()
+    for ((kind, path) in seedPhotos) {
+        if (!path.isNullOrBlank()) out[kind] = path
+    }
+    if (!seedImageUrl.isNullOrBlank()) {
+        out[BottlePhotoKind.LABEL] = seedImageUrl
+    }
+    return out
+}
+
+/**
+ * Optional enum from a seed: null means "no signal" (do not update the form).
+ */
+internal fun <T> mergeScanOptional(
+    previous: T,
+    scan: T?,
+    touched: Boolean,
+): T {
+    if (touched) return previous
+    return scan ?: previous
 }

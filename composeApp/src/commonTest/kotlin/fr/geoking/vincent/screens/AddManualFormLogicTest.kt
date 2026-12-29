@@ -1,6 +1,8 @@
 package fr.geoking.vincent.screens
 
 import fr.geoking.vincent.FeatureFlags
+import fr.geoking.vincent.model.BottlePhotoKind
+import fr.geoking.vincent.model.WineColor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -56,10 +58,10 @@ class AddManualFormLogicTest {
             "vintage" to "2018",
         )
         val scan = mapOf(
-            "domain" to "Château OCR",
+            "domain" to "Ch\u00E2teau OCR",
             "appellation" to "Margaux",
             "vintage" to "2019",
-            "cuvee" to "Réserve",
+            "cuvee" to "R\u00E9serve",
         )
         val merged = mergeScanFieldsIntoForm(
             previous = previous,
@@ -69,7 +71,55 @@ class AddManualFormLogicTest {
         assertEquals("Domaine User", merged["domain"])
         assertEquals("2018", merged["vintage"])
         assertEquals("Margaux", merged["appellation"])
-        assertEquals("Réserve", merged["cuvee"])
+        assertEquals("R\u00E9serve", merged["cuvee"])
+    }
+
+    @Test
+    fun typedPriceAndVintageSurviveBlankScan() {
+        val previous = mapOf(
+            "price" to "24",
+            "vintage" to "2015",
+            "domain" to "",
+            "alcohol" to "13,5",
+        )
+        val scan = mapOf(
+            "price" to "",
+            "vintage" to "NM",
+            "domain" to "Latour",
+            "alcohol" to "",
+        )
+        val merged = mergeScanFieldsIntoForm(
+            previous = previous,
+            scan = scan,
+            userTouched = setOf("price", "vintage", "alcohol"),
+        )
+        assertEquals("24", merged["price"])
+        assertEquals("2015", merged["vintage"])
+        assertEquals("13,5", merged["alcohol"])
+        assertEquals("Latour", merged["domain"])
+    }
+
+    @Test
+    fun blankScanDoesNotClearBarcodeOrCatalogueFill() {
+        // Values filled by barcode / catalogue without userTouched must survive a blank scan.
+        val previous = mapOf(
+            "price" to "18",
+            "vintage" to "2012",
+            "domain" to "From Barcode",
+        )
+        val scan = mapOf(
+            "price" to "",
+            "vintage" to "NM",
+            "domain" to "",
+        )
+        val merged = mergeScanFieldsIntoForm(
+            previous = previous,
+            scan = scan,
+            userTouched = emptySet(),
+        )
+        assertEquals("18", merged["price"])
+        assertEquals("2012", merged["vintage"])
+        assertEquals("From Barcode", merged["domain"])
     }
 
     @Test
@@ -82,8 +132,7 @@ class AddManualFormLogicTest {
             userTouched = emptySet(),
         )
         assertEquals("Latour", merged["domain"])
-        // Untouched non-blank fields still take the latest scan value (OCR refresh).
-        // Typed protection is [userTouched], not "first non-blank wins".
+        // Untouched non-blank fields still take the latest non-blank scan value.
         assertEquals("Wrong", merged["appellation"])
     }
 
@@ -95,5 +144,44 @@ class AddManualFormLogicTest {
         assertEquals("Kept", merged["domain"])
         assertEquals("Vieilles Vignes", merged["cuvee"])
         assertNull(merged["appellation"])
+    }
+
+    @Test
+    fun mergePhotosNullSeedDoesNotRemoveExisting() {
+        val previous = mapOf(
+            BottlePhotoKind.LABEL to "file:///label.jpg",
+            BottlePhotoKind.BOTTLE to "file:///bottle.jpg",
+        )
+        val seed = mapOf(
+            BottlePhotoKind.LABEL to null as String?,
+            BottlePhotoKind.BOTTLE to null,
+            BottlePhotoKind.BACK to null,
+        )
+        val merged = mergeManualPhotos(previous, seed, seedImageUrl = null)
+        assertEquals("file:///label.jpg", merged[BottlePhotoKind.LABEL])
+        assertEquals("file:///bottle.jpg", merged[BottlePhotoKind.BOTTLE])
+        assertNull(merged[BottlePhotoKind.BACK])
+    }
+
+    @Test
+    fun mergePhotosKeepsPreviousWhenImageUrlBlank() {
+        val previous = mapOf(BottlePhotoKind.LABEL to "file:///kept.jpg")
+        val merged = mergeManualPhotos(previous, emptyMap(), seedImageUrl = "")
+        assertEquals("file:///kept.jpg", merged[BottlePhotoKind.LABEL])
+    }
+
+    @Test
+    fun mergeGrapesEmptyScanKeepsPrevious() {
+        val previous = listOf("Merlot", "Cabernet")
+        assertEquals(previous, mergeScanGrapes(previous, emptyList(), touched = false))
+        assertEquals(previous, mergeScanGrapes(previous, listOf("Syrah"), touched = true))
+        assertEquals(listOf("Syrah"), mergeScanGrapes(previous, listOf("Syrah"), touched = false))
+    }
+
+    @Test
+    fun mergeOptionalEnumNullKeepsPrevious() {
+        assertEquals(WineColor.WHITE, mergeScanOptional(WineColor.WHITE, null, touched = false))
+        assertEquals(WineColor.WHITE, mergeScanOptional(WineColor.WHITE, WineColor.RED, touched = true))
+        assertEquals(WineColor.RED, mergeScanOptional(WineColor.WHITE, WineColor.RED, touched = false))
     }
 }
