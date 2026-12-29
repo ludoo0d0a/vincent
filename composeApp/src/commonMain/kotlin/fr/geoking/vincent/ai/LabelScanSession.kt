@@ -989,7 +989,10 @@ data class ScanDebugSnapshot(
     val ocrInputWidth: Int = 0,
     val ocrInputHeight: Int = 0,
     val medianLineAngleDeg: Float = 0f,
+    /** True raw ML Kit first box before scale / reading-order assembly. */
     val firstBoxRaw: String = "",
+    /** Whether reading-order assembly or buffer remap changed line geometry/text. */
+    val geometryCorrected: Boolean = false,
     val appVersion: String = "",
 )
 

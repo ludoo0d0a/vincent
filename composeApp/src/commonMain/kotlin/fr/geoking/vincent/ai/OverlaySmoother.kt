@@ -200,6 +200,11 @@ class OverlaySmoother(
     /** Ease displayed geometry toward targets and apply grace/fade. */
     fun animate(nowMs: Long = clock()): SmoothedOverlay {
         val dt = if (lastAnimateMs < 0L) 16L else (nowMs - lastAnimateMs).coerceAtLeast(0L)
+        // Skip work when already settled and within grace (no fade / no motion).
+        if (dt > 0L && lastAnimateMs >= 0L && isSettled(nowMs)) {
+            lastAnimateMs = nowMs
+            return snapshot()
+        }
         lastAnimateMs = nowMs
         val step = if (dt <= 0L) {
             0f
@@ -319,6 +324,34 @@ class OverlaySmoother(
             targetLines = keptTargets
             if (kept.isEmpty()) lastLinesMs = -1L
         }
+    }
+
+    private fun isSettled(nowMs: Long): Boolean {
+        val grace = graceMs()
+        if (holdVisible) return true
+        if (lastOutlineMs >= 0L && nowMs - lastOutlineMs > grace) return false
+        if (displayedLines.any { line ->
+                val seen = if (line.lastSeenMs >= 0L) line.lastSeenMs else lastLinesMs
+                seen >= 0L && nowMs - seen > grace
+            }
+        ) {
+            return false
+        }
+        if (targetOutline.size >= 3 && displayedOutline.size >= 3) {
+            val d = OverlayGeometry.centroidDistance(displayedOutline, targetOutline)
+            if (d > 1.5f) return false
+        }
+        if (targetLines.isNotEmpty() && displayedLines.size == targetLines.size) {
+            for (i in displayedLines.indices) {
+                val a = displayedLines[i].corners
+                val b = targetLines[i].corners
+                if (a.size != b.size) return false
+                if (OverlayGeometry.centroidDistance(a, b) > 1.5f) return false
+                if (displayedLines[i].displayText != targetLines[i].displayText) return false
+                if (displayedLines[i].kind != targetLines[i].kind) return false
+            }
+        }
+        return true
     }
 
     private fun lerpCorners(from: List<OcrPoint>, to: List<OcrPoint>, t: Float): List<OcrPoint> {

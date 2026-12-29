@@ -2,100 +2,156 @@ package fr.geoking.vincent.ai
 
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 
 /**
- * Canonical coordinate space for live scan geometry:
+ * Coordinate-space helpers for live / still / group OCR.
  *
- * **Upright analysis image** — pixels after applying CameraX
- * [androidx.camera.core.ImageInfo.getRotationDegrees] so the bottle stands upright
- * as the user sees it in the preview. Width/height are swapped vs the unrotated
- * YUV buffer when rotation is 90° or 270°.
+ * **Display geometry** always stays in the pixel space of the image given to OCR
+ * (upright analysis bitmap for live scan: CameraX rotation already applied,
+ * `InputImage.fromBitmap(..., 0)`). Overlay mapping uses that space via
+ * [ScanCoordinateMapper] FILL_CENTER — never rotate display boxes based on
+ * tall-strip heuristics (that breaks lying bottles and mis-maps the preview).
  *
- * All consumers (parser, merger, guidance, hull, linker, overlay, motion) must
- * receive [OcrResult] already in this space. [ScanCoordinateMapper] maps upright
- * → PreviewView FILL_CENTER using the ViewPort crop (cropRect is still buffer-space
- * and is rotated into upright inside the mapper). The unrotated Y plane used for
- * sharpness / edge refine is sampled only after
- * [ScanCoordinateMapper.rotateUprightPointToBuffer].
+ * **Reading order** is a derived view: [assembleVisualLines] joins only
+ * side-by-side fragments of one visual line (geometric test, no % of image
+ * height). [forReading] is that assembled copy; the original [OcrResult] is
+ * kept for overlay / BottleGrouper.
  *
- * Live capture prefers OCR on an upright bitmap (`InputImage.fromBitmap(..., 0)`)
- * so ML Kit boxes are unambiguous. [ensureUpright] is the safety net when a frame
- * still arrives with quarter-turn geometry (tall thin boxes for horizontal text).
+ * Quarter-turn mis-maps from `fromMediaImage` are handled by feeding an upright
+ * bitmap instead. [remapBufferSpaceToUpright] exists for tests / diagnostics
+ * when buffer-space boxes are known explicitly.
  */
 object OcrUprightNormalizer {
 
-    /** Median |line angle| (degrees) treated as a quarter-turn mis-orientation. */
+    /** Median |line angle| (degrees) treated as near-vertical text. */
     const val QUARTER_TURN_ANGLE_DEG = 55f
-    /** Box aspect: height/width above this → "tall strip" (rotated horizontal line). */
+    /** Box aspect: height/width above this → tall strip / vertical text AABB. */
     const val TALL_ASPECT = 1.35f
 
+    /** Min across-axis overlap / min(height) for side-by-side fragments. */
+    const val MIN_ACROSS_OVERLAP = 0.50f
+    /** Max along-axis overlap / min(width) — stacked lines share X, fragments do not. */
+    const val MAX_ALONG_OVERLAP = 0.12f
+    /** Max negative gap (tilt AABB bleed) as a fraction of min text height. */
+    const val MAX_NEG_GAP_FRAC = 0.18f
+    /** Max positive gap between fragments as a fraction of max text height. */
+    const val MAX_POS_GAP_FRAC = 1.85f
+    /** Min height similarity (min/max) for fragment pairs. */
+    const val MIN_HEIGHT_SIMILARITY = 0.42f
+
     /**
-     * If most OCR boxes look like vertical strips for horizontal label text,
-     * rotate geometry by ±90° into upright reading space and recompute
-     * [OcrLine.relativeHeight]. No-op when already upright.
+     * Derived reading-order view: join side-by-side fragments. Does **not** rotate
+     * geometry — display coordinates stay in OCR image pixels.
      */
-    fun ensureUpright(ocr: OcrResult): OcrResult {
-        if (ocr.lines.isEmpty() || ocr.imageWidth <= 0 || ocr.imageHeight <= 0) return ocr
-        val angle = medianLineAngleDegrees(ocr.lines)
-        val tallFrac = tallBoxFraction(ocr.lines)
-        val needsQuarterTurn = abs(angle) >= QUARTER_TURN_ANGLE_DEG || tallFrac >= 0.55f
-        if (!needsQuarterTurn) {
-            return assembleVisualLines(ocr)
+    fun forReading(ocr: OcrResult): OcrResult = assembleVisualLines(ocr)
+
+    /**
+     * @deprecated Use [forReading] for parser/merger input. Kept for call-site
+     * migration; never rotates display geometry.
+     */
+    fun ensureUpright(ocr: OcrResult): OcrResult = forReading(ocr)
+
+    /**
+     * Remap boxes that are known to be in the unrotated YUV buffer into upright
+     * analysis space using the CameraX rotation. Display and reading then share
+     * the remapped result. Prefer upright-bitmap OCR over this path.
+     */
+    fun remapBufferSpaceToUpright(
+        ocr: OcrResult,
+        bufferWidth: Int,
+        bufferHeight: Int,
+        rotationDegrees: Int,
+    ): OcrResult {
+        if (ocr.lines.isEmpty() || bufferWidth <= 0 || bufferHeight <= 0) return ocr
+        val rot = ((rotationDegrees % 360) + 360) % 360
+        if (rot == 0) {
+            return ocr.copy(imageWidth = bufferWidth, imageHeight = bufferHeight)
         }
-        // Prefer the rotation that makes lines wider than tall.
-        val rot90 = rotateResult(ocr, +90)
-        val rot270 = rotateResult(ocr, -90)
-        val chosen = when {
-            tallBoxFraction(rot90.lines) <= tallBoxFraction(rot270.lines) -> rot90
-            else -> rot270
+        val (uw, uh) = ScanCoordinateMapper.uprightSize(bufferWidth, bufferHeight, rot)
+        fun mapPt(p: OcrPoint): OcrPoint =
+            ScanCoordinateMapper.rotateBufferPointToUpright(
+                p.x, p.y, bufferWidth, bufferHeight, rot,
+            )
+        fun mapBox(b: OcrBox): OcrBox {
+            val corners = listOf(
+                mapPt(OcrPoint(b.left, b.top)),
+                mapPt(OcrPoint(b.right, b.top)),
+                mapPt(OcrPoint(b.right, b.bottom)),
+                mapPt(OcrPoint(b.left, b.bottom)),
+            )
+            return OcrBox(
+                left = corners.minOf { it.x },
+                top = corners.minOf { it.y },
+                right = corners.maxOf { it.x },
+                bottom = corners.maxOf { it.y },
+            )
         }
-        return assembleVisualLines(withRelativeHeights(chosen))
+        val lines = ocr.lines.map { line ->
+            line.copy(
+                box = line.box?.let(::mapBox),
+                corners = line.corners?.map(::mapPt),
+            )
+        }
+        return withRelativeHeights(
+            ocr.copy(lines = lines, imageWidth = uw, imageHeight = uh),
+        )
     }
 
     /**
-     * Group fragments that share a visual band and sort them left→right along the
-     * text direction, joining adjacent pieces with a small gap even without
-     * character overlap. Never reverses reading order.
+     * Group only side-by-side fragments of one visual line (left→right along the
+     * local text direction). Stacked lines never join, even with slight AABB
+     * overlap from tilt. Band is **not** a fraction of image height.
      */
     fun assembleVisualLines(ocr: OcrResult): OcrResult {
         if (ocr.lines.size < 2) return ocr
-        val imgH = ocr.imageHeight.coerceAtLeast(1)
-        val medianH = ocr.lines.mapNotNull { it.box?.height }.sorted().let { hs ->
-            if (hs.isEmpty()) 20f else hs[hs.size / 2]
-        }
-        // Wide enough for curved-bottle fragments and post-rotation AABB jitter.
-        val band = max(max(imgH * 0.06f, medianH * 1.15f), 22f)
-        val remaining = ocr.lines.toMutableList()
-        val assembled = ArrayList<OcrLine>()
-        while (remaining.isNotEmpty()) {
-            val seed = remaining.removeAt(0)
-            val seedY = seed.box?.centerY
-            if (seedY == null) {
-                assembled += seed
-                continue
+        val n = ocr.lines.size
+        val parent = IntArray(n) { it }
+        fun find(i: Int): Int {
+            var x = i
+            while (parent[x] != x) {
+                parent[x] = parent[parent[x]]
+                x = parent[x]
             }
-            val group = mutableListOf(seed)
-            var i = 0
-            while (i < remaining.size) {
-                val other = remaining[i]
-                val oy = other.box?.centerY
-                if (oy != null && abs(oy - seedY) <= band) {
-                    group += other
-                    remaining.removeAt(i)
-                } else {
-                    i++
+            return x
+        }
+        fun union(a: Int, b: Int) {
+            val ra = find(a)
+            val rb = find(b)
+            if (ra != rb) parent[rb] = ra
+        }
+        for (i in 0 until n) {
+            for (j in i + 1 until n) {
+                if (areSideBySideFragments(ocr.lines[i], ocr.lines[j])) {
+                    union(i, j)
                 }
             }
-            if (group.size == 1) {
-                assembled += group[0]
+        }
+        val groups = LinkedHashMap<Int, MutableList<Int>>()
+        for (i in 0 until n) {
+            groups.getOrPut(find(i)) { mutableListOf() }.add(i)
+        }
+        val assembled = ArrayList<OcrLine>()
+        for (idxs in groups.values) {
+            if (idxs.size == 1) {
+                assembled += ocr.lines[idxs[0]]
                 continue
             }
-            // Reading order: left → right by centerX (upright space).
-            group.sortBy { it.box?.left ?: 0f }
-            assembled += joinAdjacentGroup(group, ocr.imageWidth)
+            val members = idxs.map { ocr.lines[it] }
+            val angle = members.mapNotNull { lineAngleDegrees(it) }.let { angs ->
+                if (angs.isEmpty()) 0f else angs.sorted()[angs.size / 2]
+            }
+            val rad = angle * Math.PI.toFloat() / 180f
+            val ux = cos(rad)
+            val sorted = members.sortedBy { line ->
+                val b = line.box ?: return@sortedBy 0f
+                b.centerX * ux + b.centerY * sin(rad)
+            }
+            assembled += joinAdjacentGroup(sorted, ocr.imageWidth)
         }
         val sorted = assembled.sortedWith(
             compareBy({ it.box?.centerY ?: Float.MAX_VALUE }, { it.box?.left ?: 0f }),
@@ -107,60 +163,102 @@ object OcrUprightNormalizer {
     }
 
     /**
-     * Join adjacent same-band fragments into one or more lines (left→right).
-     * Overlap join when possible; small-gap join for short fragments only.
-     * Heavily overlapping incompatible boxes stay as separate lines (e.g. "A" vs "B").
+     * Geometric test: two fragments of the same visual line, side by side along
+     * the local text direction. Never true for stacked lines (CHÂTEAU above
+     * LA LOUVIÈRE) even when AABBs overlap slightly from tilt.
+     */
+    fun areSideBySideFragments(a: OcrLine, b: OcrLine): Boolean {
+        val ba = a.box ?: return false
+        val bb = b.box ?: return false
+        if (ba.width < 1f || ba.height < 1f || bb.width < 1f || bb.height < 1f) return false
+
+        val angleA = lineAngleDegrees(a) ?: 0f
+        val angleB = lineAngleDegrees(b) ?: 0f
+        // Reject pairs whose baselines disagree strongly (different lines / columns).
+        if (abs(normalizeAngle(angleA - angleB)) > 25f) return false
+        val angle = normalizeAngle((angleA + angleB) / 2f)
+        val rad = angle * Math.PI.toFloat() / 180f
+        val ux = cos(rad)
+        val uy = sin(rad)
+        val vx = -sin(rad)
+        val vy = cos(rad)
+
+        val pa = projectBox(ba, a.corners, ux, uy, vx, vy)
+        val pb = projectBox(bb, b.corners, ux, uy, vx, vy)
+
+        val acrossA = pa.acrossMax - pa.acrossMin
+        val acrossB = pb.acrossMax - pb.acrossMin
+        val minAcross = min(acrossA, acrossB).coerceAtLeast(1f)
+        val acrossOverlap = overlapLen(pa.acrossMin, pa.acrossMax, pb.acrossMin, pb.acrossMax)
+        if (acrossOverlap / minAcross < MIN_ACROSS_OVERLAP) return false
+
+        if (min(acrossA, acrossB) / max(acrossA, acrossB) < MIN_HEIGHT_SIMILARITY) return false
+
+        val alongA = pa.alongMax - pa.alongMin
+        val alongB = pb.alongMax - pb.alongMin
+        val minAlong = min(alongA, alongB).coerceAtLeast(1f)
+        val alongOverlap = overlapLen(pa.alongMin, pa.alongMax, pb.alongMin, pb.alongMax)
+        if (alongOverlap / minAlong > MAX_ALONG_OVERLAP) return false
+
+        // Order left→right along text axis; require a small positive gap (tiny
+        // negative allowed for tilt AABB bleed only).
+        val (left, right) = if (pa.alongCenter <= pb.alongCenter) pa to pb else pb to pa
+        val gap = right.alongMin - left.alongMax
+        val refH = max(acrossA, acrossB)
+        if (gap < -refH * MAX_NEG_GAP_FRAC) return false
+        if (gap > refH * MAX_POS_GAP_FRAC) return false
+        return true
+    }
+
+    /**
+     * Join adjacent same-line fragments into one or more lines (left→right).
+     * Only joins pairs that pass [areSideBySideFragments] (or character overlap).
      */
     internal fun joinAdjacentGroup(group: List<OcrLine>, imageWidth: Int): List<OcrLine> {
         if (group.size == 1) return group
         val out = ArrayList<OcrLine>()
-        var accText = group[0].text
-        var accBox = group[0].box
-        var accCorners = group[0].corners
-        var accH = group[0].relativeHeight
-        var accConf = group[0].confidence
+        var acc = group[0]
         fun flush() {
-            out += OcrLine(
-                text = accText,
-                box = accBox,
-                relativeHeight = accH,
-                confidence = accConf.coerceIn(0f, 1f),
-                corners = accCorners,
-            )
+            out += acc
         }
         for (i in 1 until group.size) {
             val next = group[i]
-            val joined = OcrFrameMerger.tryJoin(accText, next.text)
-            val gapOk = smallGap(accBox, next.box, imageWidth)
-            val sameTokenish = textsNearlyCompatible(accText, next.text)
-            val heavyOverlap = boxesHeavilyOverlap(accBox, next.box)
+            val joined = OcrFrameMerger.tryJoin(acc.text, next.text)
+            val sideBySide = areSideBySideFragments(acc, next)
+            val sameTokenish = textsNearlyCompatible(acc.text, next.text)
             when {
-                joined != null -> {
-                    accText = joined
-                    accBox = mergeBox(accBox, next.box)
-                    accCorners = mergeCorners(accCorners, next.corners)
-                    accH = max(accH, next.relativeHeight)
-                    accConf = max(accConf, next.confidence)
+                joined != null && (sideBySide || sameTokenish) -> {
+                    acc = OcrLine(
+                        text = joined,
+                        box = mergeBox(acc.box, next.box),
+                        relativeHeight = max(acc.relativeHeight, next.relativeHeight),
+                        confidence = max(acc.confidence, next.confidence),
+                        corners = mergeCorners(acc.corners, next.corners),
+                    )
                 }
-                sameTokenish -> {
-                    if (next.text.length > accText.length) accText = next.text
-                    accBox = mergeBox(accBox, next.box)
-                    accCorners = mergeCorners(accCorners, next.corners)
+                sameTokenish && sideBySide -> {
+                    val text = if (next.text.length > acc.text.length) next.text else acc.text
+                    acc = OcrLine(
+                        text = text,
+                        box = mergeBox(acc.box, next.box),
+                        relativeHeight = max(acc.relativeHeight, next.relativeHeight),
+                        confidence = max(acc.confidence, next.confidence),
+                        corners = mergeCorners(acc.corners, next.corners),
+                    )
                 }
-                gapOk && !heavyOverlap && looksLikeFragmentPair(accText, next.text) -> {
-                    accText = "$accText ${next.text}".replace(Regex("""\s+"""), " ").trim()
-                    accBox = mergeBox(accBox, next.box)
-                    accCorners = mergeCorners(accCorners, next.corners)
-                    accH = max(accH, next.relativeHeight)
-                    accConf = (accConf + next.confidence) / 2f
+                sideBySide && looksLikeFragmentPair(acc.text, next.text) -> {
+                    val glued = glueFragmentTexts(acc.text, next.text)
+                    acc = OcrLine(
+                        text = glued,
+                        box = mergeBox(acc.box, next.box),
+                        relativeHeight = max(acc.relativeHeight, next.relativeHeight),
+                        confidence = (acc.confidence + next.confidence) / 2f,
+                        corners = mergeCorners(acc.corners, next.corners),
+                    )
                 }
                 else -> {
                     flush()
-                    accText = next.text
-                    accBox = next.box
-                    accCorners = next.corners
-                    accH = next.relativeHeight
-                    accConf = next.confidence
+                    acc = next
                 }
             }
         }
@@ -172,15 +270,28 @@ object OcrUprightNormalizer {
         val fa = a.trim()
         val fb = b.trim()
         if (fa.isEmpty() || fb.isEmpty()) return false
-        // Short pieces (curved-label splits) — "LA" + "LOUVIÈRE".
-        if (min(fa.length, fb.length) <= 12) return true
-        return false
+        return min(fa.length, fb.length) <= 12
     }
 
-    private fun boxesHeavilyOverlap(a: OcrBox?, b: OcrBox?): Boolean {
-        if (a == null || b == null) return false
-        return OverlayGeometry.iou(a, b) >= 0.35f
+    /**
+     * "LA" + "LOUVIÈRE" → space; "LOUVI" + "ÈRE" → no space (suffix fragment).
+     */
+    internal fun glueFragmentTexts(left: String, right: String): String {
+        val a = left.trim()
+        val b = right.trim()
+        if (a.isEmpty()) return b
+        if (b.isEmpty()) return a
+        val sep = when {
+            b.length <= 3 -> ""
+            b.first().isLetter() && !b.first().isAsciiLetter() -> ""
+            a.endsWith("-") || b.startsWith("-") -> ""
+            else -> " "
+        }
+        return "$a$sep$b".replace(Regex("""\s+"""), " ").trim()
     }
+
+    private fun Char.isAsciiLetter(): Boolean =
+        this in 'a'..'z' || this in 'A'..'Z'
 
     fun medianLineAngleDegrees(lines: List<OcrLine>): Float {
         val angles = lines.mapNotNull { lineAngleDegrees(it) }
@@ -189,10 +300,15 @@ object OcrUprightNormalizer {
         return sorted[sorted.size / 2]
     }
 
+    /**
+     * Text baseline angle in degrees (−90..90). Prefers ML Kit corner order
+     * (first→second edge along the baseline when available), else AABB aspect.
+     */
     fun lineAngleDegrees(line: OcrLine): Float? {
         val corners = line.corners
         if (corners != null && corners.size >= 2) {
-            // Longest edge ≈ text baseline direction.
+            // Prefer edge 0→1 when it is one of the two longest (ML Kit order).
+            val e01 = hypot(corners[1].x - corners[0].x, corners[1].y - corners[0].y)
             var bestLen = -1f
             var bestAng = 0f
             for (i in corners.indices) {
@@ -206,10 +322,13 @@ object OcrUprightNormalizer {
                     bestAng = atan2(dy, dx) * 180f / Math.PI.toFloat()
                 }
             }
+            if (e01 >= bestLen * 0.85f) {
+                bestAng = atan2(corners[1].y - corners[0].y, corners[1].x - corners[0].x) *
+                    180f / Math.PI.toFloat()
+            }
             return normalizeAngle(bestAng)
         }
         val box = line.box ?: return null
-        // AABB: tall → ~90°, wide → ~0°.
         return if (box.height > box.width * TALL_ASPECT) 90f else 0f
     }
 
@@ -239,38 +358,6 @@ object OcrUprightNormalizer {
         return ocr.copy(lines = lines, imageWidth = targetW, imageHeight = targetH)
     }
 
-    private fun rotateResult(ocr: OcrResult, degrees: Int): OcrResult {
-        val w = ocr.imageWidth.toFloat()
-        val h = ocr.imageHeight.toFloat()
-        val (nw, nh) = if (abs(degrees) % 180 == 90) {
-            ocr.imageHeight to ocr.imageWidth
-        } else {
-            ocr.imageWidth to ocr.imageHeight
-        }
-        fun rot(p: OcrPoint): OcrPoint = rotatePoint(p.x, p.y, w, h, degrees)
-        fun rotBox(b: OcrBox): OcrBox {
-            val corners = listOf(
-                rot(OcrPoint(b.left, b.top)),
-                rot(OcrPoint(b.right, b.top)),
-                rot(OcrPoint(b.right, b.bottom)),
-                rot(OcrPoint(b.left, b.bottom)),
-            )
-            return OcrBox(
-                left = corners.minOf { it.x },
-                top = corners.minOf { it.y },
-                right = corners.maxOf { it.x },
-                bottom = corners.maxOf { it.y },
-            )
-        }
-        val lines = ocr.lines.map { line ->
-            line.copy(
-                box = line.box?.let(::rotBox),
-                corners = line.corners?.map(::rot),
-            )
-        }
-        return ocr.copy(lines = lines, imageWidth = nw, imageHeight = nh)
-    }
-
     internal fun rotatePoint(x: Float, y: Float, w: Float, h: Float, degrees: Int): OcrPoint {
         val d = ((degrees % 360) + 360) % 360
         return when (d) {
@@ -281,6 +368,50 @@ object OcrUprightNormalizer {
         }
     }
 
+    private data class Proj(
+        val alongMin: Float,
+        val alongMax: Float,
+        val acrossMin: Float,
+        val acrossMax: Float,
+        val alongCenter: Float,
+    )
+
+    private fun projectBox(
+        box: OcrBox,
+        corners: List<OcrPoint>?,
+        ux: Float,
+        uy: Float,
+        vx: Float,
+        vy: Float,
+    ): Proj {
+        val pts = if (corners != null && corners.size >= 3) {
+            corners
+        } else {
+            listOf(
+                OcrPoint(box.left, box.top),
+                OcrPoint(box.right, box.top),
+                OcrPoint(box.right, box.bottom),
+                OcrPoint(box.left, box.bottom),
+            )
+        }
+        var aMin = Float.POSITIVE_INFINITY
+        var aMax = Float.NEGATIVE_INFINITY
+        var cMin = Float.POSITIVE_INFINITY
+        var cMax = Float.NEGATIVE_INFINITY
+        for (p in pts) {
+            val along = p.x * ux + p.y * uy
+            val across = p.x * vx + p.y * vy
+            aMin = min(aMin, along)
+            aMax = max(aMax, along)
+            cMin = min(cMin, across)
+            cMax = max(cMax, across)
+        }
+        return Proj(aMin, aMax, cMin, cMax, (aMin + aMax) / 2f)
+    }
+
+    private fun overlapLen(a0: Float, a1: Float, b0: Float, b1: Float): Float =
+        max(0f, min(a1, b1) - max(a0, b0))
+
     private fun withRelativeHeights(ocr: OcrResult): OcrResult {
         val maxH = ocr.lines.mapNotNull { it.box?.height }.maxOrNull()?.takeIf { it > 0f } ?: 1f
         val lines = ocr.lines.map { line ->
@@ -288,15 +419,6 @@ object OcrUprightNormalizer {
             line.copy(relativeHeight = if (h > 0f) (h / maxH).coerceIn(0f, 1f) else line.relativeHeight)
         }
         return ocr.copy(lines = lines)
-    }
-
-    private fun smallGap(a: OcrBox?, b: OcrBox?, imageWidth: Int): Boolean {
-        if (a == null || b == null) return true
-        val gap = b.left - a.right
-        if (gap < 0f) return true // overlap
-        val charW = max(a.height, b.height) * 0.55f
-        val maxGap = max(charW * 2.2f, imageWidth * 0.04f)
-        return gap <= maxGap
     }
 
     private fun textsNearlyCompatible(a: String, b: String): Boolean {

@@ -135,6 +135,95 @@ class LiveScanFlickerTest {
     }
 
     @Test
+    fun alternatingSubsetsAndFieldReadings_doNotBlinkDisplay() {
+        val dict = WineLabelDictionary(
+            appellations = listOf(DictionaryAppellation("Pessac-Léognan", "Bordeaux")),
+            grapes = emptyList(),
+        )
+        val session = LabelScanSession(dictionary = dict, minStableHits = 3, minFramesBeforeAutoFinish = 4)
+        val smoother = OverlaySmoother(fadeMs = 200L, minGraceMs = 500L, clock = { 0L })
+        val guidance = ScanGuidance(minHoldMs = 400L, clock = { 0L }, confirmFrames = 3)
+        val metrics = FrameMetrics(
+            sharpness = 0.7f, glareRatio = 0f, textCoverage = 0.2f, lineCount = 4,
+            brightness = 0.55f, meanRelativeHeight = 0.45f,
+        )
+        fun frame(vararg texts: Pair<String, OcrBox>) = OcrResult(
+            fullText = texts.joinToString("\n") { it.first },
+            lines = texts.map { (t, b) -> OcrLine(t, b, relativeHeight = b.height / 80f, confidence = 0.9f) },
+            imageWidth = 400,
+            imageHeight = 600,
+        )
+        val full = frame(
+            "CHÂTEAU" to OcrBox(20f, 40f, 160f, 70f),
+            "LA LOUVIÈRE" to OcrBox(20f, 90f, 280f, 150f),
+            "PESSAC-LÉOGNAN" to OcrBox(20f, 170f, 260f, 200f),
+            "2024" to OcrBox(20f, 10f, 80f, 35f),
+        )
+        val subset = frame(
+            "LA LOUVIÈRE" to OcrBox(22f, 92f, 278f, 148f),
+            "PESSAC-LÉOGNAN" to OcrBox(20f, 170f, 260f, 200f),
+            "2024" to OcrBox(20f, 10f, 80f, 35f),
+        )
+        val noisy = frame(
+            "CHÂTEAU X" to OcrBox(20f, 40f, 180f, 70f),
+            "LA LOUVI" to OcrBox(20f, 90f, 200f, 140f),
+            "PESSAC-LÉOGNAN" to OcrBox(20f, 170f, 260f, 200f),
+            "2024" to OcrBox(20f, 10f, 80f, 35f),
+            "MILK" to OcrBox(500f, 40f, 600f, 70f),
+        )
+        val domainPanel = mutableListOf<String>()
+        val hints = mutableListOf<ScanHint>()
+        val zoneTexts = mutableListOf<String>()
+        var now = 0L
+        repeat(15) { i ->
+            val ocr = when (i % 3) {
+                0 -> full
+                1 -> subset
+                else -> noisy
+            }
+            val p = session.acceptFrame(ocr, metrics, nowMs = now)
+            val hint = guidance.update(metrics, now)
+            hints += hint
+            domainPanel += p.domain.value
+            val readings = ScanOverlayLinker.readingsFromProgress(p)
+            val styles = ScanOverlayLinker.link(ocr.lines, readings)
+            val labels = ScanOverlayLinker.displayTexts(ocr.lines, styles, readings)
+            val targets = ocr.lines.mapIndexed { idx, line ->
+                OverlayLineTarget(
+                    corners = listOf(
+                        OcrPoint(line.box!!.left, line.box!!.top),
+                        OcrPoint(line.box!!.right, line.box!!.top),
+                        OcrPoint(line.box!!.right, line.box!!.bottom),
+                        OcrPoint(line.box!!.left, line.box!!.bottom),
+                    ),
+                    text = line.text,
+                    kind = styles[idx].kind,
+                    field = styles[idx].field,
+                    displayText = labels[idx],
+                )
+            }
+            smoother.submit(null, targets, nowMs = now)
+            val snap = smoother.animate(now + 20L)
+            // One zone carries the cleaned field value; ignore sibling OCR text.
+            snap.lines
+                .filter { it.field == StableField.DOMAIN && it.visible }
+                .maxByOrNull { it.displayText.length }
+                ?.let { zoneTexts += it.displayText }
+            now += 90L
+        }
+        val domainFlips = domainPanel.filter { it.isNotBlank() }.zipWithNext().count { (a, b) ->
+            WineLabelNormalizer.fold(a) != WineLabelNormalizer.fold(b)
+        }
+        assertTrue(domainFlips <= 2, "top panel domain blink ($domainFlips): $domainPanel")
+        val hintFlips = hints.zipWithNext().count { (a, b) -> a != b }
+        assertTrue(hintFlips <= 2, "hint blink ($hintFlips): $hints")
+        val zoneFlips = zoneTexts.filter { it.isNotBlank() }.zipWithNext().count { (a, b) ->
+            WineLabelNormalizer.fold(a) != WineLabelNormalizer.fold(b)
+        }
+        assertTrue(zoneFlips <= 3, "zone text blink ($zoneFlips): $zoneTexts")
+    }
+
+    @Test
     fun dominantCluster_ignoresBackgroundFridgeText() {
         val label = listOf(
             OcrLine("CHÂTEAU", OcrBox(100f, 200f, 300f, 240f), 0.5f, 0.9f),

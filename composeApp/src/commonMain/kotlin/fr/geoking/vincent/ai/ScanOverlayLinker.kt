@@ -66,6 +66,36 @@ object ScanOverlayLinker {
         StableField.entries.associateWith { progress.reading(it) }
 
     /**
+     * Zone label text per OCR line. A field's cleaned value is shown **once**, on
+     * the main supporting line (largest box area, else first). Other lines linked
+     * to the same field keep their own OCR text so CHÂTEAU and LA LOUVIÈRE do not
+     * both draw "Château La Louvière".
+     */
+    fun displayTexts(
+        lines: List<OcrLine>,
+        styles: List<OverlayLineStyle>,
+        readings: Map<StableField, FieldReading>,
+    ): List<String> {
+        if (lines.isEmpty()) return emptyList()
+        val out = MutableList(lines.size) { i -> lines[i].text }
+        val byField = LinkedHashMap<StableField, MutableList<Int>>()
+        for (i in lines.indices) {
+            val field = styles.getOrNull(i)?.field ?: continue
+            byField.getOrPut(field) { mutableListOf() }.add(i)
+        }
+        for ((field, idxs) in byField) {
+            val cleaned = readings[field]?.value?.takeIf { it.isNotBlank() } ?: continue
+            if (readings[field]?.status == FieldReadingStatus.SEARCHING) continue
+            val main = idxs.maxBy { i ->
+                val b = lines[i].box
+                if (b != null) b.width * b.height else lines[i].text.length.toFloat()
+            }
+            out[main] = cleaned
+        }
+        return out
+    }
+
+    /**
      * Evidence match: same rules the session uses for identity support
      * ([OcrFrameMerger.linesCompatible] / containment), never a blind keyword guess.
      */

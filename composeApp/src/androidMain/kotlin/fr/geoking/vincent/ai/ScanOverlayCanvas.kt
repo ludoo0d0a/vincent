@@ -3,6 +3,8 @@ package fr.geoking.vincent.ai
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -26,6 +28,7 @@ import kotlin.math.max
 import kotlin.math.min
 import android.graphics.Paint as AndroidPaint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Typeface
 
 private val AmberConfirm = Color(0xFFFFC857)
@@ -37,14 +40,16 @@ private val CaptureArc = Color(0xFFFFE0A0)
 /**
  * Draws smoothed label outline + text-line highlights over the camera preview.
  * Ignored by TalkBack ([clearAndSetSemantics]) — guidance text carries meaning.
+ *
+ * [overlayState] is read in the draw phase so parent recomposition is not required
+ * for every animation tick when the camera tree is isolated.
  */
 @Composable
 fun ScanOverlayCanvas(
-    overlay: SmoothedOverlay,
+    overlayState: State<SmoothedOverlay>,
     flashAlpha: Float,
     modifier: Modifier = Modifier,
 ) {
-    // Reused paths avoid allocating on every draw when geometry is unchanged.
     val outlinePath = remember { Path() }
     val linePath = remember { Path() }
 
@@ -53,6 +58,7 @@ fun ScanOverlayCanvas(
             .fillMaxSize()
             .clearAndSetSemantics { },
     ) {
+        val overlay = overlayState.value
         val outline = overlay.outline
         if (outline.visible) {
             outlinePath.reset()
@@ -76,7 +82,6 @@ fun ScanOverlayCanvas(
                     join = StrokeJoin.Round,
                 ),
             )
-            // Hold-still capture progress along the outline perimeter.
             if (outline.captureProgress > 0.01f) {
                 drawOutlineProgress(
                     points = pts,
@@ -87,6 +92,8 @@ fun ScanOverlayCanvas(
             }
         }
 
+        val minTextPx = 11.dp.toPx()
+        val maxTextPx = 22.dp.toPx()
         val labelPlacements = ArrayList<LabelPlacement>()
         for (line in overlay.lines) {
             if (!line.visible) continue
@@ -154,12 +161,24 @@ fun ScanOverlayCanvas(
                 )
             }
         }
-        drawZoneLabels(labelPlacements)
+        drawZoneLabels(labelPlacements, minTextPx, maxTextPx)
 
         if (flashAlpha > 0.01f) {
             drawRect(Color.White.copy(alpha = flashAlpha.coerceIn(0f, 1f)))
         }
     }
+}
+
+/** Convenience for tests / call sites that hold a plain overlay value. */
+@Composable
+fun ScanOverlayCanvas(
+    overlay: SmoothedOverlay,
+    flashAlpha: Float,
+    modifier: Modifier = Modifier,
+) {
+    val state = remember(overlay) { mutableStateOf(overlay) }
+    state.value = overlay
+    ScanOverlayCanvas(overlayState = state, flashAlpha = flashAlpha, modifier = modifier)
 }
 
 private data class LabelPlacement(
@@ -171,6 +190,15 @@ private data class LabelPlacement(
     val boxW: Float,
     val boxH: Float,
     val angleRad: Float,
+)
+
+private data class PlacedLabel(
+    val placement: LabelPlacement,
+    val textSizePx: Float,
+    val widthPx: Float,
+    val heightPx: Float,
+    var cx: Float,
+    var cy: Float,
 )
 
 private fun lineAngleRad(corners: List<OcrPoint>): Float {
@@ -188,7 +216,6 @@ private fun lineAngleRad(corners: List<OcrPoint>): Float {
             ang = atan2(dy, dx)
         }
     }
-    // Keep text roughly upright (flip if upside down).
     var a = ang
     if (a > Math.PI.toFloat() / 2f) a -= Math.PI.toFloat()
     if (a < -Math.PI.toFloat() / 2f) a += Math.PI.toFloat()
@@ -197,38 +224,57 @@ private fun lineAngleRad(corners: List<OcrPoint>): Float {
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawZoneLabels(
     placements: List<LabelPlacement>,
+    minTextPx: Float,
+    maxTextPx: Float,
 ) {
     if (placements.isEmpty()) return
-    // Nudge vertically when two labels share nearly the same centre so they do not overlap.
-    val sorted = placements.sortedBy { it.cy }
-    val nudgedY = FloatArray(sorted.size) { sorted[it].cy }
-    for (i in 1 until sorted.size) {
-        val prev = nudgedY[i - 1]
-        val minGap = max(sorted[i - 1].boxH, sorted[i].boxH) * 0.85f + 6f
-        if (nudgedY[i] - prev < minGap &&
-            kotlin.math.abs(sorted[i].cx - sorted[i - 1].cx) <
-            (sorted[i].boxW + sorted[i - 1].boxW) * 0.45f
-        ) {
-            nudgedY[i] = prev + minGap
+    val measurePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        textAlign = AndroidPaint.Align.CENTER
+    }
+    val bounds = Rect()
+    val placed = placements.map { p ->
+        // Fit text to zone width in dp-derived px; never below a readable minimum.
+        var sizePx = (p.boxH * 0.55f).coerceIn(minTextPx, maxTextPx)
+        measurePaint.textSize = sizePx
+        measurePaint.getTextBounds(p.text, 0, p.text.length, bounds)
+        var tw = bounds.width().toFloat() + 12f
+        if (tw > p.boxW * 1.15f && p.boxW > 8f) {
+            sizePx = (sizePx * (p.boxW * 1.15f / tw)).coerceIn(minTextPx, maxTextPx)
+            measurePaint.textSize = sizePx
+            measurePaint.getTextBounds(p.text, 0, p.text.length, bounds)
+            tw = bounds.width().toFloat() + 12f
+        }
+        val th = bounds.height().toFloat() + 8f
+        PlacedLabel(p, sizePx, tw, th, p.cx, p.cy)
+    }.sortedBy { it.cy }
+
+    // Resolve overlaps using measured text widths (not box heights alone).
+    for (i in 1 until placed.size) {
+        for (j in 0 until i) {
+            val a = placed[j]
+            val b = placed[i]
+            if (rectsOverlap(a, b)) {
+                b.cy = a.cy + (a.heightPx + b.heightPx) * 0.55f + 4f
+            }
         }
     }
+
     val textPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         textAlign = AndroidPaint.Align.CENTER
     }
     val bgPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG)
-    val bounds = Rect()
     drawIntoCanvas { canvas ->
         val native = canvas.nativeCanvas
-        for (i in sorted.indices) {
-            val p = sorted[i]
+        for (item in placed) {
+            val p = item.placement
             val color = when (p.kind) {
                 OverlayLineKind.VALIDATED -> VincentColors.Green
                 OverlayLineKind.TO_CONFIRM -> AmberConfirm
                 OverlayLineKind.NEUTRAL -> Color.White
             }
-            val sizePx = (p.boxH * 0.72f).coerceIn(11f, 34f)
-            textPaint.textSize = sizePx
+            textPaint.textSize = item.textSizePx
             textPaint.color = color.copy(alpha = 0.98f * p.alpha).toArgb()
             textPaint.getTextBounds(p.text, 0, p.text.length, bounds)
             val padX = 6f
@@ -236,14 +282,16 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawZoneLabels(
             val tw = bounds.width().toFloat()
             val th = bounds.height().toFloat()
             native.save()
-            native.translate(p.cx, nudgedY[i])
+            native.translate(item.cx, item.cy)
             native.rotate(Math.toDegrees(p.angleRad.toDouble()).toFloat())
             bgPaint.color = Color.Black.copy(alpha = 0.55f * p.alpha).toArgb()
             native.drawRoundRect(
-                -tw / 2f - padX,
-                -th / 2f - padY,
-                tw / 2f + padX,
-                th / 2f + padY,
+                RectF(
+                    -tw / 2f - padX,
+                    -th / 2f - padY,
+                    tw / 2f + padX,
+                    th / 2f + padY,
+                ),
                 6f,
                 6f,
                 bgPaint,
@@ -252,6 +300,18 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawZoneLabels(
             native.restore()
         }
     }
+}
+
+private fun rectsOverlap(a: PlacedLabel, b: PlacedLabel): Boolean {
+    val ax0 = a.cx - a.widthPx / 2f
+    val ax1 = a.cx + a.widthPx / 2f
+    val ay0 = a.cy - a.heightPx / 2f
+    val ay1 = a.cy + a.heightPx / 2f
+    val bx0 = b.cx - b.widthPx / 2f
+    val bx1 = b.cx + b.widthPx / 2f
+    val by0 = b.cy - b.heightPx / 2f
+    val by1 = b.cy + b.heightPx / 2f
+    return ax0 < bx1 && ax1 > bx0 && ay0 < by1 && ay1 > by0
 }
 
 /** Walk the polygon perimeter and stroke a fraction of it (hold-still progress). */

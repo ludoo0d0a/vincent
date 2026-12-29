@@ -137,9 +137,12 @@ The app bundles simplified macro-region polygons (`france-macro-regions.geojson`
 > when frames are blurry or empty, and highlights the label outline plus text zones
 > over the preview (Drive-like UX, without Google's Document Scanner). Mapping from
 > analysis → preview is pure (`ScanCoordinateMapper` + shared `ViewPort`). Live OCR
-> runs on an upright bitmap (`InputImage.fromBitmap(..., 0)`) so geometry is always
-> in upright analysis space (`OcrUprightNormalizer`); overlays animate each display
-> frame via `OverlaySmoother` (per-line lifetime, cadence-aware grace). Auto-capture
+> runs on a full-size upright bitmap (`InputImage.fromBitmap(..., 0)`): **display**
+> boxes stay in that image’s pixels; **reading order** is a derived
+> `OcrUprightNormalizer.forReading` copy that joins only side-by-side fragments
+> (geometric test — never a % of image height). Group photos must not assemble
+> before `BottleGrouper`. Overlays animate via `OverlaySmoother` (per-line lifetime,
+> isolated from the camera composable). Auto-capture
 > fires only when key fields are validated (`LabelTextPlausibility`) **and** the
 > frame is sharp / geometrically steady / low-glare (`AutoCaptureGate` + hold-still,
 > `ImageCapture` capped ~2400 px, else best analysed JPEG). Still-photo and gallery

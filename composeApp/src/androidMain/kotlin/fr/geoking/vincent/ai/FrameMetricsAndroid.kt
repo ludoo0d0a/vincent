@@ -120,19 +120,22 @@ internal object FrameMetricsAndroid {
      * Coordinates from `InputImage.fromBitmap(bitmap, 0)` are then unambiguous
      * (same upright space as [ScanCoordinateMapper]). Caller must [Bitmap.recycle].
      *
-     * When [maxLongSide] is set, the bitmap may be downscaled for speed; callers
-     * must [OcrUprightNormalizer.scaleToImageSize] boxes back to the full upright
-     * buffer size before mapping onto the preview.
+     * Uses the full analysis resolution by default ([maxLongSide] ≤ 0): small text
+     * on a distant label is already hard to read. When a positive cap is set,
+     * callers must [OcrUprightNormalizer.scaleToImageSize] boxes back to the full
+     * upright size before mapping onto the preview. Rotates in place when possible
+     * to avoid holding an extra full-size copy longer than needed.
      */
     fun imageProxyToUprightBitmap(
         proxy: ImageProxy,
-        maxLongSide: Int = 1600,
+        maxLongSide: Int = 0,
     ): Bitmap? {
         return try {
             val rotation = proxy.imageInfo.rotationDegrees
             val raw = proxy.toBitmap()
             val upright = rotateBitmap(raw, rotation)
             if (upright !== raw) raw.recycle()
+            if (maxLongSide <= 0) return upright
             val capped = scaleToLongSide(upright, maxLongSide)
             if (capped !== upright) upright.recycle()
             capped

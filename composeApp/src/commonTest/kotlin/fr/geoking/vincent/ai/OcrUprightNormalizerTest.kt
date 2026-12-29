@@ -1,5 +1,7 @@
 package fr.geoking.vincent.ai
 
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -8,10 +10,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Regression for the phone bug: ML Kit boxes arrived as tall vertical strips for
- * horizontal label text (quarter-turn relative to upright preview). Previous tests
- * built synthetic geometry that already matched the code's upright assumption, so
- * they could not catch this.
+ * Geometry / reading-order regressions for GK-53 phone failure.
+ * Boxes are coordinates only — no private screenshot image.
  */
 class OcrUprightNormalizerTest {
 
@@ -39,155 +39,290 @@ class OcrUprightNormalizerTest {
         WineLabelDictionary.clearForTests()
     }
 
-    /**
-     * Screenshot geometry: OCR boxes are tall thin strips (buffer / unrotated space)
-     * while imageWidth×Height claim upright portrait. Horizontal strip order matches
-     * the label's vertical line order. LA LOUVIÈRE is split. centerY values are
-     * deliberately jittered the way a quarter-turn mis-map scrambles reading order
-     * for [OcrFrameMerger] (sort by centerY then left).
-     */
-    private fun quarterTurnScreenshotGeometry(): OcrResult {
-        fun strip(
-            text: String,
-            left: Float,
-            width: Float,
-            top: Float,
-            bottom: Float,
-        ) = OcrLine(
-            text = text,
-            box = OcrBox(left, top, left + width, bottom),
-            // Wrong axis: treat strip width as "height" signal (what main did with tall AABBs).
-            relativeHeight = width / 55f,
-            confidence = 0.9f,
-            corners = listOf(
-                OcrPoint(left, top),
-                OcrPoint(left + width, top),
-                OcrPoint(left + width, bottom),
-                OcrPoint(left, bottom),
-            ),
+    /** Exact upright boxes from a real OCR of the owner's label (1080×1920). */
+    private fun ownerUprightBoxes(
+        scale: Float = 1f,
+        tiltDeg: Float = 0f,
+    ): OcrResult {
+        fun line(text: String, l: Float, t: Float, r: Float, b: Float): OcrLine {
+            val box = tiltBox(OcrBox(l * scale, t * scale, r * scale, b * scale), tiltDeg)
+            return OcrLine(
+                text = text,
+                box = box,
+                relativeHeight = box.height,
+                confidence = 0.9f,
+                corners = listOf(
+                    OcrPoint(box.left, box.top),
+                    OcrPoint(box.right, box.top),
+                    OcrPoint(box.right, box.bottom),
+                    OcrPoint(box.left, box.bottom),
+                ),
+            )
+        }
+        val lines = listOf(
+            line("2024", 607f, 537f, 719f, 580f),
+            line("CHATEAU", 534f, 929f, 728f, 981f),
+            line("LOUVIERE", 494f, 958f, 815f, 1046f),
+            line("PESSAC-LEOGNAN", 554f, 1050f, 733f, 1091f),
         )
-        // Jittered tops so centerY order ≠ left-to-right reading order (phone symptom).
+        val maxH = lines.maxOf { it.box!!.height }
         return OcrResult(
-            fullText = "2024\nCHÂTEAU\nLA\nLOUVIÈRE\nPESSAC-LÉOGNAN\nGrand Vin\nFAMILLE",
-            lines = listOf(
-                strip("2024", 200f, 22f, 500f, 900f),
-                strip("CHÂTEAU", 250f, 30f, 480f, 920f),
-                strip("LOUVIÈRE", 360f, 55f, 200f, 950f), // centerY lower → sorts BEFORE "LA"
-                strip("LA", 310f, 40f, 600f, 980f),
-                strip("PESSAC-LÉOGNAN", 440f, 28f, 450f, 910f),
-                strip("Grand Vin", 500f, 20f, 520f, 880f),
-                strip("FAMILLE ANDRÉ LURTON", 550f, 18f, 540f, 860f),
-            ),
-            imageWidth = 1080,
-            imageHeight = 1920,
+            fullText = lines.joinToString("\n") { it.text },
+            lines = lines.map { it.copy(relativeHeight = it.box!!.height / maxH) },
+            imageWidth = (1080 * scale).toInt().coerceAtLeast(1),
+            imageHeight = (1920 * scale).toInt().coerceAtLeast(1),
+        )
+    }
+
+    private fun tiltBox(box: OcrBox, deg: Float): OcrBox {
+        if (deg == 0f) return box
+        val rad = deg * Math.PI.toFloat() / 180f
+        val cx = box.centerX
+        val cy = box.centerY
+        fun rot(x: Float, y: Float): OcrPoint {
+            val dx = x - cx
+            val dy = y - cy
+            return OcrPoint(
+                cx + dx * cos(rad) - dy * sin(rad),
+                cy + dx * sin(rad) + dy * cos(rad),
+            )
+        }
+        val pts = listOf(
+            rot(box.left, box.top),
+            rot(box.right, box.top),
+            rot(box.right, box.bottom),
+            rot(box.left, box.bottom),
+        )
+        return OcrBox(
+            left = pts.minOf { it.x },
+            top = pts.minOf { it.y },
+            right = pts.maxOf { it.x },
+            bottom = pts.maxOf { it.y },
+        )
+    }
+
+    private fun splitLouviereFragments(scale: Float = 1f, tiltDeg: Float = 0f): OcrResult {
+        fun line(text: String, l: Float, t: Float, r: Float, b: Float): OcrLine {
+            val box = tiltBox(OcrBox(l * scale, t * scale, r * scale, b * scale), tiltDeg)
+            return OcrLine(
+                text = text,
+                box = box,
+                relativeHeight = box.height,
+                confidence = 0.9f,
+            )
+        }
+        // Side-by-side fragments of LA LOUVIÈRE (curved bottle), plus stacked CHÂTEAU.
+        val lines = listOf(
+            line("2024", 607f, 537f, 719f, 580f),
+            line("CHATEAU", 534f, 929f, 728f, 981f),
+            line("LA", 494f, 968f, 560f, 1038f),
+            line("LOUVI", 570f, 965f, 700f, 1040f),
+            line("ÈRE", 710f, 970f, 815f, 1042f),
+            line("PESSAC-LEOGNAN", 554f, 1050f, 733f, 1091f),
+        )
+        val maxH = lines.maxOf { it.box!!.height }
+        return OcrResult(
+            fullText = lines.joinToString("\n") { it.text },
+            lines = lines.map { it.copy(relativeHeight = it.box!!.height / maxH) },
+            imageWidth = (1080 * scale).toInt().coerceAtLeast(1),
+            imageHeight = (1920 * scale).toInt().coerceAtLeast(1),
         )
     }
 
     @Test
-    fun quarterTurn_withoutNormalize_failsEstateReading() {
-        val raw = quarterTurnScreenshotGeometry()
-        assertTrue(OcrUprightNormalizer.tallBoxFraction(raw.lines) >= 0.55f)
-        // Merger on raw geometry: centerY sort puts LOUVIÈRE before LA → "LOUVIÈRE LA".
-        val merged = OcrFrameMerger.merge(listOf(raw, raw, raw))
-        val domainish = merged.lines
-            .filter {
-                val f = WineLabelNormalizer.fold(it.text)
-                f.contains("louvi") || f.contains("chateau") || f == "la"
-            }
-            .joinToString(" ") { it.text }
-        val parsed = WineLabelParser.parseLines(merged.lines, dictionary = dict)
-        val domain = WineLabelNormalizer.fold(parsed.domain.value)
-        val ok = domain.contains("chateau") && domain.contains("louviere") &&
-            domain.indexOf("chateau") < domain.indexOf("louviere")
+    fun ownerBoxes_chateauAndLouviere_areNotSideBySide() {
+        val ocr = ownerUprightBoxes()
+        val chateau = ocr.lines.first { it.text == "CHATEAU" }
+        val louviere = ocr.lines.first { it.text == "LOUVIERE" }
         assertFalse(
-            ok,
-            "fixture must break without normalize; domain='${parsed.domain.value}' merged='$domainish'",
+            OcrUprightNormalizer.areSideBySideFragments(chateau, louviere),
+            "stacked CHATEAU / LOUVIERE must not join",
+        )
+        val assembled = OcrUprightNormalizer.assembleVisualLines(ocr)
+        assertFalse(
+            assembled.lines.any {
+                val f = WineLabelNormalizer.fold(it.text)
+                f.contains("louviere") && f.contains("chateau")
+            },
+            "got ${assembled.lines.map { it.text }}",
         )
     }
 
     @Test
-    fun quarterTurn_afterNormalize_validatesLouviereEstate() {
-        val upright = OcrUprightNormalizer.ensureUpright(quarterTurnScreenshotGeometry())
-        assertTrue(
-            OcrUprightNormalizer.tallBoxFraction(upright.lines) < 0.4f,
-            "lines should be wide after normalize",
-        )
-        // LA + LOUVIÈRE should sit on one visual band and join.
-        assertTrue(
-            upright.lines.any {
-                val f = WineLabelNormalizer.fold(it.text)
-                f.contains("louviere") || (f.contains("la") && f.contains("louvi"))
+    fun ownerBoxes_splitLouviere_joinsLeftToRight() {
+        val assembled = OcrUprightNormalizer.assembleVisualLines(splitLouviereFragments())
+        val louvi = assembled.lines.firstOrNull {
+            WineLabelNormalizer.fold(it.text).contains("louvi")
+        }
+        assertTrue(louvi != null, assembled.lines.map { it.text }.toString())
+        val fold = WineLabelNormalizer.fold(louvi!!.text)
+        assertTrue(fold.contains("la"), louvi.text)
+        assertTrue(fold.contains("louvi"), louvi.text)
+        assertTrue(fold.indexOf("la") < fold.indexOf("louvi"), louvi.text)
+        assertFalse(
+            assembled.lines.any {
+                WineLabelNormalizer.fold(it.text).contains("chateau") &&
+                    WineLabelNormalizer.fold(it.text).contains("louvi")
             },
-            "expected Louvière line in ${upright.lines.map { it.text }}",
         )
+    }
 
-        val session = LabelScanSession(dictionary = dict, minStableHits = 3, minFramesBeforeAutoFinish = 4)
+    @Test
+    fun ownerBoxes_tiltAndHalfScale_validateEstate() {
+        for (tilt in listOf(-10f, 0f, 10f)) {
+            for (scale in listOf(1f, 0.5f)) {
+                val base = splitLouviereFragments(scale = scale, tiltDeg = tilt)
+                // Reading copy may join fragments; display size unchanged.
+                val reading = OcrUprightNormalizer.forReading(base)
+                assertEquals(base.imageWidth, reading.imageWidth)
+                assertEquals(base.imageHeight, reading.imageHeight)
+                val session = LabelScanSession(
+                    dictionary = dict,
+                    minStableHits = 3,
+                    minFramesBeforeAutoFinish = 4,
+                )
+                var p = LabelScanProgress()
+                repeat(5) { p = session.acceptFrame(reading, metrics) }
+                val domain = WineLabelNormalizer.fold(p.domain.value.ifBlank { p.fields.domain.value })
+                assertTrue(
+                    domain.contains("chateau") && domain.contains("louviere"),
+                    "tilt=$tilt scale=$scale domain=$domain lines=${reading.lines.map { it.text }}",
+                )
+                assertTrue(
+                    WineLabelNormalizer.fold(
+                        p.appellation.value.ifBlank { p.fields.appellation.value },
+                    ).contains("pessac"),
+                    "tilt=$tilt scale=$scale",
+                )
+                assertEquals("2024", p.vintage.value.ifBlank { p.fields.vintage.value })
+            }
+        }
+    }
+
+    @Test
+    fun noisyThirtyFrames_ownerBoxes_validateFields() {
+        val clean = splitLouviereFragments()
+        val session = LabelScanSession(
+            dictionary = dict,
+            minStableHits = 3,
+            minFramesBeforeAutoFinish = 4,
+        )
         var p = LabelScanProgress()
-        repeat(5) { p = session.acceptFrame(upright, metrics) }
-        val domain = p.domain.value.ifBlank { p.fields.domain.value }
-        val domainFold = WineLabelNormalizer.fold(domain)
-        assertTrue(domainFold.contains("chateau"), "domain=$domain")
-        assertTrue(domainFold.contains("louviere"), "domain=$domain")
+        repeat(30) { i ->
+            val frame = when (i % 5) {
+                0 -> clean
+                1 -> clean.copy(
+                    lines = clean.lines.filterNot {
+                        WineLabelNormalizer.fold(it.text).contains("pessac")
+                    },
+                )
+                2 -> {
+                    // Background fridge text far from label cluster.
+                    val noise = OcrLine(
+                        "MILK 2%",
+                        OcrBox(40f, 1600f, 180f, 1640f),
+                        relativeHeight = 0.2f,
+                        confidence = 0.4f,
+                    )
+                    clean.copy(lines = clean.lines + noise, fullText = clean.fullText + "\nMILK 2%")
+                }
+                3 -> clean.copy(
+                    lines = clean.lines.map {
+                        if (it.text == "LOUVI") it.copy(text = "LOUV") else it
+                    },
+                )
+                else -> OcrUprightNormalizer.forReading(clean)
+            }
+            p = session.acceptFrame(OcrUprightNormalizer.forReading(frame), metrics)
+        }
+        val domain = WineLabelNormalizer.fold(p.domain.value.ifBlank { p.fields.domain.value })
+        assertTrue(domain.contains("chateau") && domain.contains("louviere"), "domain=$domain")
         assertTrue(
             WineLabelNormalizer.fold(p.appellation.value.ifBlank { p.fields.appellation.value })
                 .contains("pessac"),
-            p.appellation.toString(),
         )
         assertEquals("2024", p.vintage.value.ifBlank { p.fields.vintage.value })
         assertTrue(p.domain.isValidated, p.domain.toString())
         assertTrue(p.appellation.isValidated, p.appellation.toString())
         assertTrue(p.vintage.isValidated, p.vintage.toString())
-        assertFalse(
-            WineLabelNormalizer.fold(p.cuvee.value).contains("louvi"),
-            "truncated estate must not be cuvée: ${p.cuvee.value}",
-        )
+        assertFalse(WineLabelNormalizer.fold(p.cuvee.value).contains("louvi"), p.cuvee.value)
     }
 
     @Test
-    fun assembleVisualLines_joinsGapFragmentsLeftToRight() {
+    fun lyingBottle_verticalText_notRotated() {
+        // Tall boxes for truly vertical text on a lying bottle — correct in image space.
         val ocr = OcrResult(
-            fullText = "CHÂTEAU\nLA LOUVIÈRE",
+            fullText = "CHATEAU\nX",
             lines = listOf(
                 OcrLine(
-                    "CHÂTEAU",
-                    OcrBox(40f, 100f, 160f, 140f),
-                    relativeHeight = 0.5f,
-                    confidence = 0.9f,
-                ),
-                OcrLine(
-                    "LA",
-                    OcrBox(40f, 160f, 90f, 220f),
-                    relativeHeight = 0.9f,
-                    confidence = 0.9f,
-                ),
-                OcrLine(
-                    "LOUVIÈRE",
-                    OcrBox(100f, 158f, 260f, 222f),
+                    "CHATEAU",
+                    OcrBox(400f, 200f, 460f, 500f),
                     relativeHeight = 1f,
                     confidence = 0.9f,
+                    corners = listOf(
+                        OcrPoint(400f, 200f),
+                        OcrPoint(460f, 200f),
+                        OcrPoint(460f, 500f),
+                        OcrPoint(400f, 500f),
+                    ),
+                ),
+                OcrLine(
+                    "X",
+                    OcrBox(500f, 220f, 540f, 400f),
+                    relativeHeight = 0.6f,
+                    confidence = 0.8f,
                 ),
             ),
-            imageWidth = 400,
-            imageHeight = 600,
+            imageWidth = 1080,
+            imageHeight = 1920,
         )
-        val assembled = OcrUprightNormalizer.assembleVisualLines(ocr)
-        val louvi = assembled.lines.firstOrNull {
-            WineLabelNormalizer.fold(it.text).contains("louvi")
-        }
-        assertTrue(louvi != null, assembled.lines.map { it.text }.toString())
-        assertTrue(
-            WineLabelNormalizer.fold(louvi!!.text).contains("la") &&
-                WineLabelNormalizer.fold(louvi.text).contains("louviere"),
-            louvi.text,
+        val reading = OcrUprightNormalizer.forReading(ocr)
+        assertEquals(1080, reading.imageWidth)
+        assertEquals(1920, reading.imageHeight)
+        assertTrue(reading.lines.any { it.box!!.height > it.box!!.width })
+        assertFalse(
+            OcrUprightNormalizer.areSideBySideFragments(ocr.lines[0], ocr.lines[1]),
+            "vertically oriented neighbours must not glue as one line",
         )
     }
 
     @Test
-    fun rotatePoint_roundTrip90() {
-        val p = OcrPoint(10f, 20f)
-        val r = OcrUprightNormalizer.rotatePoint(p.x, p.y, 100f, 50f, 90)
-        val back = OcrUprightNormalizer.rotatePoint(r.x, r.y, 50f, 100f, 270)
-        assertEquals(10f, back.x, 0.01f)
-        assertEquals(20f, back.y, 0.01f)
+    fun remapBufferSpace_usesKnownBufferSize() {
+        // Buffer 1920×1080, rotation 90 → upright 1080×1920.
+        val buffer = OcrResult(
+            fullText = "A",
+            lines = listOf(
+                OcrLine("A", OcrBox(100f, 200f, 140f, 400f), 1f, 0.9f),
+            ),
+            imageWidth = 1920,
+            imageHeight = 1080,
+        )
+        val upright = OcrUprightNormalizer.remapBufferSpaceToUpright(buffer, 1920, 1080, 90)
+        assertEquals(1080, upright.imageWidth)
+        assertEquals(1920, upright.imageHeight)
+        val box = upright.lines.first().box!!
+        // 90°: (x,y) → (h-y, x) with h=1080 → left edge maps near top of upright.
+        assertTrue(box.width > 0f && box.height > 0f)
+    }
+
+    @Test
+    fun displayTexts_fieldValueOnceOnMainLine() {
+        val lines = listOf(
+            OcrLine("CHATEAU", OcrBox(100f, 100f, 200f, 140f), 0.5f, 0.9f),
+            OcrLine("LA LOUVIERE", OcrBox(100f, 150f, 300f, 220f), 1f, 0.9f),
+        )
+        val readings = mapOf(
+            StableField.DOMAIN to FieldReading(
+                status = FieldReadingStatus.TO_CONFIRM,
+                value = "Château La Louvière",
+            ),
+        )
+        val styles = ScanOverlayLinker.link(lines, readings)
+        val texts = ScanOverlayLinker.displayTexts(lines, styles, readings)
+        val cleanedCount = texts.count { WineLabelNormalizer.fold(it).contains("chateau") &&
+            WineLabelNormalizer.fold(it).contains("louviere") &&
+            it.contains(" ") }
+        assertEquals(1, cleanedCount, texts.toString())
+        assertTrue(texts.any { it == "CHATEAU" || it == "LA LOUVIERE" }, texts.toString())
     }
 }
