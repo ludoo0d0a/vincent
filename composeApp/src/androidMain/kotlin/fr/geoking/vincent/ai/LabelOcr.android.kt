@@ -59,7 +59,9 @@ internal object MlKitLabelOcr : LabelOcr {
         if (bitmap.width <= 0 || bitmap.height <= 0) return OcrResult("")
         return try {
             val result = client.process(InputImage.fromBitmap(bitmap, 0)).await()
-            toOcrResult(result, bitmap.width, bitmap.height)
+            // Same upright contract as live scan: assemble lines and quarter-turn-correct
+            // if ML Kit still returns tall strips (covers still / gallery / group-photo crops).
+            OcrUprightNormalizer.ensureUpright(toOcrResult(result, bitmap.width, bitmap.height))
         } catch (_: Exception) {
             OcrResult("")
         }

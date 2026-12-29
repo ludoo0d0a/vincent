@@ -75,8 +75,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.google.mlkit.vision.common.InputImage
+import fr.geoking.vincent.BuildConfig
 import fr.geoking.vincent.data.Settings
+import fr.geoking.vincent.getAppVersion
 import fr.geoking.vincent.theme.VincentColors
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -173,6 +174,7 @@ actual fun LabelLiveScanScreen(
     val outlineSourceRef = remember { AtomicReference(OutlineSource.NONE) }
     val captureDecisionRef = remember { AtomicReference(AutoCaptureDecision.WAIT_VALIDATION) }
     val viewPortApplied = remember { AtomicBoolean(false) }
+    val cameraBindStarted = remember { AtomicBoolean(false) }
     var cameraBound by remember { mutableStateOf(false) }
     val showDebugOverlay = Settings.developerModeEnabled && Settings.debugScanOverlay
     val debugOverlayEnabled = remember { AtomicBoolean(false) }
@@ -484,7 +486,9 @@ actual fun LabelLiveScanScreen(
                 modifier = Modifier.fillMaxSize(),
                 update = { previewView ->
                     previewViewRef.set(previewView)
-                    if (cameraBound) return@AndroidView
+                    // Overlay state updates at ~60 fps recompose this AndroidView.
+                    // Bind exactly once — re-registering listeners each frame caused flicker.
+                    if (cameraBound || !cameraBindStarted.compareAndSet(false, true)) return@AndroidView
                     val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
                     cameraProviderFuture.addListener(
                         {
@@ -677,10 +681,12 @@ actual fun LabelLiveScanScreen(
                                     cameraBound = true
                                     if (cameraError == "error") cameraError = null
                                 } else {
+                                    cameraBindStarted.set(false)
                                     cameraError = "error"
                                 }
                             } catch (e: Exception) {
                                 Log.e(TAG, "Camera bind failed: ${e.message}")
+                                cameraBindStarted.set(false)
                                 cameraError = "error"
                             }
                         },
@@ -742,13 +748,13 @@ actual fun LabelLiveScanScreen(
             ).filter { it.second.hasValue }
 
             if (topRows.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                        .background(Color.Black.copy(alpha = 0.42f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     topRows.forEach { (label, reading) ->
                         TopFieldLine(
@@ -940,27 +946,27 @@ private fun TopFieldLine(
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 20.dp)
+            .heightIn(min = 16.dp)
             .semantics(mergeDescendants = true) { contentDescription = a11y },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (reading.status == FieldReadingStatus.VALIDATED) {
-            Icon(Icons.Filled.Check, null, tint = VincentColors.Green, modifier = Modifier.size(14.dp))
-            Spacer(Modifier.width(6.dp))
+            Icon(Icons.Filled.Check, null, tint = VincentColors.Green, modifier = Modifier.size(12.dp))
+            Spacer(Modifier.width(4.dp))
         } else if (reading.status == FieldReadingStatus.TO_CONFIRM) {
-            Text("!", color = statusColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.width(6.dp))
+            Text("!", color = statusColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(4.dp))
         }
         Text(
             "$label : ${reading.value}",
             color = Color.White,
-            fontSize = 13.sp,
+            fontSize = 11.5.sp,
             fontWeight = FontWeight.W600,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Text(statusLabel, color = statusColor, fontSize = 10.sp, fontWeight = FontWeight.W700)
+        Text(statusLabel, color = statusColor, fontSize = 9.sp, fontWeight = FontWeight.W700)
     }
 }
 
@@ -1026,6 +1032,18 @@ private fun DebugScanOverlay(snapshot: ScanDebugSnapshot?, modifier: Modifier = 
         appendLine("outline=${snapshot.outlineSource} ready=${snapshot.validatedReady}")
         if (snapshot.autoCaptureDecision.isNotBlank()) {
             appendLine("capture=${snapshot.autoCaptureDecision}")
+        }
+        if (snapshot.appVersion.isNotBlank()) appendLine("app=${snapshot.appVersion}")
+        if (snapshot.sensorRotation >= 0 || snapshot.bufferWidth > 0) {
+            appendLine(
+                "sensorRot=${snapshot.sensorRotation} buf=${snapshot.bufferWidth}x${snapshot.bufferHeight} " +
+                    "crop=${snapshot.cropLeft},${snapshot.cropTop}-${snapshot.cropRight},${snapshot.cropBottom}",
+            )
+            appendLine(
+                "displayRot=${snapshot.displayRotation} ocrIn=${snapshot.ocrInputWidth}x${snapshot.ocrInputHeight} " +
+                    "medAng=${"%.1f".format(snapshot.medianLineAngleDeg)}",
+            )
+            if (snapshot.firstBoxRaw.isNotBlank()) appendLine("firstBox=${snapshot.firstBoxRaw}")
         }
         if (snapshot.mappingDebug.isNotBlank()) {
             appendLine(snapshot.mappingDebug)
@@ -1161,32 +1179,38 @@ private fun analyzeFrame(
     }
 
     val rotation = proxy.imageInfo.rotationDegrees
-    val mediaImage = proxy.image
-    if (mediaImage == null) {
-        analyzing.set(false)
-        proxy.close()
-        return
-    }
-
-    val input = try {
-        InputImage.fromMediaImage(mediaImage, rotation)
-    } catch (e: Exception) {
-        Log.w(TAG, "InputImage failed: ${e.message}")
-        analyzing.set(false)
-        proxy.close()
-        return
-    }
-
-    val w = if (rotation == 90 || rotation == 270) proxy.height else proxy.width
-    val h = if (rotation == 90 || rotation == 270) proxy.width else proxy.height
+    val uprightW = if (rotation == 90 || rotation == 270) proxy.height else proxy.width
+    val uprightH = if (rotation == 90 || rotation == 270) proxy.width else proxy.height
     val crop = proxy.cropRect
+    val displayRotation = previewViewRef.get()?.display?.rotation ?: -1
+
+    // Prefer upright bitmap OCR so boxes are in the same space as the preview.
+    // fromMediaImage + rotationDegrees was returning buffer-space geometry on
+    // play-services-mlkit-text-recognition 19.0.1 (vertical strips for horizontal text).
+    val uprightBitmap = FrameMetricsAndroid.imageProxyToUprightBitmap(proxy, maxLongSide = 1600)
 
     kotlinx.coroutines.runBlocking {
         try {
             mutex.withLock {
                 if (!liveEnabled.get() || session.isFinished || capturing.get()) return@withLock
-                val ocr = try {
-                    MlKitLabelOcr.recognizeInputImage(input, w, h)
+                var ocrInputW = uprightW
+                var ocrInputH = uprightH
+                val rawOcr = try {
+                    if (uprightBitmap != null) {
+                        ocrInputW = uprightBitmap.width
+                        ocrInputH = uprightBitmap.height
+                        MlKitLabelOcr.recognizeBitmap(uprightBitmap)
+                    } else {
+                        // Fallback only: media image path — still normalise geometry.
+                        val media = proxy.image
+                        if (media == null) {
+                            OcrResult("")
+                        } else {
+                            val input = com.google.mlkit.vision.common.InputImage
+                                .fromMediaImage(media, rotation)
+                            MlKitLabelOcr.recognizeInputImage(input, uprightW, uprightH)
+                        }
+                    }
                 } catch (e: Exception) {
                     Log.w(TAG, "OCR frame failed: ${e.message}")
                     if (e.message?.contains("model", ignoreCase = true) == true ||
@@ -1195,7 +1219,12 @@ private fun analyzeFrame(
                         onModelError()
                     }
                     OcrResult("")
+                } finally {
+                    uprightBitmap?.recycle()
                 }
+                // Scale OCR coords to full upright buffer, then ensure reading orientation.
+                val scaled = OcrUprightNormalizer.scaleToImageSize(rawOcr, uprightW, uprightH)
+                val ocr = OcrUprightNormalizer.ensureUpright(scaled)
                 val deliveredAt = System.currentTimeMillis()
                 lastOcrMs.set(deliveredAt - startedAt)
                 if (ocr.lines.isNotEmpty() || ocr.fullText.isNotBlank()) {
@@ -1233,8 +1262,8 @@ private fun analyzeFrame(
                 val outlineUpright = if (ocr.lines.isNotEmpty()) {
                     LabelOutlineDetector.detect(
                         lines = ocr.lines,
-                        imageWidth = w,
-                        imageHeight = h,
+                        imageWidth = uprightW,
+                        imageHeight = uprightH,
                         luma = yPair?.first,
                         lumaWidth = yPair?.second?.first ?: 0,
                         lumaHeight = yPair?.second?.second ?: 0,
@@ -1248,7 +1277,12 @@ private fun analyzeFrame(
                 outlineSourceRef.set(outlineUpright.source)
 
                 val sample = CaptureSteadiness.sample(outlineUpright, ocr.lines, ocr.fullText)
-                val motion = CaptureSteadiness.measure(lastMotionSample.get(), sample, w, h)
+                val motion = CaptureSteadiness.measure(
+                    lastMotionSample.get(),
+                    sample,
+                    uprightW,
+                    uprightH,
+                )
                 lastMotionSample.set(sample)
                 lastMotion.set(motion)
 
@@ -1283,18 +1317,46 @@ private fun analyzeFrame(
                     null
                 }
                 val lineTargets = ocr.lines.mapIndexed { i, line ->
+                    val style = styles.getOrElse(i) { OverlayLineStyle(OverlayLineKind.NEUTRAL) }
+                    val cleaned = style.field?.let { field ->
+                        when (field) {
+                            StableField.DOMAIN -> p.domain.value.takeIf { p.domain.hasValue }
+                            StableField.APPELLATION -> p.appellation.value.takeIf { p.appellation.hasValue }
+                            StableField.VINTAGE -> p.vintage.value.takeIf { p.vintage.hasValue }
+                            StableField.CUVEE -> p.cuvee.value.takeIf { p.cuvee.hasValue }
+                            StableField.GRAPE -> p.grape.value.takeIf { p.grape.hasValue }
+                        }
+                    }
                     OverlayLineTarget(
                         corners = mapping.mapCorners(ocrLineCorners(line)),
                         text = line.text,
-                        kind = styles.getOrElse(i) { OverlayLineStyle(OverlayLineKind.NEUTRAL) }.kind,
-                        field = styles.getOrNull(i)?.field,
+                        kind = style.kind,
+                        field = style.field,
+                        displayText = cleaned?.takeIf { it.isNotBlank() } ?: line.text,
                     )
                 }
+                val firstBox = ocr.lines.firstOrNull()?.box
                 val debug = if (debugOverlayEnabled.get()) {
                     session.debugSnapshot(
                         ocrMs = lastOcrMs.get(),
                         outlineSource = outlineUpright.source,
                         mappingDebug = mapping.debugLine(),
+                    ).copy(
+                        sensorRotation = rotation,
+                        bufferWidth = proxy.width,
+                        bufferHeight = proxy.height,
+                        cropLeft = crop.left,
+                        cropTop = crop.top,
+                        cropRight = crop.right,
+                        cropBottom = crop.bottom,
+                        displayRotation = displayRotation,
+                        ocrInputWidth = ocrInputW,
+                        ocrInputHeight = ocrInputH,
+                        medianLineAngleDeg = OcrUprightNormalizer.medianLineAngleDegrees(rawOcr.lines),
+                        firstBoxRaw = firstBox?.let {
+                            "L${it.left.toInt()},T${it.top.toInt()},R${it.right.toInt()},B${it.bottom.toInt()}"
+                        }.orEmpty(),
+                        appVersion = "${getAppVersion()} ${BuildConfig.VERSION_NAME}",
                     )
                 } else {
                     null

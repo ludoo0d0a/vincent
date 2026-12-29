@@ -51,12 +51,15 @@ object OcrFrameMerger {
  .mapNotNull { it.bestLine() }
  .sortedWith(compareBy({ it.box?.centerY ?: Float.MAX_VALUE }, { it.box?.left ?: 0f }))
 
- return OcrResult(
+ val result = OcrResult(
  fullText = mergedLines.joinToString("\n") { it.text },
  lines = mergedLines,
  imageWidth = imgW,
  imageHeight = if (imgH == 1 && frames.all { it.imageHeight == 0 }) 0 else imgH,
  )
+ // Final pass: same-band fragments with a small gap (curved bottle) join
+ // left→right even without character overlap.
+ return OcrUprightNormalizer.assembleVisualLines(result)
  }
 
  private fun sortLines(result: OcrResult): OcrResult {
@@ -86,15 +89,19 @@ object OcrFrameMerger {
  val a = clusters[i]
  val b = clusters[j]
  if (!sameBand(a, b, imgH)) continue
- val joined = tryJoin(a.bestText(), b.bestText()) ?: continue
- // Prefer horizontal order when boxes exist.
  val leftFirst = when {
  a.avgCenterX() != null && b.avgCenterX() != null ->
  a.avgCenterX()!! <= b.avgCenterX()!!
  else -> true
  }
  val (left, right) = if (leftFirst) a to b else b to a
- val ordered = tryJoin(left.bestText(), right.bestText()) ?: joined
+ val joined = tryJoin(left.bestText(), right.bestText())
+ val gapJoin = if (joined == null) {
+ tryGapJoin(left, right, imgW)
+ } else {
+ null
+ }
+ val ordered = joined ?: gapJoin ?: continue
  val keep = left
  val drop = right
  keep.mergeFrom(drop, ordered)
@@ -104,6 +111,30 @@ object OcrFrameMerger {
  }
  }
  }
+ }
+
+ /** Join neighbouring same-band short fragments with a small horizontal gap. */
+ private fun tryGapJoin(left: LineCluster, right: LineCluster, imgW: Int): String? {
+ // Gap join needs geometry: without boxes we must not invent adjacency
+ // (e.g. "DOMAINE X" + "2019" sharing a null-Y band).
+ val a = left.avgBox() ?: return null
+ val b = right.avgBox() ?: return null
+ val iou = OverlayGeometry.iou(a, b)
+ if (iou >= 0.35f) return null // stacked different lines, not a side-by-side split
+ val gap = b.left - a.right
+ val charW = max(a.height, b.height) * 0.55f
+ val maxGap = max(charW * 2.2f, imgW * 0.04f)
+ if (gap > maxGap || gap < -charW * 0.5f) return null
+ val la = left.bestText().trim()
+ val lb = right.bestText().trim()
+ if (la.isEmpty() || lb.isEmpty()) return null
+ if (WineLabelNormalizer.fold(la) == WineLabelNormalizer.fold(lb)) {
+ return if (la.length >= lb.length) la else lb
+ }
+ // Only glue short fragments (curved-label splits), never two full words
+ // that merely share a band because boxes defaulted to the same Y.
+ if (min(la.length, lb.length) > 12) return null
+ return "$la $lb".replace(Regex("""\s+"""), " ").trim()
  }
 
  /**
@@ -296,7 +327,7 @@ object OcrFrameMerger {
  return if (xs.isEmpty()) null else xs.average().toFloat()
  }
 
- private fun avgBox(): OcrBox? {
+ fun avgBox(): OcrBox? {
  val boxes = observations.mapNotNull { it.box }
  if (boxes.isEmpty()) return null
  return OcrBox(

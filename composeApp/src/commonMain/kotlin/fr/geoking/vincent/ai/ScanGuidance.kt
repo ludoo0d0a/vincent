@@ -57,12 +57,16 @@ data class FrameMetrics(
  * @param minHoldMs minimum time a hint stays visible before it can change
  */
 class ScanGuidance(
-    private val minHoldMs: Long = 900L,
+    private val minHoldMs: Long = 1100L,
     private val clock: () -> Long = { 0L },
+    /** Consecutive frames a new hint must win before replacing the current one. */
+    private val confirmFrames: Int = 3,
 ) {
     private var current: ScanHint = ScanHint.NONE
     private var sinceMs: Long = 0L
     private var turnNudgeFrames: Int = 0
+    private var pending: ScanHint = ScanHint.NONE
+    private var pendingCount: Int = 0
 
     fun hint(): ScanHint = current
 
@@ -72,6 +76,10 @@ class ScanGuidance(
      *
      * [labelCutOff] and [holdForCapture] come from the outline / auto-capture path so
      * guidance can mention the outline without colour-only meaning.
+     *
+     * Hysteresis: a new hint must win [confirmFrames] consecutive proposes **and**
+     * stay past [minHoldMs] before replacing the current message (except
+     * [ScanHint.HOLD_FOR_CAPTURE], which is immediate).
      */
     fun update(
         metrics: FrameMetrics,
@@ -81,14 +89,34 @@ class ScanGuidance(
     ): ScanHint {
         val proposed = propose(metrics, labelCutOff = labelCutOff, holdForCapture = holdForCapture)
         if (proposed == current) {
+            pending = ScanHint.NONE
+            pendingCount = 0
             if (proposed == ScanHint.TURN_SLOWLY) turnNudgeFrames++
             return current
         }
-        if (current != ScanHint.NONE && nowMs - sinceMs < minHoldMs) {
+        if (proposed == ScanHint.HOLD_FOR_CAPTURE || current == ScanHint.NONE) {
+            // First hint (or capture) applies immediately — only subsequent flips are gated.
+            current = proposed
+            sinceMs = nowMs
+            pending = ScanHint.NONE
+            pendingCount = 0
             return current
         }
-        current = proposed
-        sinceMs = nowMs
+        if (proposed == pending) {
+            pendingCount++
+        } else {
+            pending = proposed
+            pendingCount = 1
+        }
+        val heldLongEnough = nowMs - sinceMs >= minHoldMs
+        // Tests use minHoldMs=0 for instant updates; production keeps multi-frame confirm.
+        val need = if (minHoldMs <= 0L) 1 else confirmFrames
+        if (heldLongEnough && pendingCount >= need) {
+            current = proposed
+            sinceMs = nowMs
+            pending = ScanHint.NONE
+            pendingCount = 0
+        }
         return current
     }
 

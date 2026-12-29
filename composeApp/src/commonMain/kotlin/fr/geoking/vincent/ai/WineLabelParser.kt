@@ -475,15 +475,26 @@ object WineLabelParser {
         // If the prefix line is already long enough ("Domaine Tempier"), keep it.
         val words = first.trim().split(Regex("""\s+"""))
         if (words.size >= 3 && first.length >= 12) return first
-        // Incomplete: "DOMAINE DE" / "Château" → join following line when it looks like a name.
-        val next = usable.getOrNull(start + 1)?.second ?: return first
-        if (isNoiseLine(next) || isMostlyNumeric(next) || isBottlingOrLegal(next)) return first
-        if (hasDomainPrefix(next)) return first
-        if (vintageRe.matches(next.trim())) return first
-        // Avoid joining a grape-only or colour-only line.
-        val nextFold = WineLabelNormalizer.fold(next)
-        if (nextFold in setOf("rouge", "blanc", "rose", "red", "white")) return first
-        return "$first $next"
+        // Incomplete: "DOMAINE DE" / "Château" → join following name lines
+        // ("LA" then "LOUVIÈRE" on a curved bottle).
+        val parts = mutableListOf(first)
+        var i = start + 1
+        while (i < usable.size && parts.size < 4) {
+            val next = usable[i].second
+            if (isNoiseLine(next) || isMostlyNumeric(next) || isBottlingOrLegal(next)) break
+            if (hasDomainPrefix(next)) break
+            if (vintageRe.matches(next.trim())) break
+            val nextFold = WineLabelNormalizer.fold(next)
+            if (nextFold in setOf("rouge", "blanc", "rose", "red", "white")) break
+            // Stop before appellation / "Grand Vin" style lines once we have a name.
+            if (parts.size >= 2 && next.length > 18 && nextFold.contains("vin")) break
+            parts += next
+            i++
+            // Enough estate name after prefix (e.g. Château + La Louvière).
+            val joined = parts.joinToString(" ")
+            if (WineLabelNormalizer.foldWords(joined).size >= 3 && joined.length >= 14) break
+        }
+        return parts.joinToString(" ")
     }
 
     private fun pickCuvee(
@@ -506,9 +517,20 @@ object WineLabelParser {
             if (hasDomainPrefix(t)) return false
             val f = WineLabelNormalizer.fold(t)
             if (f.isBlank()) return false
-            if (domainFold.isNotBlank() && (f == domainFold || domainFold.contains(f) || f.contains(domainFold))) {
-                // Allow short distinct cuvée that is only a part of a long domain string? prefer no.
+            if (domainFold.isNotBlank()) {
+                // Truncated estate fragments ("LA LOUVI") must not become a cuvée.
                 if (f == domainFold) return false
+                if (f.length >= 4 && (domainFold.contains(f) || f.contains(domainFold))) return false
+                val dCompact = domainFold.replace(" ", "")
+                val fCompact = f.replace(" ", "")
+                if (fCompact.length >= 4 && (
+                        dCompact.contains(fCompact) ||
+                            fCompact.contains(dCompact) ||
+                            dCompact.take(6) == fCompact.take(6)
+                        )
+                ) {
+                    return false
+                }
             }
             if (appFold.isNotBlank() && f == appFold) return false
             // Exact grape name alone is not a cuvée (but "Chardo" must NOT become Chardonnay).

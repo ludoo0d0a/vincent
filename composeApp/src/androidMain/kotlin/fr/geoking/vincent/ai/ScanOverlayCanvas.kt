@@ -14,11 +14,19 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import fr.geoking.vincent.theme.VincentColors
+import kotlin.math.atan2
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import android.graphics.Paint as AndroidPaint
+import android.graphics.Rect
+import android.graphics.Typeface
 
 private val AmberConfirm = Color(0xFFFFC857)
 private val NeutralLine = Color.White.copy(alpha = 0.28f)
@@ -79,6 +87,7 @@ fun ScanOverlayCanvas(
             }
         }
 
+        val labelPlacements = ArrayList<LabelPlacement>()
         for (line in overlay.lines) {
             if (!line.visible) continue
             val fill = when (line.kind) {
@@ -92,6 +101,16 @@ fun ScanOverlayCanvas(
                 OverlayLineKind.NEUTRAL -> Color.White.copy(alpha = 0.35f * line.alpha)
             }
             val corners = line.corners
+            var minX = corners[0].x
+            var minY = corners[0].y
+            var maxX = corners[0].x
+            var maxY = corners[0].y
+            for (p in corners) {
+                minX = min(minX, p.x)
+                minY = min(minY, p.y)
+                maxX = max(maxX, p.x)
+                maxY = max(maxY, p.y)
+            }
             if (corners.size >= 4) {
                 linePath.reset()
                 linePath.moveTo(corners[0].x, corners[0].y)
@@ -106,17 +125,6 @@ fun ScanOverlayCanvas(
                     style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
                 )
             } else if (corners.size >= 2) {
-                // Degenerate: soft rounded AABB.
-                var minX = corners[0].x
-                var minY = corners[0].y
-                var maxX = corners[0].x
-                var maxY = corners[0].y
-                for (p in corners) {
-                    minX = min(minX, p.x)
-                    minY = min(minY, p.y)
-                    maxX = max(maxX, p.x)
-                    maxY = max(maxY, p.y)
-                }
                 val pad = 4.dp.toPx()
                 drawRoundRect(
                     color = fill,
@@ -132,10 +140,116 @@ fun ScanOverlayCanvas(
                     style = Stroke(width = 1.6.dp.toPx()),
                 )
             }
+            val label = line.displayText.ifBlank { line.text }.trim()
+            if (label.isNotEmpty()) {
+                labelPlacements += LabelPlacement(
+                    text = label,
+                    kind = line.kind,
+                    alpha = line.alpha,
+                    cx = (minX + maxX) / 2f,
+                    cy = (minY + maxY) / 2f,
+                    boxW = (maxX - minX).coerceAtLeast(8f),
+                    boxH = (maxY - minY).coerceAtLeast(8f),
+                    angleRad = lineAngleRad(corners),
+                )
+            }
         }
+        drawZoneLabels(labelPlacements)
 
         if (flashAlpha > 0.01f) {
             drawRect(Color.White.copy(alpha = flashAlpha.coerceIn(0f, 1f)))
+        }
+    }
+}
+
+private data class LabelPlacement(
+    val text: String,
+    val kind: OverlayLineKind,
+    val alpha: Float,
+    val cx: Float,
+    val cy: Float,
+    val boxW: Float,
+    val boxH: Float,
+    val angleRad: Float,
+)
+
+private fun lineAngleRad(corners: List<OcrPoint>): Float {
+    if (corners.size < 2) return 0f
+    var bestLen = -1f
+    var ang = 0f
+    for (i in corners.indices) {
+        val a = corners[i]
+        val b = corners[(i + 1) % corners.size]
+        val dx = b.x - a.x
+        val dy = b.y - a.y
+        val len = hypot(dx, dy)
+        if (len > bestLen) {
+            bestLen = len
+            ang = atan2(dy, dx)
+        }
+    }
+    // Keep text roughly upright (flip if upside down).
+    var a = ang
+    if (a > Math.PI.toFloat() / 2f) a -= Math.PI.toFloat()
+    if (a < -Math.PI.toFloat() / 2f) a += Math.PI.toFloat()
+    return a
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawZoneLabels(
+    placements: List<LabelPlacement>,
+) {
+    if (placements.isEmpty()) return
+    // Nudge vertically when two labels share nearly the same centre so they do not overlap.
+    val sorted = placements.sortedBy { it.cy }
+    val nudgedY = FloatArray(sorted.size) { sorted[it].cy }
+    for (i in 1 until sorted.size) {
+        val prev = nudgedY[i - 1]
+        val minGap = max(sorted[i - 1].boxH, sorted[i].boxH) * 0.85f + 6f
+        if (nudgedY[i] - prev < minGap &&
+            kotlin.math.abs(sorted[i].cx - sorted[i - 1].cx) <
+            (sorted[i].boxW + sorted[i - 1].boxW) * 0.45f
+        ) {
+            nudgedY[i] = prev + minGap
+        }
+    }
+    val textPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        textAlign = AndroidPaint.Align.CENTER
+    }
+    val bgPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG)
+    val bounds = Rect()
+    drawIntoCanvas { canvas ->
+        val native = canvas.nativeCanvas
+        for (i in sorted.indices) {
+            val p = sorted[i]
+            val color = when (p.kind) {
+                OverlayLineKind.VALIDATED -> VincentColors.Green
+                OverlayLineKind.TO_CONFIRM -> AmberConfirm
+                OverlayLineKind.NEUTRAL -> Color.White
+            }
+            val sizePx = (p.boxH * 0.72f).coerceIn(11f, 34f)
+            textPaint.textSize = sizePx
+            textPaint.color = color.copy(alpha = 0.98f * p.alpha).toArgb()
+            textPaint.getTextBounds(p.text, 0, p.text.length, bounds)
+            val padX = 6f
+            val padY = 3f
+            val tw = bounds.width().toFloat()
+            val th = bounds.height().toFloat()
+            native.save()
+            native.translate(p.cx, nudgedY[i])
+            native.rotate(Math.toDegrees(p.angleRad.toDouble()).toFloat())
+            bgPaint.color = Color.Black.copy(alpha = 0.55f * p.alpha).toArgb()
+            native.drawRoundRect(
+                -tw / 2f - padX,
+                -th / 2f - padY,
+                tw / 2f + padX,
+                th / 2f + padY,
+                6f,
+                6f,
+                bgPaint,
+            )
+            native.drawText(p.text, 0f, th / 2f - bounds.bottom, textPaint)
+            native.restore()
         }
     }
 }

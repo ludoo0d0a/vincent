@@ -27,6 +27,9 @@ data class SmoothedLine(
     val field: StableField? = null,
     val alpha: Float = 0f,
     val text: String = "",
+    val displayText: String = "",
+    /** Last time this individual line was refreshed by a detection. */
+    val lastSeenMs: Long = -1L,
 ) {
     val visible: Boolean get() = alpha > 0.02f && corners.size >= 2
 }
@@ -36,6 +39,8 @@ data class OverlayLineTarget(
     val text: String,
     val kind: OverlayLineKind,
     val field: StableField?,
+    /** Cleaned field value when linked and reliable; else [text]. Drawn on the zone. */
+    val displayText: String = text,
 )
 
 data class SmoothedOverlay(
@@ -124,12 +129,19 @@ class OverlaySmoother(
                     emptyList()
                 },
             )
-            targetOutline = aligned
-            if (displayedOutline.isEmpty()) displayedOutline = aligned
-            outlineAlpha = 1f
-            outlineSource = outline.source
-            outlineCutOff = outline.cutOff
-            lastOutlineMs = nowMs
+            // Reject hull jumps from a sudden background cluster (large centroid leap).
+            // Small label motion between detections must still be accepted.
+            val accept = displayedOutline.size < 3 ||
+                OverlayGeometry.centroidDistance(displayedOutline, aligned) <
+                OverlayGeometry.aabb(displayedOutline).let { max(it.width, it.height) * 1.25f + 120f }
+            if (accept) {
+                targetOutline = aligned
+                if (displayedOutline.isEmpty()) displayedOutline = aligned
+                outlineAlpha = 1f
+                outlineSource = outline.source
+                outlineCutOff = outline.cutOff
+                lastOutlineMs = nowMs
+            }
         }
 
         if (lines.isNotEmpty()) {
@@ -138,12 +150,19 @@ class OverlaySmoother(
                 lines.map { it.corners },
                 lines.map { it.text },
             )
-            val nextDisplayed = ArrayList<SmoothedLine>(lines.size)
+            val usedPrev = BooleanArray(displayedLines.size)
+            val nextDisplayed = ArrayList<SmoothedLine>(lines.size + displayedLines.size)
+            val nextTargets = ArrayList<OverlayLineTarget>(lines.size + displayedLines.size)
             for (i in lines.indices) {
                 val t = lines[i]
                 if (t.corners.size < 2) continue
                 val prevIdx = match[i]
-                val prev = if (prevIdx >= 0) displayedLines.getOrNull(prevIdx) else null
+                val prev = if (prevIdx >= 0) {
+                    usedPrev[prevIdx] = true
+                    displayedLines.getOrNull(prevIdx)
+                } else {
+                    null
+                }
                 val start = prev?.corners?.takeIf { it.size >= 2 } ?: t.corners
                 nextDisplayed += SmoothedLine(
                     corners = start,
@@ -151,10 +170,27 @@ class OverlaySmoother(
                     field = t.field,
                     alpha = 1f,
                     text = t.text,
+                    displayText = t.displayText.ifBlank { t.text },
+                    lastSeenMs = nowMs,
+                )
+                nextTargets += t
+            }
+            // Keep unmatched previous lines individually — they fade on their own lifetime.
+            for (pi in displayedLines.indices) {
+                if (usedPrev[pi]) continue
+                val orphan = displayedLines[pi]
+                if (!orphan.visible) continue
+                nextDisplayed += orphan
+                nextTargets += OverlayLineTarget(
+                    corners = orphan.corners,
+                    text = orphan.text,
+                    kind = orphan.kind,
+                    field = orphan.field,
+                    displayText = orphan.displayText.ifBlank { orphan.text },
                 )
             }
             displayedLines = nextDisplayed
-            targetLines = lines
+            targetLines = nextTargets
             lastLinesMs = nowMs
         }
 
@@ -177,15 +213,25 @@ class OverlaySmoother(
             displayedOutline = targetOutline
         }
 
-        // After submit(), displayedLines and targetLines share the same order.
         if (targetLines.isNotEmpty() && displayedLines.size == targetLines.size) {
             displayedLines = displayedLines.mapIndexed { i, line ->
                 val target = targetLines[i]
+                // Orphans (lastSeen in the past) hold geometry while fading.
+                val moving = line.lastSeenMs < 0L || nowMs - line.lastSeenMs <= graceMs()
                 line.copy(
-                    corners = lerpCorners(line.corners, target.corners, step),
-                    kind = target.kind,
-                    field = target.field,
-                    text = target.text,
+                    corners = if (moving) {
+                        lerpCorners(line.corners, target.corners, step)
+                    } else {
+                        line.corners
+                    },
+                    kind = if (moving) target.kind else line.kind,
+                    field = if (moving) target.field else line.field,
+                    text = if (moving) target.text else line.text,
+                    displayText = if (moving) {
+                        target.displayText.ifBlank { target.text }
+                    } else {
+                        line.displayText.ifBlank { line.text }
+                    },
                 )
             }.toMutableList()
         }
@@ -249,22 +295,29 @@ class OverlaySmoother(
                 }
             }
         }
-        if (lastLinesMs >= 0L) {
-            val age = nowMs - lastLinesMs
-            when {
-                age <= grace -> {
-                    displayedLines = displayedLines.map { it.copy(alpha = 1f) }.toMutableList()
+        // Per-line fade: each zone keeps its own lifetime so a missing OCR line
+        // does not blink every other line off.
+        if (displayedLines.isNotEmpty()) {
+            val kept = ArrayList<SmoothedLine>(displayedLines.size)
+            val keptTargets = ArrayList<OverlayLineTarget>(displayedLines.size)
+            for (i in displayedLines.indices) {
+                val line = displayedLines[i]
+                val seen = if (line.lastSeenMs >= 0L) line.lastSeenMs else lastLinesMs
+                if (seen < 0L) continue
+                val age = nowMs - seen
+                val alpha = when {
+                    holdVisible || age <= grace -> 1f
+                    age >= grace + fadeMs -> 0f
+                    else -> (1f - (age - grace).toFloat() / fadeMs.toFloat()).coerceIn(0f, 1f)
                 }
-                age >= grace + fadeMs -> {
-                    displayedLines = mutableListOf()
-                    targetLines = emptyList()
-                    lastLinesMs = -1L
-                }
-                else -> {
-                    val a = (1f - (age - grace).toFloat() / fadeMs.toFloat()).coerceIn(0f, 1f)
-                    displayedLines = displayedLines.map { it.copy(alpha = min(it.alpha, a)) }.toMutableList()
-                }
+                if (alpha <= 0.02f) continue
+                kept += line.copy(alpha = min(line.alpha, alpha).let { if (age <= grace) 1f else it })
+                val t = targetLines.getOrNull(i)
+                if (t != null) keptTargets += t
             }
+            displayedLines = kept
+            targetLines = keptTargets
+            if (kept.isEmpty()) lastLinesMs = -1L
         }
     }
 

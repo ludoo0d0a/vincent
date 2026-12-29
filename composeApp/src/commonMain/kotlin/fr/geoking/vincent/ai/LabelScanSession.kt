@@ -976,6 +976,21 @@ data class ScanDebugSnapshot(
     val mappingDebug: String = "",
     val autoCaptureDecision: String = "",
     val validatedReady: Boolean = false,
+    /** Raw ImageProxy.imageInfo.rotationDegrees. */
+    val sensorRotation: Int = -1,
+    val bufferWidth: Int = 0,
+    val bufferHeight: Int = 0,
+    val cropLeft: Int = 0,
+    val cropTop: Int = 0,
+    val cropRight: Int = 0,
+    val cropBottom: Int = 0,
+    /** Display.getRotation() ordinal (0/90/180/270 surface), or -1. */
+    val displayRotation: Int = -1,
+    val ocrInputWidth: Int = 0,
+    val ocrInputHeight: Int = 0,
+    val medianLineAngleDeg: Float = 0f,
+    val firstBoxRaw: String = "",
+    val appVersion: String = "",
 )
 
 /**
