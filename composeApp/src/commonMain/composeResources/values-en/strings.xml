@@ -420,6 +420,17 @@
     <string name="add_live_progress_vintage">Vintage</string>
     <string name="add_live_progress_cuvee">Cuvée</string>
     <string name="add_live_progress_grape">Grape</string>
+    <string name="add_live_status_searching">Searching…</string>
+    <string name="add_live_status_to_confirm">To confirm</string>
+    <string name="add_live_status_validated">Validated</string>
+    <string name="add_live_activity_analyzing">Analyzing…</string>
+    <string name="add_live_activity_no_text">No text read — frame the label</string>
+    <string name="add_live_activity_blurry">Blurry — hold steady</string>
+    <string name="add_live_activity_done">Scan complete</string>
+    <string name="settings_developer_unlocked">Developer mode enabled</string>
+    <string name="settings_section_developer">Developer</string>
+    <string name="settings_debug_scan_overlay">debug_scan_overlay</string>
+    <string name="settings_developer_disable">Turn off developer mode</string>
     <string name="add_live_hint_glare">Too much glare — tilt the bottle slightly</string>
     <string name="add_live_hint_too_far">Too far — move closer to the label</string>
     <string name="add_live_hint_too_close">Too close — move back a little</string>

@@ -27,6 +27,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -49,6 +51,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fr.geoking.vincent.FeatureFlags
+import fr.geoking.vincent.ai.DeveloperModeTapGate
 import fr.geoking.vincent.ai.GemmaModel
 import fr.geoking.vincent.ai.GemmaModelState
 import fr.geoking.vincent.data.SUPPORTED_LANGUAGES
@@ -86,6 +89,14 @@ fun SettingsScreen(
     var hfDraft by remember { mutableStateOf(Settings.huggingFaceToken) }
     var showGeminiKey by remember { mutableStateOf(false) }
     val gemmaState = if (aiEnabled) GemmaModel.state else GemmaModelState.Missing
+    val snackbar = remember { SnackbarHostState() }
+    val unlockedMsg = stringResource(Res.string.settings_developer_unlocked)
+    val tapGate = remember {
+        DeveloperModeTapGate(
+            isEnabled = { Settings.developerModeEnabled },
+            setEnabled = { Settings.setDeveloperModeEnabled(it) },
+        )
+    }
 
     if (aiEnabled && showGemmaDeleteConfirm) {
         ConfirmDeleteDialog(
@@ -155,7 +166,8 @@ fun SettingsScreen(
         )
     }
 
-    Column(Modifier.fillMaxSize().background(VincentColors.Bg).verticalScroll(rememberScrollState())) {
+    Box(Modifier.fillMaxSize().background(VincentColors.Bg)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 18.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(VincentColors.Surface2).border(1.dp, VincentColors.Border, RoundedCornerShape(12.dp)).clickable(onClick = onBack),
@@ -330,11 +342,40 @@ fun SettingsScreen(
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
 
-            Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 32.dp)
+                    .clickable {
+                        if (tapGate.onVersionTap()) {
+                            scope.launch { snackbar.showSnackbar(unlockedMsg) }
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(getAppVersion(), fontSize = 11.sp, color = VincentColors.Faint, fontWeight = FontWeight.W600)
             }
+
+            // Developer section is always last — below version/about.
+            if (Settings.developerModeEnabled) {
+                SectionHeader(stringResource(Res.string.settings_section_developer))
+                SettingsToggle(
+                    label = stringResource(Res.string.settings_debug_scan_overlay),
+                    checked = Settings.debugScanOverlay,
+                    onCheckedChange = { Settings.setDebugScanOverlay(it) },
+                )
+                Spacer(Modifier.height(8.dp))
+                SettingsLink(stringResource(Res.string.settings_developer_disable)) {
+                    Settings.setDeveloperModeEnabled(false)
+                    tapGate.resetTaps()
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+
             Spacer(Modifier.height(24.dp))
         }
+    }
+        SnackbarHost(hostState = snackbar, modifier = Modifier.align(Alignment.BottomCenter))
     }
 }
 

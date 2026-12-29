@@ -283,7 +283,12 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
             )
         }
 
-    fun seedFromBottle(b: Bottle, fields: WineLabelFields?, emptyOcr: Boolean) {
+    fun seedFromBottle(
+        b: Bottle,
+        fields: WineLabelFields?,
+        emptyOcr: Boolean,
+        reviewFieldsOverride: Set<String>? = null,
+    ) {
         val eff = aiPrice?.amountEur ?: b.price
         val placement = preservePlacementAfterScan(previous = currentPlacementSeed())
         val colorSignal = fields == null ||
@@ -318,7 +323,7 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
             placeCell = placement.placeCell,
             imageUrl = capturedLabelUri,
             photos = seedPhotos,
-            reviewFields = fields?.fieldsNeedingReview().orEmpty(),
+            reviewFields = reviewFieldsOverride ?: fields?.fieldsNeedingReview().orEmpty(),
             domainAlternatives = fields?.domain?.alternatives.orEmpty(),
             cuveeAlternatives = fields?.cuvee?.alternatives.orEmpty(),
             colorDeduced = fields?.colorHint?.deduced == true,
@@ -468,7 +473,12 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
                 aiPrice = null
                 aiError = null
                 busy = false
-                seedFromBottle(aiBottle!!, fields, emptyOcr = emptyOcr)
+                seedFromBottle(
+                    aiBottle!!,
+                    fields,
+                    emptyOcr = emptyOcr,
+                    reviewFieldsOverride = result.reviewFields.ifEmpty { null },
+                )
                 return@launch
             }
             // Prefer offline merge+parse already computed; fromText only for catalogue suggestions.
@@ -534,6 +544,7 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
                     b,
                     outcome.labelFields,
                     emptyOcr = emptyOcr || (outcome.error != null && outcome.labelFields?.hasAnySignal != true),
+                    reviewFieldsOverride = result.reviewFields.ifEmpty { null },
                 )
             }
         }

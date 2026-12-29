@@ -38,6 +38,12 @@ actual object Settings {
     private var _huggingFaceToken by mutableStateOf("")
     actual val huggingFaceToken: String get() = _huggingFaceToken
 
+    private var _developerModeEnabled by mutableStateOf(false)
+    actual val developerModeEnabled: Boolean get() = _developerModeEnabled
+
+    private var _debugScanOverlay by mutableStateOf(false)
+    actual val debugScanOverlay: Boolean get() = _debugScanOverlay
+
     fun init(context: Context) {
         systemLocale = Locale.getDefault()
         val p = context.getSharedPreferences("vincent_settings", Context.MODE_PRIVATE)
@@ -46,6 +52,8 @@ actual object Settings {
         _language = p.getString("language", "").orEmpty()
         _demoDataSeeded = p.getBoolean("demo_data_seeded", false)
         _geminiFallbackEnabled = p.getBoolean("gemini_fallback_enabled", false)
+        _developerModeEnabled = p.getBoolean("developer_mode_enabled", false)
+        _debugScanOverlay = p.getBoolean("debug_scan_overlay", false) && _developerModeEnabled
 
         securePrefs = try {
             val masterKey = MasterKey.Builder(context)
@@ -96,6 +104,20 @@ actual object Settings {
     actual fun setHuggingFaceToken(token: String) {
         _huggingFaceToken = token.trim()
         securePrefs?.edit()?.putString("huggingface_token", _huggingFaceToken)?.apply()
+    }
+
+    actual fun setDeveloperModeEnabled(enabled: Boolean) {
+        _developerModeEnabled = enabled
+        prefs?.edit()?.putBoolean("developer_mode_enabled", enabled)?.apply()
+        if (!enabled) {
+            setDebugScanOverlay(false)
+        }
+    }
+
+    actual fun setDebugScanOverlay(enabled: Boolean) {
+        val effective = enabled && _developerModeEnabled
+        _debugScanOverlay = effective
+        prefs?.edit()?.putBoolean("debug_scan_overlay", effective)?.apply()
     }
 
     /** The locale the app should currently use (forced choice or system default). */

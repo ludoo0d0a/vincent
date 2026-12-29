@@ -13,6 +13,11 @@ data class LabelLiveScanResult(
     val bestJpeg: ByteArray? = null,
     /** True when the user picked still photo / gallery instead of live multi-frame. */
     val usedFallback: Boolean = false,
+    /**
+     * Form fields to flag for review. Live multi-frame agreement clears entries;
+     * still / gallery / "Use this" with unvalidated readings keep them.
+     */
+    val reviewFields: Set<String> = emptySet(),
 )
 
 /**

@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -52,23 +53,35 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.common.InputImage
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.font.FontFamily
+import fr.geoking.vincent.data.Settings
 import fr.geoking.vincent.theme.VincentColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import vincent.composeapp.generated.resources.Res
+import vincent.composeapp.generated.resources.add_live_activity_analyzing
+import vincent.composeapp.generated.resources.add_live_activity_blurry
+import vincent.composeapp.generated.resources.add_live_activity_done
+import vincent.composeapp.generated.resources.add_live_activity_no_text
 import vincent.composeapp.generated.resources.add_live_camera_denied
 import vincent.composeapp.generated.resources.add_live_camera_error
 import vincent.composeapp.generated.resources.add_live_close
@@ -86,6 +99,9 @@ import vincent.composeapp.generated.resources.add_live_progress_cuvee
 import vincent.composeapp.generated.resources.add_live_progress_domain
 import vincent.composeapp.generated.resources.add_live_progress_grape
 import vincent.composeapp.generated.resources.add_live_progress_vintage
+import vincent.composeapp.generated.resources.add_live_status_searching
+import vincent.composeapp.generated.resources.add_live_status_to_confirm
+import vincent.composeapp.generated.resources.add_live_status_validated
 import vincent.composeapp.generated.resources.add_live_still_error
 import vincent.composeapp.generated.resources.add_live_still_photo
 import vincent.composeapp.generated.resources.add_live_use_this
@@ -96,6 +112,8 @@ import java.util.concurrent.atomic.AtomicReference
 
 private const val TAG = "LabelLiveScan"
 private const val OCR_MIN_INTERVAL_MS = 350L
+/** Brief pause so the user sees the completed / validated panel before the form. */
+private const val AUTO_FINISH_HOLD_MS = 650L
 
 @Composable
 actual fun LabelLiveScanScreen(
@@ -114,15 +132,20 @@ actual fun LabelLiveScanScreen(
     }
     var cameraError by remember { mutableStateOf<String?>(null) }
     var progress by remember { mutableStateOf(LabelScanProgress()) }
+    var debugSnapshot by remember { mutableStateOf<ScanDebugSnapshot?>(null) }
     val session = remember { LabelScanSession() }
     val analyzing = remember { AtomicBoolean(false) }
     val liveEnabled = remember { AtomicBoolean(true) }
     val emitted = remember { AtomicBoolean(false) }
     val lastOcrAt = remember { AtomicLong(0L) }
+    val lastOcrMs = remember { AtomicLong(-1L) }
     val mutex = remember { Mutex() }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val cameraProviderRef = remember { AtomicReference<ProcessCameraProvider?>(null) }
     var cameraBound by remember { mutableStateOf(false) }
+    val showDebugOverlay = Settings.developerModeEnabled && Settings.debugScanOverlay
+    val debugOverlayEnabled = remember { AtomicBoolean(false) }
+    debugOverlayEnabled.set(showDebugOverlay)
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -149,18 +172,28 @@ actual fun LabelLiveScanScreen(
         }
     }
 
-    fun emitResult(usedFallback: Boolean = false) {
+    fun emitResult(usedFallback: Boolean = false, alreadyFinished: Boolean = false) {
         if (!emitted.compareAndSet(false, true)) return
         stopLiveAnalysis()
-        val p = session.forceFinish()
+        val p = if (alreadyFinished) session.progress() else session.forceFinish()
         onResultState(
             LabelLiveScanResult(
                 ocr = session.merged,
                 fields = p.fields,
                 bestJpeg = session.bestFrameJpeg,
                 usedFallback = usedFallback,
+                reviewFields = p.reviewFields.ifEmpty { session.reviewFields() },
             ),
         )
+    }
+
+    fun emitAfterAutoFinish(p: LabelScanProgress) {
+        if (emitted.get()) return
+        scope.launch(Dispatchers.Main) {
+            progress = p
+            delay(AUTO_FINISH_HOLD_MS)
+            if (!emitted.get()) emitResult(usedFallback = false, alreadyFinished = true)
+        }
     }
 
     fun handleStillJpeg(bytes: ByteArray) {
@@ -303,11 +336,14 @@ actual fun LabelLiveScanScreen(
                                         analyzing = analyzing,
                                         liveEnabled = liveEnabled,
                                         lastOcrAt = lastOcrAt,
+                                        lastOcrMs = lastOcrMs,
                                         mutex = mutex,
-                                        onProgress = { p ->
+                                        debugOverlayEnabled = debugOverlayEnabled,
+                                        onProgress = { p, snap ->
                                             scope.launch(Dispatchers.Main) {
                                                 progress = p
-                                                if (p.finished) emitResult(usedFallback = false)
+                                                if (snap != null) debugSnapshot = snap
+                                                if (p.finished) emitAfterAutoFinish(p)
                                             }
                                         },
                                         onModelError = {
@@ -344,25 +380,78 @@ actual fun LabelLiveScanScreen(
             Box(Modifier.fillMaxSize().background(Color(0xFF1A1A20)))
         }
 
-        Row(
+        val searchingCd = stringResource(Res.string.add_live_status_searching)
+        val confirmCd = stringResource(Res.string.add_live_status_to_confirm)
+        val validatedCd = stringResource(Res.string.add_live_status_validated)
+        val domainLabel = stringResource(Res.string.add_live_progress_domain)
+        val appellationLabel = stringResource(Res.string.add_live_progress_appellation)
+        val vintageLabel = stringResource(Res.string.add_live_progress_vintage)
+        val cuveeLabel = stringResource(Res.string.add_live_progress_cuvee)
+        val grapeLabel = stringResource(Res.string.add_live_progress_grape)
+
+        Column(
             Modifier
+                .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
-            Box(
-                Modifier
-                    .size(40.dp)
-                    .background(Color.Black.copy(alpha = 0.45f), CircleShape)
-                    .semantics { contentDescription = closeCd }
-                    .clickable {
-                        stopLiveAnalysis()
-                        onDismiss()
-                    },
-                contentAlignment = Alignment.Center,
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Filled.Close, contentDescription = null, tint = Color.White)
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                        .semantics { contentDescription = closeCd }
+                        .clickable {
+                            stopLiveAnalysis()
+                            onDismiss()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = null, tint = Color.White)
+                }
+            }
+
+            val topRows = listOf(
+                domainLabel to progress.domain,
+                appellationLabel to progress.appellation,
+                vintageLabel to progress.vintage,
+                cuveeLabel to progress.cuvee,
+                grapeLabel to progress.grape,
+            ).filter { it.second.hasValue }
+
+            if (topRows.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    topRows.forEach { (label, reading) ->
+                        TopFieldLine(
+                            label = label,
+                            reading = reading,
+                            searchingCd = searchingCd,
+                            confirmCd = confirmCd,
+                            validatedCd = validatedCd,
+                        )
+                    }
+                }
+            }
+
+            if (showDebugOverlay) {
+                Spacer(Modifier.height(8.dp))
+                DebugScanOverlay(
+                    snapshot = debugSnapshot,
+                    modifier = Modifier
+                        .fillMaxWidth(0.72f)
+                        .heightIn(max = 220.dp),
+                )
             }
         }
 
@@ -382,13 +471,29 @@ actual fun LabelLiveScanScreen(
                 ScanHint.TURN_SLOWLY -> stringResource(Res.string.add_live_hint_turn_slowly)
                 ScanHint.NONE -> null
             }
-            hintText?.let {
+            val activityText = when {
+                progress.finished -> stringResource(Res.string.add_live_activity_done)
+                hintText != null -> null
+                progress.activity == ScanActivity.SKIPPED_BLURRY ->
+                    stringResource(Res.string.add_live_activity_blurry)
+                progress.activity == ScanActivity.NO_TEXT ->
+                    stringResource(Res.string.add_live_activity_no_text)
+                progress.activity == ScanActivity.ANALYZING &&
+                    progress.stableCount == 0 &&
+                    listOf(progress.domain, progress.appellation, progress.vintage, progress.cuvee, progress.grape)
+                        .none { it.hasValue } ->
+                    stringResource(Res.string.add_live_activity_analyzing)
+                else -> null
+            }
+            (hintText ?: activityText)?.let {
                 Text(
                     it,
                     color = Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.W600,
-                    modifier = Modifier.padding(bottom = 10.dp),
+                    modifier = Modifier
+                        .padding(bottom = 10.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
 
@@ -425,15 +530,16 @@ actual fun LabelLiveScanScreen(
                 )
             }
 
+            // Compact bottom indicators stay in sync with the top lines.
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                ProgressChip(stringResource(Res.string.add_live_progress_domain), progress.domain)
-                ProgressChip(stringResource(Res.string.add_live_progress_appellation), progress.appellation)
-                ProgressChip(stringResource(Res.string.add_live_progress_vintage), progress.vintage)
-                ProgressChip(stringResource(Res.string.add_live_progress_cuvee), progress.cuvee)
-                ProgressChip(stringResource(Res.string.add_live_progress_grape), progress.grape)
+                ProgressChip(domainLabel, progress.domain)
+                ProgressChip(appellationLabel, progress.appellation)
+                ProgressChip(vintageLabel, progress.vintage)
+                ProgressChip(cuveeLabel, progress.cuvee)
+                ProgressChip(grapeLabel, progress.grape)
             }
 
             Spacer(Modifier.height(12.dp))
@@ -489,30 +595,136 @@ actual fun LabelLiveScanScreen(
 }
 
 @Composable
-private fun ProgressChip(label: String, done: Boolean) {
+private fun TopFieldLine(
+    label: String,
+    reading: FieldReading,
+    searchingCd: String,
+    confirmCd: String,
+    validatedCd: String,
+) {
+    val statusLabel = when (reading.status) {
+        FieldReadingStatus.SEARCHING -> searchingCd
+        FieldReadingStatus.TO_CONFIRM -> confirmCd
+        FieldReadingStatus.VALIDATED -> validatedCd
+    }
+    val statusColor = when (reading.status) {
+        FieldReadingStatus.SEARCHING -> Color.White.copy(alpha = 0.55f)
+        FieldReadingStatus.TO_CONFIRM -> Color(0xFFFFC857)
+        FieldReadingStatus.VALIDATED -> VincentColors.Green
+    }
+    val a11y = "$label : ${reading.value}, $statusLabel"
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 20.dp)
+            .semantics(mergeDescendants = true) { contentDescription = a11y },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (reading.status == FieldReadingStatus.VALIDATED) {
+            Icon(Icons.Filled.Check, null, tint = VincentColors.Green, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(6.dp))
+        } else if (reading.status == FieldReadingStatus.TO_CONFIRM) {
+            Text("!", color = statusColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(
+            "$label : ${reading.value}",
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.W600,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(statusLabel, color = statusColor, fontSize = 10.sp, fontWeight = FontWeight.W700)
+    }
+}
+
+@Composable
+private fun ProgressChip(label: String, reading: FieldReading) {
+    val done = reading.isValidated
+    val pending = reading.hasValue && !done
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier
                 .size(22.dp)
                 .background(
-                    if (done) VincentColors.Green else Color.White.copy(alpha = 0.2f),
+                    when {
+                        done -> VincentColors.Green
+                        pending -> Color(0xFFFFC857).copy(alpha = 0.35f)
+                        else -> Color.White.copy(alpha = 0.2f)
+                    },
                     CircleShape,
                 )
-                .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                .border(
+                    1.dp,
+                    when {
+                        done -> VincentColors.Green
+                        pending -> Color(0xFFFFC857)
+                        else -> Color.White.copy(alpha = 0.35f)
+                    },
+                    CircleShape,
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            if (done) {
-                Icon(Icons.Filled.Check, contentDescription = label, tint = Color.White, modifier = Modifier.size(14.dp))
+            when {
+                done -> Icon(Icons.Filled.Check, contentDescription = label, tint = Color.White, modifier = Modifier.size(14.dp))
+                pending -> Text("!", color = Color(0xFFFFC857), fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
         Spacer(Modifier.height(4.dp))
         Text(
             label,
-            color = if (done) Color.White else Color.White.copy(alpha = 0.7f),
+            color = if (done || pending) Color.White else Color.White.copy(alpha = 0.7f),
             fontSize = 9.sp,
             fontWeight = FontWeight.W600,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+@Composable
+private fun DebugScanOverlay(snapshot: ScanDebugSnapshot?, modifier: Modifier = Modifier) {
+    val text = buildString {
+        appendLine("debug_scan_overlay")
+        if (snapshot == null) {
+            appendLine("(waiting…)")
+            return@buildString
+        }
+        appendLine("frames ok=${snapshot.framesAnalysed} skipBlur=${snapshot.framesSkippedBlurry}")
+        if (snapshot.ocrMs >= 0) appendLine("ocrMs=${snapshot.ocrMs}")
+        appendLine(
+            "sharp=${"%.2f".format(snapshot.sharpness)} bright=${"%.2f".format(snapshot.brightness)} glare=${"%.2f".format(snapshot.glare)} lines=${snapshot.lineCount}",
+        )
+        appendLine("dict=${if (snapshot.dictionaryLoaded) "loaded" else "missing"} reset=${snapshot.lastResetReason.ifBlank { "-" }}")
+        appendLine("bottleStreak=${snapshot.bottleChangeStreak}")
+        appendLine("-- ocr --")
+        snapshot.lastOcrLines.take(8).forEach { (t, c) ->
+            appendLine("${"%.2f".format(c)} $t")
+        }
+        appendLine("-- fields --")
+        snapshot.fields.forEach { (field, info) ->
+            appendLine("${field.name} ${info.status} '${info.value}'")
+            info.candidates.take(3).forEach { c ->
+                appendLine("  ${c.votes}x ${c.folded}")
+            }
+            if (info.notValidatedReason.isNotBlank()) {
+                appendLine("  why=${info.notValidatedReason}")
+            }
+        }
+    }
+    Text(
+        text,
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+            .padding(8.dp)
+            .verticalScroll(rememberScrollState()),
+        color = Color(0xFFB8F5C5),
+        fontSize = 9.sp,
+        fontFamily = FontFamily.Monospace,
+        lineHeight = 11.sp,
+    )
 }
 
 @Composable
@@ -545,8 +757,10 @@ private fun analyzeFrame(
     analyzing: AtomicBoolean,
     liveEnabled: AtomicBoolean,
     lastOcrAt: AtomicLong,
+    lastOcrMs: AtomicLong = AtomicLong(-1L),
     mutex: Mutex,
-    onProgress: (LabelScanProgress) -> Unit,
+    debugOverlayEnabled: AtomicBoolean = AtomicBoolean(false),
+    onProgress: (LabelScanProgress, ScanDebugSnapshot?) -> Unit,
     onModelError: () -> Unit,
     onOcrOk: () -> Unit,
 ) {
@@ -573,10 +787,36 @@ private fun analyzeFrame(
             priorLineCount = session.merged.lines.size,
         )
     ) {
+        val (p, snap) = kotlinx.coroutines.runBlocking {
+            mutex.withLock {
+                val progress = session.noteBlurrySkip(nowMs = now)
+                val snapshot = if (debugOverlayEnabled.get()) {
+                    session.debugSnapshot(ocrMs = lastOcrMs.get())
+                } else {
+                    null
+                }
+                progress to snapshot
+            }
+        }
+        onProgress(p, snap)
         analyzing.set(false)
         proxy.close()
         return
     }
+
+    runCatching {
+        kotlinx.coroutines.runBlocking {
+            mutex.withLock {
+                val progress = session.noteAnalyzing()
+                val snapshot = if (debugOverlayEnabled.get()) {
+                    session.debugSnapshot(ocrMs = lastOcrMs.get())
+                } else {
+                    null
+                }
+                progress to snapshot
+            }
+        }
+    }.onSuccess { (progress, snap) -> onProgress(progress, snap) }
 
     val rotation = proxy.imageInfo.rotationDegrees
     val mediaImage = proxy.image
@@ -603,6 +843,7 @@ private fun analyzeFrame(
         try {
             mutex.withLock {
                 if (!liveEnabled.get() || session.isFinished) return@withLock
+                val ocrStarted = System.currentTimeMillis()
                 val ocr = try {
                     MlKitLabelOcr.recognizeInputImage(input, w, h)
                 } catch (e: Exception) {
@@ -614,6 +855,7 @@ private fun analyzeFrame(
                     }
                     OcrResult("")
                 }
+                lastOcrMs.set(System.currentTimeMillis() - ocrStarted)
                 if (ocr.lines.isNotEmpty() || ocr.fullText.isNotBlank()) {
                     onOcrOk()
                 }
@@ -636,7 +878,12 @@ private fun analyzeFrame(
                             null
                         }
                     val p = session.acceptFrame(ocr, metrics, jpegProvider, nowMs = now)
-                    if (liveEnabled.get()) onProgress(p)
+                    val snap = if (debugOverlayEnabled.get()) {
+                        session.debugSnapshot(ocrMs = lastOcrMs.get())
+                    } else {
+                        null
+                    }
+                    if (liveEnabled.get()) onProgress(p, snap)
                 }
             }
         } finally {
