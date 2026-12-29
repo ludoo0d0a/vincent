@@ -24,6 +24,7 @@ mediapipeTasksGenai = "0.10.27"
 securityCrypto = "1.1.0-alpha06"
 osmdroid = "6.1.20"
 revenuecat = "11.11.2"
+camerax = "1.5.2"
 android-compileSdk = "37"
 android-minSdk = "26"
 android-targetSdk = "36"
@@ -68,6 +69,11 @@ androidx-security-crypto = { module = "androidx.security:security-crypto", versi
 osmdroid-android = { module = "org.osmdroid:osmdroid-android", version.ref = "osmdroid" }
 # RevenueCat Play Billing wrapper (coroutines extensions ship in the main artifact since 9+).
 revenuecat-purchases = { module = "com.revenuecat.purchases:purchases", version.ref = "revenuecat" }
+# CameraX for guided multi-frame label scan (preview + image analysis).
+androidx-camera-core = { module = "androidx.camera:camera-core", version.ref = "camerax" }
+androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
+androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
+androidx-camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }

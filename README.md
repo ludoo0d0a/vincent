@@ -130,14 +130,16 @@ The app bundles simplified macro-region polygons (`france-macro-regions.geojson`
 
 > Real priority: `OpenFoodFacts → grapeminds → Wikidata → WineMag → AiLabel` for text search merge; enrich routes by `externalSource` (grapeminds or Wikidata).
 
-> **On-device label + voice (cost cut):** label photos run **ML Kit OCR** (Play Services,
-> preloaded via `mlkit.vision.DEPENDENCIES=ocr`) then a local parser
-> (`ai/WineLabelParser`) and optional grapeminds `TEXT_SEARCH`. **Gemma** (MediaPipe
-> `.task`, downloaded from Settings) is the generative fallback. **Gemini** is optional
-> BYOK (key stored encrypted in Settings) — text/vision only when the user enables
-> fallback. JPEGs are downscaled before any vision upload. KPIs live on `AiUsage`
-> (`localParseHits`, `gemmaTextCalls`, `geminiVisionCalls`, `geminiTextCalls`,
-> `fallbackRate()`, `lastPath`).
+> **On-device label + voice (cost cut):** the Add flow opens a **guided multi-frame
+> CameraX scan** (`LabelLiveScanScreen` + `OcrFrameMerger` / `LabelScanSession`) that
+> merges ML Kit OCR lines across frames (glare / curved bottle / cut edges), with
+> still-photo and gallery fallbacks. Still photos also get a contrast-enhanced second
+> OCR pass when the first is weak. Local parse (`ai/WineLabelParser`) and optional
+> grapeminds `TEXT_SEARCH` follow. **Gemma** (MediaPipe `.task`, downloaded from Settings)
+> is the generative fallback. **Gemini** is optional BYOK (key stored encrypted in
+> Settings) — text/vision only when the user enables fallback. JPEGs are downscaled
+> before any vision upload. KPIs live on `AiUsage` (`localParseHits`, `gemmaTextCalls`,
+> `geminiVisionCalls`, `geminiTextCalls`, `fallbackRate()`, `lastPath`).
 
 > grapeminds Public API v1 — base `https://api.grapeminds.eu/public/v1`, `Accept-Language` ∈ {de,en,es,fr,it,da}.
 > Full typed client: `androidMain/.../data/GrapeMindsClient.kt` (wines, producers, regions, region insights,
