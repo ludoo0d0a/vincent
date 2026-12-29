@@ -1,9 +1,9 @@
-### WineMag archive search — Worker + D1
+### WineMag archive search â€” Worker + D1
 #
 # Requires CATALOG_DB bound on the Worker and data loaded via scripts/catalog/ingest-winemag.py
 # Same auth as grapeminds proxy: Firebase ID token + App Check.
 #
-# Environment: grapeminds — http-client.env.json (reuse proxy base URL + tokens)
+# Environment: grapeminds â€” http-client.env.json (reuse proxy base URL + tokens)
 
 ### Search catalogue archive
 GET {{baseUrl}}/v1/catalog/search?q=margaux&limit=10

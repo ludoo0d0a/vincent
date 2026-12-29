@@ -20,7 +20,7 @@ class SearchWineSuggestionsTest {
         Cellar.addBottle(
             Bottle(
                 id = "test-chateau-local",
-                domain = "Ch‚teau Test Local",
+                domain = "Ch√¢teau Test Local",
                 appellation = "Margaux",
                 color = WineColor.RED,
                 category = WineCategory.BORDEAUX,
@@ -32,8 +32,8 @@ class SearchWineSuggestionsTest {
                 alcoholLevel = 13.0,
                 cellarSpot = "A1",
                 provenance = "Bordeaux",
-                merchant = "ó",
-                purchaseDate = "ó",
+                merchant = "‚Äî",
+                purchaseDate = "‚Äî",
                 occasion = "",
                 source = AddSource.MANUAL,
                 addedLabel = "test",
@@ -48,9 +48,9 @@ class SearchWineSuggestionsTest {
 
     @Test
     fun localOnlySkipsOnlineCatalog() = runBlocking {
-        val results = searchWineSuggestions("Ch‚teau Test", includeOnlineCatalog = false)
+        val results = searchWineSuggestions("Ch√¢teau Test", includeOnlineCatalog = false)
         assertEquals(1, results.size)
-        assertEquals("Ch‚teau Test Local", results.single().domain)
+        assertEquals("Ch√¢teau Test Local", results.single().domain)
         assertTrue(results.single().bottle != null)
         assertTrue(results.none { it.externalId != null || it.externalSource != null })
     }

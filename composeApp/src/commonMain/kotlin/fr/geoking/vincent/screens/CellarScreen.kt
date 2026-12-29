@@ -247,10 +247,6 @@ fun CellarScreen(
             CompactRackHeader(
                 rack = rack,
                 onOpenRackPicker = { showRackSheet = true },
-                onAddRack = {
-                    Racks.add(emptyRack("Cave ${('A' + Racks.all.size)}", 4, 4, false))
-                    onRackIdxChange(Racks.all.lastIndex)
-                },
                 onExport = onOpenDataManagement,
                 onOpenAr = if (Features.arEnabled) {{ onOpenAr(rackIdx) }} else null,
             )
@@ -399,7 +395,6 @@ fun CellarScreen(
 private fun CompactRackHeader(
     rack: Rack,
     onOpenRackPicker: () -> Unit,
-    onAddRack: () -> Unit,
     onExport: () -> Unit,
     onOpenAr: (() -> Unit)?,
 ) {
@@ -457,7 +452,6 @@ private fun CompactRackHeader(
             if (onOpenAr != null) {
                 IconButtonBox(Icons.Filled.ViewInAr, stringResource(Res.string.ar_open), onOpenAr)
             }
-            IconButtonBox(Icons.Filled.Add, stringResource(Res.string.cellar_add_rack), onAddRack)
             IconButtonBox(Icons.Filled.FileUpload, stringResource(Res.string.import_action), onExport)
         }
     }
@@ -611,7 +605,7 @@ private fun LegendRow(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    item.label,
+                    stringResource(item.label),
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.W600,
                     color = if (on) Color.White else VincentColors.Muted,
@@ -886,7 +880,7 @@ private fun FlowWrapChips(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            item.label,
+                            stringResource(item.label),
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.W600,
                             color = if (on) Color.White else VincentColors.Muted,

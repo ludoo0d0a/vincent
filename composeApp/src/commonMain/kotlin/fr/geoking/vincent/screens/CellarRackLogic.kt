@@ -11,6 +11,18 @@ import fr.geoking.vincent.ui.rackCategoryPalette
 import fr.geoking.vincent.ui.rackPriceHue
 import fr.geoking.vincent.ui.rackVintageHue
 import fr.geoking.vincent.ui.rackYearOf
+import org.jetbrains.compose.resources.StringResource
+import vincent.composeapp.generated.resources.Res
+import vincent.composeapp.generated.resources.cellar_filter_price_25_50
+import vincent.composeapp.generated.resources.cellar_filter_price_over_50
+import vincent.composeapp.generated.resources.cellar_filter_price_up_to_25
+import vincent.composeapp.generated.resources.cellar_filter_vintage_2016_2019
+import vincent.composeapp.generated.resources.cellar_filter_vintage_before_2016
+import vincent.composeapp.generated.resources.cellar_filter_vintage_since_2020
+import vincent.composeapp.generated.resources.color_red
+import vincent.composeapp.generated.resources.color_rose
+import vincent.composeapp.generated.resources.color_sparkling
+import vincent.composeapp.generated.resources.color_white
 
 /** Filter groups shown in the Casiers filter bottom sheet. */
 enum class RackFilterSection {
@@ -27,12 +39,12 @@ enum class RackFilterSection {
 data class RackFilterDef(
     val id: String,
     val section: RackFilterSection,
-    val label: String,
+    val label: StringResource,
     val swatch: Color?,
     val test: (RackCell) -> Boolean,
 )
 
-/** Soft fill applied on top of a mode hue — must match [Cell] interiors. */
+/** Soft fill applied on top of a mode hue â€” must match [Cell] interiors. */
 internal const val RackFillLerpFraction = 0.22f
 
 fun rackFillFromHue(hue: Color): Color = lerp(Color.White, hue, RackFillLerpFraction)
@@ -40,86 +52,76 @@ fun rackFillFromHue(hue: Color): Color = lerp(Color.White, hue, RackFillLerpFrac
 /** Neutral occupied-cell fill when the view mode is Couleur (border carries wine colour). */
 val RackNeutralFill: Color = VincentColors.Surface2
 
-private fun categoryLabel(cat: WineCategory): String = when (cat) {
-    WineCategory.BORDEAUX -> "Bordeaux"
-    WineCategory.BOURGOGNE -> "Bourgogne"
-    WineCategory.RHONE -> "Rhône"
-    WineCategory.PROVENCE -> "Provence"
-    WineCategory.LOIRE -> "Loire"
-    WineCategory.CHAMPAGNE -> "Champagne"
-    WineCategory.OTHER -> "Autre"
-}
-
 /** Legend + sheet filters available on the Casiers screen. */
 fun rackFilterCatalog(): List<RackFilterDef> {
     val vintageAndPrice = listOf(
         RackFilterDef(
             id = "vintage_le_2015",
             section = RackFilterSection.VINTAGE,
-            label = "? 2015",
+            label = Res.string.cellar_filter_vintage_before_2016,
             swatch = rackFillFromHue(rackVintageHue(2010)),
             test = { (rackYearOf(it) ?: Int.MAX_VALUE) <= 2015 },
         ),
         RackFilterDef(
             id = "vintage_2016_19",
             section = RackFilterSection.VINTAGE,
-            label = "2016–19",
+            label = Res.string.cellar_filter_vintage_2016_2019,
             swatch = rackFillFromHue(rackVintageHue(2017)),
             test = { rackYearOf(it)?.let { y -> y in 2016..2019 } == true },
         ),
         RackFilterDef(
             id = "vintage_2020_plus",
             section = RackFilterSection.VINTAGE,
-            label = "2020+",
+            label = Res.string.cellar_filter_vintage_since_2020,
             swatch = rackFillFromHue(rackVintageHue(2022)),
             test = { (rackYearOf(it) ?: 0) >= 2020 },
         ),
         RackFilterDef(
             id = "price_le_25",
             section = RackFilterSection.PRICE,
-            label = "? 25 €",
+            label = Res.string.cellar_filter_price_up_to_25,
             swatch = rackFillFromHue(rackPriceHue(20)),
             test = { (it.price ?: Int.MAX_VALUE) <= 25 },
         ),
         RackFilterDef(
             id = "price_25_50",
             section = RackFilterSection.PRICE,
-            label = "25–50 €",
+            label = Res.string.cellar_filter_price_25_50,
             swatch = rackFillFromHue(rackPriceHue(40)),
             test = { it.price?.let { p -> p in 26..50 } == true },
         ),
         RackFilterDef(
             id = "price_gt_50",
             section = RackFilterSection.PRICE,
-            label = "> 50 €",
+            label = Res.string.cellar_filter_price_over_50,
             swatch = rackFillFromHue(rackPriceHue(80)),
             test = { (it.price ?: 0) > 50 },
         ),
         RackFilterDef(
             id = "color_red",
             section = RackFilterSection.COLOR,
-            label = "Rouge",
+            label = Res.string.color_red,
             swatch = null,
             test = { it.color == WineColor.RED },
         ),
         RackFilterDef(
             id = "color_white",
             section = RackFilterSection.COLOR,
-            label = "Blanc",
+            label = Res.string.color_white,
             swatch = null,
             test = { it.color == WineColor.WHITE },
         ),
         RackFilterDef(
             id = "color_rose",
             section = RackFilterSection.COLOR,
-            label = "Rosé",
+            label = Res.string.color_rose,
             swatch = null,
             test = { it.color == WineColor.ROSE },
         ),
         RackFilterDef(
             id = "color_sparkling",
             section = RackFilterSection.COLOR,
-            label = "Effervescent",
+            label = Res.string.color_sparkling,
             swatch = null,
             test = { it.color == WineColor.SPARKLING },
         ),
@@ -128,7 +130,7 @@ fun rackFilterCatalog(): List<RackFilterDef> {
         RackFilterDef(
             id = "cat_${cat.name.lowercase()}",
             section = RackFilterSection.CATEGORY,
-            label = categoryLabel(cat),
+            label = cat.label,
             swatch = rackFillFromHue(rackCategoryPalette[index % rackCategoryPalette.size]),
             test = { it.category == cat },
         )
@@ -136,7 +138,7 @@ fun rackFilterCatalog(): List<RackFilterDef> {
     return vintageAndPrice + categories
 }
 
-/** Legend pills for the active view mode (empty in Couleur — fill stays neutral). */
+/** Legend pills for the active view mode (empty in Couleur â€” fill stays neutral). */
 fun rackLegendFilters(mode: RackMode, catalog: List<RackFilterDef> = rackFilterCatalog()): List<RackFilterDef> {
     val section = when (mode) {
         RackMode.COLOR -> return emptyList()
@@ -149,7 +151,7 @@ fun rackLegendFilters(mode: RackMode, catalog: List<RackFilterDef> = rackFilterC
 
 /**
  * A cell matches when every active section has at least one matching filter
- * (OR within a section, AND across sections). No active filters ? all match.
+ * (OR within a section, AND across sections). No active filters â†’ all match.
  */
 fun cellMatchesActiveFilters(
     cell: RackCell,

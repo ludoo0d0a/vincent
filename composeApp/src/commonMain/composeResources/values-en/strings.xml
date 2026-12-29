@@ -196,6 +196,12 @@
     <string name="cellar_filter_section_price">Price</string>
     <string name="cellar_filter_section_color">Color</string>
     <string name="cellar_filter_section_category">Provenance</string>
+    <string name="cellar_filter_vintage_before_2016">Before 2016</string>
+    <string name="cellar_filter_vintage_2016_2019">2016 to 2019</string>
+    <string name="cellar_filter_vintage_since_2020">Since 2020</string>
+    <string name="cellar_filter_price_up_to_25">Up to €25</string>
+    <string name="cellar_filter_price_25_50">€25 to €50</string>
+    <string name="cellar_filter_price_over_50">Over €50</string>
     <string name="cellar_hint_color">Border = wine color</string>
     <string name="cellar_hint_price">Border = wine color • Fill = price band</string>
     <string name="cellar_hint_vintage">Border = wine color • Fill = vintage band</string>
@@ -525,7 +531,7 @@
     <string name="update_downloading">Downloading update…</string>
     <string name="update_downloading_percent">%1$d%</string>
     <string name="update_installing">Installing… The app will restart.</string>
-    <string name="update_check_up_to_date">You\'re up to date</string>
+    <string name="update_check_up_to_date">You're up to date</string>
     <string name="update_check_error_title">Update check</string>
     <string name="update_check_ok">OK</string>
     <string name="action_update">Update</string>
@@ -861,7 +867,7 @@
     <string name="valuation_by_color">By colour</string>
     <string name="valuation_by_region">By region</string>
     <string name="export_valued_title">Valued export</string>
-    <string name="export_valued_desc">CSV with each reference\'s value and a cellar summary.</string>
+    <string name="export_valued_desc">CSV with each reference's value and a cellar summary.</string>
     <string name="export_valued_button">Export valued CSV</string>
     <string name="export_valued_locked">Available with Vincent Pro: value per reference and cellar summary.</string>
 

@@ -78,9 +78,9 @@ object Grapes {
     }
 }
 
-/** Fallback when Room is empty ù mirrors [PopularGrapes] in BottleFormPickers. */
+/** Fallback when Room is empty ‚Äî mirrors [PopularGrapes] in BottleFormPickers. */
 val PopularGrapeNames = listOf(
     "Cabernet Sauvignon", "Merlot", "Pinot Noir", "Syrah", "Grenache", "Chardonnay",
     "Sauvignon Blanc", "Chenin", "Riesling", "Gamay", "Viognier", "Carignan",
-    "Mourvùdre", "Cinsault", "Semillon", "Muscat", "Malbec", "Tempranillo",
+    "Mourv√®dre", "Cinsault", "Semillon", "Muscat", "Malbec", "Tempranillo",
 )

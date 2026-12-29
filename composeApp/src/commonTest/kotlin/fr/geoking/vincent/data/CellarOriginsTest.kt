@@ -153,24 +153,24 @@ class CellarOriginsTest {
     @Test
     fun domainAndProvenanceSummaryOnAggregate() {
         Cellar.bottles.add(
-            sample(id = "d1", appellation = "Margaux", provenance = "Margaux, FR", domain = "Ch‚teau A", quantity = 1),
+            sample(id = "d1", appellation = "Margaux", provenance = "Margaux, FR", domain = "Ch√¢teau A", quantity = 1),
         )
         Cellar.bottles.add(
-            sample(id = "d2", appellation = "Margaux", provenance = "Haut-MÈdoc", domain = "Ch‚teau B", quantity = 2),
+            sample(id = "d2", appellation = "Margaux", provenance = "Haut-M√©doc", domain = "Ch√¢teau B", quantity = 2),
         )
         Cellar.bottles.add(
-            sample(id = "d3", appellation = "Margaux", provenance = "Margaux, FR", domain = "Ch‚teau A", quantity = 1),
+            sample(id = "d3", appellation = "Margaux", provenance = "Margaux, FR", domain = "Ch√¢teau A", quantity = 1),
         )
 
         val agg = CellarOrigins.aggregate().single()
         assertEquals(4, agg.bottleCount)
         assertEquals(2, agg.domainCount)
-        assertEquals(listOf("Ch‚teau A", "Ch‚teau B"), agg.domains)
-        assertEquals(setOf("Haut-MÈdoc", "Margaux, FR"), agg.provenances.toSet())
+        assertEquals(listOf("Ch√¢teau A", "Ch√¢teau B"), agg.domains)
+        assertEquals(setOf("Haut-M√©doc", "Margaux, FR"), agg.provenances.toSet())
 
         val byDomain = agg.bottlesByDomain()
         assertEquals(2, byDomain.size)
-        assertEquals(2, byDomain.first { it.first == "Ch‚teau A" }.second.size)
+        assertEquals(2, byDomain.first { it.first == "Ch√¢teau A" }.second.size)
     }
 
     @Test

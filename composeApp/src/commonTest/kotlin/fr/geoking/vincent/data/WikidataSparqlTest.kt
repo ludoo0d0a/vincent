@@ -39,7 +39,7 @@ class WikidataSparqlTest {
 
     @Test
     fun escapeLiteralEscapesQuotes() {
-        assertEquals("""Ch‚teau \"Margaux\"""", WikidataSparql.escapeLiteral("""Ch‚teau "Margaux""""))
+        assertEquals("""Ch√¢teau \"Margaux\"""", WikidataSparql.escapeLiteral("""Ch√¢teau "Margaux""""))
     }
 
     @Test
@@ -56,7 +56,7 @@ class WikidataSparqlTest {
         val results = WikidataSparql.parseSearchResults(fixture("wikidata-search-margaux.json"))
         assertEquals(1, results.size)
         val hit = results.first()
-        assertEquals("Ch‚teau Margaux", hit.name)
+        assertEquals("Ch√¢teau Margaux", hit.name)
         assertEquals("Q531", hit.externalId)
         assertEquals(WikidataSparql.PROVIDER_ID, hit.externalSource)
         assertEquals(WikidataSparql.DISPLAY_NAME, hit.source)
@@ -64,14 +64,14 @@ class WikidataSparqlTest {
             "https://commons.wikimedia.org/wiki/Special:FilePath/Chateau%20Margaux.jpg",
             hit.imageUrl,
         )
-        assertEquals("domaine viticole ‡ Margaux", hit.region)
+        assertEquals("domaine viticole √† Margaux", hit.region)
     }
 
     @Test
     fun parseEnrichmentCollectsGrapes() {
         val enr = WikidataSparql.parseEnrichment(fixture("wikidata-enrich-q531.json"))
         assertNotNull(enr)
-        assertEquals("domaine viticole ‡ Margaux", enr.description)
+        assertEquals("domaine viticole √† Margaux", enr.description)
         assertEquals("France", enr.country)
         assertEquals("Margaux", enr.regionName)
         assertEquals(listOf("Cabernet sauvignon", "Merlot"), enr.grapes)
@@ -85,7 +85,7 @@ class WikidataSparqlTest {
         assertEquals("wd-Q202386", regions[0].id)
         assertEquals("Bordeaux", regions[0].name)
         assertEquals("France", regions[0].country)
-        assertEquals("rÈgion viticole", regions[0].description)
+        assertEquals("r√©gion viticole", regions[0].description)
         assertEquals("Bourgogne", regions[1].name)
     }
 

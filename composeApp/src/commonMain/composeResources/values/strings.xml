@@ -205,6 +205,12 @@
     <string name="cellar_filter_section_price">Prix</string>
     <string name="cellar_filter_section_color">Couleur</string>
     <string name="cellar_filter_section_category">Provenance</string>
+    <string name="cellar_filter_vintage_before_2016">Avant 2016</string>
+    <string name="cellar_filter_vintage_2016_2019">2016 à 2019</string>
+    <string name="cellar_filter_vintage_since_2020">Depuis 2020</string>
+    <string name="cellar_filter_price_up_to_25">Jusqu'à 25 €</string>
+    <string name="cellar_filter_price_25_50">25 à 50 €</string>
+    <string name="cellar_filter_price_over_50">Plus de 50 €</string>
     <string name="cellar_hint_color">Contour = couleur du vin</string>
     <string name="cellar_hint_price">Contour = couleur du vin • Fond = tranche de prix</string>
     <string name="cellar_hint_vintage">Contour = couleur du vin • Fond = tranche de millésime</string>
@@ -567,7 +573,7 @@
     <string name="settings_gemini_key_clear">Effacer</string>
     <string name="settings_insert_demo_data">Insérer les données de démo</string>
     <string name="settings_insert_demo_data_confirm_title">Insérer les données de démo ?</string>
-    <string name="settings_insert_demo_data_confirm_message">Cette action va ajouter des casiers et des bouteilles d\'exemple à votre cave.</string>
+    <string name="settings_insert_demo_data_confirm_message">Cette action va ajouter des casiers et des bouteilles d'exemple à votre cave.</string>
     <string name="settings_insert_demo_data_success_title">Données insérées</string>
     <string name="settings_insert_demo_data_success_message">Les données de démo ont été insérées avec succès dans votre cave.</string>
 
@@ -602,10 +608,10 @@
     <string name="vincent_backup_import_button">Choisir un fichier</string>
     <string name="vincent_backup_export_button">Exporter la sauvegarde</string>
     <string name="vincent_backup_export_summary">%1$d bouteilles · %2$d casiers · %3$d dégustations · %4$d producteurs · %5$d fournisseurs · %6$d régions</string>
-    <string name="vincent_backup_import_mode_title">Mode d\'import</string>
+    <string name="vincent_backup_import_mode_title">Mode d'import</string>
     <string name="vincent_backup_import_mode_merge">Fusionner avec les données existantes</string>
     <string name="vincent_backup_import_mode_replace">Remplacer toutes les données</string>
-    <string name="vincent_backup_import_mode_replace_warning">Toutes les données locales seront supprimées avant l\'import.</string>
+    <string name="vincent_backup_import_mode_replace_warning">Toutes les données locales seront supprimées avant l'import.</string>
     <string name="vincent_backup_import_confirm">Importer</string>
     <string name="vincent_backup_import_success">Importé : %1$d bouteilles, %2$d casiers, %3$d dégustations, %4$d photos restaurées.</string>
     <string name="vincent_backup_import_error">Fichier non reconnu ou sauvegarde invalide.</string>
@@ -613,7 +619,7 @@
     <string name="vincent_backup_export_canceled">Export annulé.</string>
     <string name="data_management_section_maintenance">Maintenance</string>
     <string name="data_management_demo_button">Importer la démo</string>
-    <string name="data_management_demo_desc">Ajoute des casiers et bouteilles d\'exemple pour tester l\'app.</string>
+    <string name="data_management_demo_desc">Ajoute des casiers et bouteilles d'exemple pour tester l'app.</string>
     <string name="data_management_demo_confirm">Importer</string>
     <string name="data_management_reset_button">Réinitialiser la base</string>
     <string name="data_management_reset_desc">Supprime toutes les données locales : vins, casiers, dégustations, producteurs, fournisseurs, régions, cépages et appellations. Utile pour tester les imports.</string>
@@ -875,7 +881,7 @@
     <string name="paywall_subscribe">Continuer</string>
     <string name="paywall_prices_fallback_hint">Prix indicatifs, achats momentanément indisponibles.</string>
     <string name="paywall_renewal_notice">Les abonnements se renouvellent automatiquement et sont résiliables à tout moment depuis Google Play.</string>
-    <string name="paywall_legal">Conditions d\'utilisation et confidentialité</string>
+    <string name="paywall_legal">Conditions d'utilisation et confidentialité</string>
     <string name="pro_cta_action">Voir Pro</string>
     <string name="pro_cta_valuation">Valorisation avancée</string>
     <string name="pro_cta_valuation_desc">Valeur par région et par couleur, prix médian avec Vincent Pro.</string>

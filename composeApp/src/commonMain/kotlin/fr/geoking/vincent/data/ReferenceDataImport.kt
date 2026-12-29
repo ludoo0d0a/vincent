@@ -93,7 +93,7 @@ object ReferenceDataImport {
     private fun normalizeGrapeColor(raw: String): String = when (raw.lowercase().trim()) {
         "red", "rouge", "r", "noir" -> "red"
         "white", "blanc", "w", "b" -> "white"
-        "rose", "rosé", "pink" -> "rose"
+        "rose", "rosÃ©", "pink" -> "rose"
         else -> raw.lowercase().trim()
     }
 }

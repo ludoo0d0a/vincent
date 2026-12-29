@@ -11,7 +11,7 @@ import org.json.JSONObject
 
 /**
  * Thin MediaPipe wrapper around on-device Gemma. One engine at a time;
- * [generateJson] extracts the first `{…}` block from the model reply.
+ * [generateJson] extracts the first `{â€¦}` block from the model reply.
  */
 object GemmaLlm {
     private const val TAG = "VincentGemma"
@@ -80,7 +80,7 @@ object GemmaLlm {
     private fun extractJson(raw: String?): JSONObject? {
         if (raw.isNullOrBlank()) return null
         val trimmed = raw.trim()
-        // Prefer fenced ```json … ``` then first {…} span.
+        // Prefer fenced ```json â€¦ ``` then first {â€¦} span.
         val fenced = Regex("```(?:json)?\\s*([\\s\\S]*?)```", RegexOption.IGNORE_CASE)
             .find(trimmed)?.groupValues?.getOrNull(1)?.trim()
         val candidate = fenced ?: trimmed

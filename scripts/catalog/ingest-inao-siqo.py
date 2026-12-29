@@ -22,11 +22,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "scripts" / "catalog" / "out" / "appellations-fr.json"
 
-# Resource page — update URL if data.gouv publishes a new CSV attachment.
+# Resource page â€” update URL if data.gouv publishes a new CSV attachment.
 SIQO_DATASET_PAGE = "https://www.data.gouv.fr/api/1/datasets/referentiel-des-produits-sous-signe-officiel-didentification-de-la-qualite-et-de-lorigine-siqo/"
 
 WINE_KEYWORDS = re.compile(
-    r"\b(vin|wine|vitic|champagne|crémant|cremant|mousseux|liquoreux|muté|mute)\b",
+    r"\b(vin|wine|vitic|champagne|crÃ©mant|cremant|mousseux|liquoreux|mutÃ©|mute)\b",
     re.I,
 )
 
@@ -67,8 +67,8 @@ def parse_csv(text: str) -> list[dict]:
         if not name:
             continue
         sign = (row.get("signe") or row.get("Signe") or row.get("type") or "").strip()
-        category = (row.get("categorie") or row.get("Catégorie") or row.get("famille") or "").strip()
-        dept = (row.get("departement") or row.get("Département") or row.get("dt") or "").strip()
+        category = (row.get("categorie") or row.get("CatÃ©gorie") or row.get("famille") or "").strip()
+        dept = (row.get("departement") or row.get("DÃ©partement") or row.get("dt") or "").strip()
         inao_id_raw = row.get("id") or row.get("id_app") or row.get("identifiant") or "0"
         try:
             inao_id = int(str(inao_id_raw).strip() or "0")

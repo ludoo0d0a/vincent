@@ -58,6 +58,9 @@ jobs:
           fi
           bash geoking-ci/scripts/write-google-services.sh composeApp/google-services.json
 
+      - name: UTF-8 encoding check
+        run: bash scripts/check-utf8.sh
+
       - name: Unit tests and debug APK
         env:
           GK_TOOLS: ${{ github.workspace }}/geoking-tools

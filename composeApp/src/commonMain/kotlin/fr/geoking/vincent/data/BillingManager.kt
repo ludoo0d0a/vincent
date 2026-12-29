@@ -36,7 +36,7 @@ object ProEntitlementManager : BillingManager({ Features.monetizationEnabled })
 
 /**
  * Owns Vincent Pro entitlement state. Without a [BillingBackend] (blank API key)
- * the app stays fully unrestricted and never throws — safe to ship before
+ * the app stays fully unrestricted and never throws â€” safe to ship before
  * RevenueCat is configured. Caps and Pro gates activate only once a backend
  * is attached while monetization remains enabled.
  */
