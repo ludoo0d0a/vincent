@@ -66,10 +66,12 @@ import fr.geoking.vincent.model.BottlePhotoKind
 import fr.geoking.vincent.model.SugarLevel
 import fr.geoking.vincent.model.WineCategory
 import fr.geoking.vincent.model.WineColor
-import fr.geoking.vincent.model.effectiveDrinkFrom
-import fr.geoking.vincent.model.effectiveDrinkNow
-import fr.geoking.vincent.model.effectiveDrinkTo
-import fr.geoking.vincent.model.hasDrinkWindow
+import fr.geoking.vincent.data.effectiveDrinkFrom
+import fr.geoking.vincent.data.effectiveDrinkNow
+import fr.geoking.vincent.data.effectiveDrinkTo
+import fr.geoking.vincent.data.effectivePeakFrom
+import fr.geoking.vincent.data.effectivePeakTo
+import fr.geoking.vincent.data.hasDrinkWindow
 import fr.geoking.vincent.model.photo
 import fr.geoking.vincent.model.thumbnailUri
 import fr.geoking.vincent.model.wineCategoryFromText
@@ -385,6 +387,8 @@ fun BottleEditScreen(
                                     from = draft.effectiveDrinkFrom(),
                                     to = draft.effectiveDrinkTo(),
                                     now = draft.effectiveDrinkNow(getCurrentYear()),
+                                    peakFrom = draft.effectivePeakFrom(),
+                                    peakTo = draft.effectivePeakTo(),
                                 )
                             }
                             if (draft.maturity.isNotBlank()) {

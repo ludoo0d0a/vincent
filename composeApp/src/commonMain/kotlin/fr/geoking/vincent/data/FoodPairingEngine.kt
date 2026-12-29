@@ -5,7 +5,6 @@ import fr.geoking.vincent.model.Bottle
 import fr.geoking.vincent.model.SugarLevel
 import fr.geoking.vincent.model.WineCategory
 import fr.geoking.vincent.model.WineColor
-import fr.geoking.vincent.model.agingStatus
 
 /**
  * Deterministic, 100 % offline food ? wine pairing engine.
@@ -310,7 +309,12 @@ object FoodPairingEngine {
             )
         }.sortedWith(
             compareByDescending<BottleMatch> { it.bottle.quantity > 0 }
-                .thenByDescending { it.bottle.agingStatus(currentYear) == AgingStatus.DRINK_NOW }
+                .thenByDescending {
+                    when (it.bottle.agingStatus(currentYear)) {
+                        AgingStatus.AT_PEAK, AgingStatus.DRINK_SOON, AgingStatus.READY -> true
+                        else -> false
+                    }
+                }
                 .thenByDescending { it.score }
                 .thenByDescending { it.bottle.favorite }
                 .thenByDescending { it.bottle.rating },
@@ -601,7 +605,10 @@ object FoodPairingEngine {
                 if (token in haystack) s += 15
             }
             if (bottle.quantity > 0) s += 5
-            if (bottle.agingStatus(currentYear) == AgingStatus.DRINK_NOW) s += 5
+            when (bottle.agingStatus(currentYear)) {
+                AgingStatus.AT_PEAK, AgingStatus.DRINK_SOON, AgingStatus.READY -> s += 5
+                else -> Unit
+            }
             return s
         }
 
@@ -630,10 +637,11 @@ object FoodPairingEngine {
         // Soft cellar preference signals (also used as tie-breakers in sort)
         if (bottle.quantity > 0) score += 8
         when (bottle.agingStatus(currentYear)) {
-            AgingStatus.DRINK_NOW -> score += 12
-            AgingStatus.OVERDUE -> score += 4
-            AgingStatus.TO_KEEP -> score -= 2
-            AgingStatus.MUST_KEEP -> score -= 6
+            AgingStatus.AT_PEAK -> score += 14
+            AgingStatus.DRINK_SOON -> score += 12
+            AgingStatus.READY -> score += 10
+            AgingStatus.PAST -> score += 4
+            AgingStatus.TOO_YOUNG -> score -= 6
             null -> Unit
         }
         if (bottle.favorite) score += 3

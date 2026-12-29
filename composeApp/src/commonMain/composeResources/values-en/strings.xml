@@ -698,6 +698,27 @@
     <string name="ai_error_quota_daily">Daily limit reached (%1$d scans). Resets tomorrow.</string>
     <string name="ai_error_quota_burst">Too many requests at once — wait a few seconds.</string>
     <string name="ai_error_quota_global">AI service is busy — please try again later.</string>
+    <string name="aging_too_young">Too young</string>
+    <string name="aging_ready">Ready to drink</string>
+    <string name="aging_at_peak">At its peak</string>
+    <string name="aging_drink_soon">Drink soon</string>
+    <string name="aging_past">Past its window</string>
+    <string name="aging_estimate_label">Estimate</string>
+    <string name="aging_timeline_from">From</string>
+    <string name="aging_timeline_peak">Peak</string>
+    <string name="aging_timeline_to">Until</string>
+    <string name="aging_timeline_now">Today</string>
+    <string name="aging_potential_years">%1$d years aging</string>
+    <string name="dashboard_open_soon_title">Open soon</string>
+    <string name="dashboard_open_soon_subtitle">Peak and end of window</string>
+    <string name="dashboard_open_soon_action">View</string>
+    <string name="dashboard_aging_counts_title">Aging status</string>
+    <string name="open_soon_title">Open soon</string>
+    <string name="open_soon_subtitle">Bottles at peak or near the end of their window</string>
+    <string name="open_soon_empty">No bottles to open right now</string>
+    <string name="open_soon_section_urgent">Open now</string>
+    <string name="open_soon_section_past">Past window</string>
+    <string name="open_soon_back">Back</string>
 
     <!-- AR cellar -->
     <string name="ar_open">AR view</string>

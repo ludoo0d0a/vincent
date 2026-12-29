@@ -5,7 +5,6 @@ import fr.geoking.vincent.model.AgingStatus
 import fr.geoking.vincent.model.Bottle
 import fr.geoking.vincent.model.WineCategory
 import fr.geoking.vincent.model.WineColor
-import fr.geoking.vincent.model.agingStatus
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -39,7 +38,7 @@ class CellarReadyToDrinkTest {
                 quantity = 2,
             ),
         )
-        assertEquals(AgingStatus.MUST_KEEP, Cellar.bottles[0].agingStatus(2026))
+        assertEquals(AgingStatus.TOO_YOUNG, Cellar.bottles[0].agingStatus(2026))
         assertEquals(0, Cellar.readyToDrink(2026))
     }
 
@@ -80,8 +79,9 @@ class CellarReadyToDrinkTest {
         Cellar.bottles.add(
             bottle(id = "overdue", drinkFrom = 2018, drinkTo = 2022, quantity = 2),
         )
+        // NM vintage + no user years → no invented window
         Cellar.bottles.add(
-            bottle(id = "no-window", drinkFrom = 0, drinkTo = 0, quantity = 4),
+            bottle(id = "no-window", drinkFrom = 0, drinkTo = 0, quantity = 4, vintage = "NM"),
         )
         assertEquals(0, Cellar.readyToDrink(2026))
     }
@@ -92,13 +92,14 @@ class CellarReadyToDrinkTest {
         drinkTo: Int,
         drinkNow: Float = 0.5f,
         quantity: Int = 1,
+        vintage: String = "2020",
     ) = Bottle(
         id = id,
         domain = id,
         appellation = "Test",
         color = WineColor.RED,
         category = WineCategory.BORDEAUX,
-        vintage = "2020",
+        vintage = vintage,
         price = 10,
         quantity = quantity,
         rating = 0.0,

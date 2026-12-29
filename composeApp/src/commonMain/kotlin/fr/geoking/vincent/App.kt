@@ -82,6 +82,7 @@ import fr.geoking.vincent.screens.ProducersScreen
 import fr.geoking.vincent.screens.RackEditScreen
 import fr.geoking.vincent.screens.SuppliersScreen
 import fr.geoking.vincent.screens.WineGuideScreen
+import fr.geoking.vincent.screens.OpenSoonScreen
 import fr.geoking.vincent.debug.HttpDebugBar
 import fr.geoking.vincent.debug.initHttpDebug
 import fr.geoking.vincent.theme.VincentColors
@@ -127,6 +128,8 @@ private sealed interface Dest {
     data object FoodPairings : Dest
     /** Offline wine basics (cépages & appellations). */
     data object WineGuide : Dest
+    /** Bottles at peak or near the end of their drinking window. */
+    data object OpenSoon : Dest
 }
 
 @Composable
@@ -207,6 +210,7 @@ fun App() = VincentTheme {
                     },
                     onOpenFoodPairings = { stack.add(Dest.FoodPairings) },
                     onOpenWineGuide = { stack.add(Dest.WineGuide) },
+                    onOpenSoon = { stack.add(Dest.OpenSoon) },
                     onOpenDataManagement = { stack.add(Dest.DataManagement) },
                     onOpenAr = {
                         if (FeatureFlags.AR_ENABLED) stack.add(Dest.Ar(it))
@@ -371,6 +375,10 @@ fun App() = VincentTheme {
                     onOpenBottle = { stack.add(Dest.Detail(it)) },
                 )
                 Dest.WineGuide -> WineGuideScreen(onBack = ::pop)
+                Dest.OpenSoon -> OpenSoonScreen(
+                    onBack = ::pop,
+                    onOpenBottle = { stack.add(Dest.Detail(it)) },
+                )
             }
           }
           }
@@ -460,6 +468,7 @@ private fun MainScaffold(
     onOpenOriginsMap: () -> Unit,
     onOpenFoodPairings: () -> Unit,
     onOpenWineGuide: () -> Unit,
+    onOpenSoon: () -> Unit,
     onOpenDataManagement: () -> Unit,
     onOpenAr: (Int) -> Unit,
     onEditRack: (Int) -> Unit,
@@ -510,6 +519,7 @@ private fun MainScaffold(
                 onOpenOriginsMap = onOpenOriginsMap,
                 onOpenFoodPairings = onOpenFoodPairings,
                 onOpenWineGuide = onOpenWineGuide,
+                onOpenSoon = onOpenSoon,
             )
             Tab.CELLAR -> CellarScreen(
                 content,

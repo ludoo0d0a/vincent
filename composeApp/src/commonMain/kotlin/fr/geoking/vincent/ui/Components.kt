@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -44,8 +45,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.stringResource
 import vincent.composeapp.generated.resources.Res
+import vincent.composeapp.generated.resources.aging_estimate_label
+import vincent.composeapp.generated.resources.aging_timeline_from
+import vincent.composeapp.generated.resources.aging_timeline_now
+import vincent.composeapp.generated.resources.aging_timeline_peak
+import vincent.composeapp.generated.resources.aging_timeline_to
 import vincent.composeapp.generated.resources.cellar_action_cancel
 import vincent.composeapp.generated.resources.cellar_edit_delete
+import fr.geoking.vincent.model.AgingStatus
 import fr.geoking.vincent.model.Bottle
 import fr.geoking.vincent.model.WineColor
 import fr.geoking.vincent.model.thumbnailUri
@@ -288,12 +295,13 @@ fun DrinkPeakBar(
     to: Int,
     now: Float,
     modifier: Modifier = Modifier,
+    peakFrom: Int = (from + to) / 2,
+    peakTo: Int = peakFrom,
 ) {
     if (to <= 0) return
-    val best = (from + to) / 2
+    val peakLabel = if (peakFrom == peakTo) "$peakFrom" else "$peakFrom–$peakTo"
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        // Meilleure année (milieu de la fenêtre) mise en avant en vert.
-        Text("$best", style = MonoNumber, fontSize = 12.sp, fontWeight = FontWeight.W800, color = VincentColors.Green)
+        Text(peakLabel, style = MonoNumber, fontSize = 12.sp, fontWeight = FontWeight.W800, color = VincentColors.Green)
         Spacer(Modifier.height(3.dp))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("$from", style = MonoNumber, fontSize = 10.sp, color = VincentColors.Muted)
@@ -315,6 +323,86 @@ fun DrinkPeakBar(
             }
             Text("$to", style = MonoNumber, fontSize = 10.sp, color = VincentColors.Muted)
         }
+    }
+}
+
+/** Status chip: colour + text (never colour alone). Soft-wraps on narrow widths. */
+@Composable
+fun AgingStatusChip(
+    status: AgingStatus,
+    modifier: Modifier = Modifier,
+    estimated: Boolean = false,
+) {
+    val bg = status.color.copy(alpha = 0.14f)
+    Surface(
+        color = bg,
+        contentColor = status.color,
+        shape = RoundedCornerShape(8.dp),
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .padding(end = 6.dp)
+                    .size(7.dp)
+                    .background(status.color, CircleShape),
+            )
+            Text(
+                text = buildString {
+                    append(stringResource(status.label))
+                    if (estimated) {
+                        append(" · ")
+                        append(stringResource(Res.string.aging_estimate_label))
+                    }
+                },
+                fontSize = 11.sp,
+                fontWeight = FontWeight.W700,
+                maxLines = 2,
+                overflow = TextOverflow.Clip,
+            )
+        }
+    }
+}
+
+/**
+ * Simple timeline for the drink window: from · peak · to, with the current year.
+ */
+@Composable
+fun DrinkWindowTimeline(
+    from: Int,
+    peakFrom: Int,
+    peakTo: Int,
+    to: Int,
+    currentYear: Int,
+    modifier: Modifier = Modifier,
+) {
+    val peakLabel = if (peakFrom == peakTo) "$peakFrom" else "$peakFrom–$peakTo"
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        TimelineRow(stringResource(Res.string.aging_timeline_from), "$from")
+        TimelineRow(stringResource(Res.string.aging_timeline_peak), peakLabel)
+        TimelineRow(stringResource(Res.string.aging_timeline_to), "$to")
+        TimelineRow(stringResource(Res.string.aging_timeline_now), "$currentYear", highlight = true)
+    }
+}
+
+@Composable
+private fun TimelineRow(label: String, value: String, highlight: Boolean = false) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, fontSize = 12.sp, color = VincentColors.Muted, modifier = Modifier.weight(1f))
+        Text(
+            value,
+            style = MonoNumber,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.W700,
+            color = if (highlight) VincentColors.Accent else VincentColors.Fg,
+        )
     }
 }
 
