@@ -66,7 +66,10 @@ import vincent.composeapp.generated.resources.*
 import fr.geoking.vincent.data.Cellar
 import fr.geoking.vincent.data.CsvFormat
 import fr.geoking.vincent.data.Racks
+import fr.geoking.vincent.data.agingStatus
+import fr.geoking.vincent.data.drinkWindow
 import fr.geoking.vincent.data.rememberCsvImport
+import fr.geoking.vincent.getCurrentYear
 import fr.geoking.vincent.model.Bottle
 import fr.geoking.vincent.model.matchingBottle
 import fr.geoking.vincent.model.RackCell
@@ -74,6 +77,7 @@ import fr.geoking.vincent.model.WineCategory
 import fr.geoking.vincent.model.WineColor
 import fr.geoking.vincent.theme.MonoNumber
 import fr.geoking.vincent.theme.VincentColors
+import fr.geoking.vincent.ui.AgingStatusChip
 import fr.geoking.vincent.ui.BottleThumb
 import fr.geoking.vincent.ui.RackGridView
 import fr.geoking.vincent.ui.RackSelectorTabs
@@ -478,6 +482,10 @@ fun BottleCard(b: Bottle, modifier: Modifier = Modifier, onClick: () -> Unit) {
         Spacer(Modifier.height(9.dp))
         Text(b.domain, fontSize = 12.5.sp, fontWeight = FontWeight.W700, color = VincentColors.Fg)
         Text("${b.appellation} · ${b.vintage}", fontSize = 10.5.sp, color = VincentColors.Muted)
+        b.agingStatus(getCurrentYear())?.let { status ->
+            Spacer(Modifier.height(6.dp))
+            AgingStatusChip(status = status, estimated = b.drinkWindow()?.isEstimate == true)
+        }
         Spacer(Modifier.height(9.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("${b.price} €", style = MonoNumber, color = VincentColors.Fg)
@@ -524,7 +532,15 @@ private fun BottleRow(b: Bottle, onClick: () -> Unit) {
             }
             Text("${b.appellation} · ${b.vintage}", fontSize = 11.sp, color = VincentColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(3.dp))
-            Stars(b.rating)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Stars(b.rating)
+                b.agingStatus(getCurrentYear())?.let { status ->
+                    AgingStatusChip(status = status, estimated = b.drinkWindow()?.isEstimate == true)
+                }
+            }
         }
         Spacer(Modifier.width(10.dp))
         Column(horizontalAlignment = Alignment.End) {

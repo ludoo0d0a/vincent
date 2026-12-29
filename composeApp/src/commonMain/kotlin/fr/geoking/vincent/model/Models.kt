@@ -30,12 +30,22 @@ enum class WineCategory(val short: String, val label: StringResource) {
     OTHER("AU", Res.string.cat_other);
 }
 
-/** The four aging status labels shown on the bottle detail. */
+/**
+ * Five aging statuses for a resolved drinking window.
+ * Boundaries live in [fr.geoking.vincent.data.DrinkWindowResolver.status].
+ * Each value has a distinct colour **and** label (never colour alone).
+ */
 enum class AgingStatus(val label: StringResource, val color: Color) {
-    MUST_KEEP(Res.string.aging_must_keep, Color(0xFF9B2F2C)),     // Red
-    TO_KEEP(Res.string.aging_to_keep, Color(0xFFD69A3C)),       // Amber
-    DRINK_NOW(Res.string.aging_drink_now, Color(0xFF3E9A68)),    // Green
-    OVERDUE(Res.string.aging_overdue, Color(0xFF6E707A));        // Muted
+    /** Before the drinking window opens. */
+    TOO_YOUNG(Res.string.aging_too_young, Color(0xFF5B6B9A)),
+    /** In window, before the peak (apogée). */
+    READY(Res.string.aging_ready, Color(0xFF3E9A68)),
+    /** Within the peak / apogée range. */
+    AT_PEAK(Res.string.aging_at_peak, Color(0xFF7E2230)),
+    /** After peak, still within the window — open soon. */
+    DRINK_SOON(Res.string.aging_drink_soon, Color(0xFFD69A3C)),
+    /** Past the end of the drinking window. */
+    PAST(Res.string.aging_past, Color(0xFF6E707A));
 }
 
 /** Wine sugar levels (residual sugar). */
@@ -122,43 +132,6 @@ fun Bottle.withPhoto(kind: BottlePhotoKind, uri: String?): Bottle = when (kind) 
 
 /** Best photo to show as a list thumbnail: étiquette → bouteille → dos. */
 fun Bottle.thumbnailUri(): String? = photoLabel ?: photoBottle ?: photoBack
-
-/** Start of the drink window — explicit years or vintage + half the aging potential. */
-fun Bottle.effectiveDrinkFrom(): Int {
-    val v = vintage.toIntOrNull()
-    return if (drinkFrom > 0) drinkFrom else v?.plus(agingPotential / 2) ?: 0
-}
-
-/** End of the drink window — explicit years or vintage + full aging potential. */
-fun Bottle.effectiveDrinkTo(): Int {
-    val v = vintage.toIntOrNull()
-    return if (drinkTo > 0) drinkTo else v?.plus(agingPotential) ?: 0
-}
-
-/** 0..1 position of [currentYear] within the effective drink window. */
-fun Bottle.effectiveDrinkNow(currentYear: Int): Float {
-    val from = effectiveDrinkFrom()
-    val to = effectiveDrinkTo()
-    if (to <= from) return drinkNow
-    return ((currentYear - from).toFloat() / (to - from)).coerceIn(0f, 1f)
-}
-
-fun Bottle.hasDrinkWindow(): Boolean = effectiveDrinkTo() > 0
-
-/** Deduces the aging status from the drink window or vintage + potential. */
-fun Bottle.agingStatus(currentYear: Int): AgingStatus? {
-    val effectiveDrinkFrom = effectiveDrinkFrom()
-    val effectiveDrinkTo = effectiveDrinkTo()
-    if (effectiveDrinkTo > 0) {
-        return when {
-            currentYear > effectiveDrinkTo -> AgingStatus.OVERDUE
-            currentYear >= effectiveDrinkFrom -> AgingStatus.DRINK_NOW
-            currentYear >= effectiveDrinkFrom - 2 -> AgingStatus.TO_KEEP
-            else -> AgingStatus.MUST_KEEP
-        }
-    }
-    return null
-}
 
 /**
  * Link a rack cell to a cellar bottle: prefer [RackCell.bottleId] (PLOC IdVin),

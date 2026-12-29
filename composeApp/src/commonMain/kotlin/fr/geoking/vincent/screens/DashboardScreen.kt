@@ -37,8 +37,11 @@ import fr.geoking.vincent.FeatureFlags
 import fr.geoking.vincent.data.Cellar
 import fr.geoking.vincent.data.CellarValuation
 import fr.geoking.vincent.data.CellarOrigins
+import fr.geoking.vincent.getCurrentYear
+import fr.geoking.vincent.model.AgingStatus
 import fr.geoking.vincent.model.WineColor
 import fr.geoking.vincent.theme.VincentColors
+import fr.geoking.vincent.ui.AgingStatusChip
 import fr.geoking.vincent.ui.BrandAvatar
 import fr.geoking.vincent.ui.RecentRow
 import fr.geoking.vincent.ui.ScreenHeader
@@ -57,6 +60,7 @@ fun DashboardScreen(
     onOpenOriginsMap: () -> Unit,
     onOpenFoodPairings: () -> Unit = {},
     onOpenWineGuide: () -> Unit,
+    onOpenSoon: () -> Unit = {},
 ) {
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         ScreenHeader(
@@ -72,6 +76,9 @@ fun DashboardScreen(
                 MiniStat(stringResource(Res.string.avg_price), "${Cellar.averagePrice()} €", Modifier.weight(1f))
                 MiniStat(stringResource(Res.string.this_month), "+${Cellar.addedThisMonth}", Modifier.weight(1f), suffix = stringResource(Res.string.additions))
             }
+            SectionHeader(stringResource(Res.string.dashboard_aging_counts_title))
+            AgingCountsCard(onOpenSoon = onOpenSoon)
+            OpenSoonCard(onClick = onOpenSoon)
             SectionHeader(stringResource(Res.string.breakdown_by_color), stringResource(Res.string.details))
             BreakdownCard()
             PairingsCard(onClick = onOpenFoodPairings)
@@ -191,6 +198,79 @@ private fun ValuationBar(label: String, value: Int, total: Int, color: Color) {
         }
         Box(Modifier.fillMaxWidth().padding(top = 3.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(VincentColors.Surface2)) {
             Box(Modifier.fillMaxWidth(ratio.coerceIn(0f, 1f)).height(5.dp).background(color))
+        }
+    }
+}
+
+@Composable
+private fun AgingCountsCard(onOpenSoon: () -> Unit) {
+    val counts = Cellar.agingStatusCounts(getCurrentYear())
+    VCard(Modifier.fillMaxWidth().clickable(onClick = onOpenSoon)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            AgingStatus.entries.forEach { status ->
+                val n = counts[status] ?: 0
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AgingStatusChip(status = status, modifier = Modifier.weight(1f, fill = false))
+                    Text(
+                        "$n",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.W700,
+                        color = VincentColors.Fg,
+                        modifier = Modifier.padding(start = 10.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OpenSoonCard(onClick: () -> Unit) {
+    val urgent = Cellar.toOpenSoon().sumOf { it.quantity }
+    val past = Cellar.pastWindow().sumOf { it.quantity }
+    VCard(Modifier.fillMaxWidth().padding(top = 10.dp).clickable(onClick = onClick)) {
+        Row(
+            Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(Res.string.dashboard_open_soon_title),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.W700,
+                    color = VincentColors.Fg,
+                )
+                Text(
+                    stringResource(Res.string.dashboard_open_soon_subtitle),
+                    fontSize = 11.sp,
+                    color = VincentColors.Muted,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+                if (urgent > 0 || past > 0) {
+                    Text(
+                        buildString {
+                            if (urgent > 0) append("$urgent")
+                            if (urgent > 0 && past > 0) append(" · ")
+                            if (past > 0) append("$past")
+                        },
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.W600,
+                        color = VincentColors.Accent,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+            Text(
+                stringResource(Res.string.dashboard_open_soon_action),
+                fontSize = 11.sp,
+                color = VincentColors.Accent,
+                fontWeight = FontWeight.W600,
+            )
         }
     }
 }

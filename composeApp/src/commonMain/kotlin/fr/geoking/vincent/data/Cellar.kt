@@ -11,7 +11,6 @@ import fr.geoking.vincent.model.BottlePhotoKind
 import fr.geoking.vincent.model.ColorBreakdown
 import fr.geoking.vincent.model.SampleData
 import fr.geoking.vincent.model.WineColor
-import fr.geoking.vincent.model.agingStatus
 import fr.geoking.vincent.model.withPhoto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -97,14 +96,29 @@ object Cellar {
     fun estimatedValue(): Int = bottles.sumOf { it.price * it.quantity }
     fun averagePrice(): Int = estimatedValue() / totalBottles().coerceAtLeast(1)
     /**
-     * Bottles currently in their drink window (aging status [AgingStatus.DRINK_NOW]),
+     * Bottles currently in their drink window (READY / AT_PEAK / DRINK_SOON),
      * counted by quantity. Uses the live calendar year rather than the stale
      * stored [Bottle.drinkNow] snapshot (which is often a default 0.5f).
      */
     fun readyToDrink(currentYear: Int = getCurrentYear()): Int =
         bottles.sumOf { b ->
-            if (b.agingStatus(currentYear) == AgingStatus.DRINK_NOW) b.quantity else 0
+            when (b.agingStatus(currentYear)) {
+                AgingStatus.READY, AgingStatus.AT_PEAK, AgingStatus.DRINK_SOON -> b.quantity
+                else -> 0
+            }
         }
+
+    /** In-stock quantity counts for each [AgingStatus]. */
+    fun agingStatusCounts(currentYear: Int = getCurrentYear()): Map<AgingStatus, Int> =
+        fr.geoking.vincent.data.agingStatusCounts(bottles.toList(), currentYear)
+
+    /** In-stock bottles at peak or near end of window, most urgent first. */
+    fun toOpenSoon(currentYear: Int = getCurrentYear()): List<Bottle> =
+        bottlesToOpenSoon(bottles.toList(), currentYear)
+
+    /** In-stock bottles past their drinking window. */
+    fun pastWindow(currentYear: Int = getCurrentYear()): List<Bottle> =
+        bottlesPastWindow(bottles.toList(), currentYear)
 
     fun breakdown(): List<ColorBreakdown> {
         val total = totalBottles().coerceAtLeast(1)

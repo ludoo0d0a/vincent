@@ -75,10 +75,14 @@ import fr.geoking.vincent.data.bottleQuickBuyLinks
 import fr.geoking.vincent.data.rememberLabelImageSaver
 import fr.geoking.vincent.model.Bottle
 import fr.geoking.vincent.model.BottlePhotoKind
-import fr.geoking.vincent.model.effectiveDrinkFrom
-import fr.geoking.vincent.model.effectiveDrinkNow
-import fr.geoking.vincent.model.effectiveDrinkTo
-import fr.geoking.vincent.model.hasDrinkWindow
+import fr.geoking.vincent.data.drinkWindow
+import fr.geoking.vincent.data.agingStatus
+import fr.geoking.vincent.data.effectiveDrinkFrom
+import fr.geoking.vincent.data.effectiveDrinkNow
+import fr.geoking.vincent.data.effectiveDrinkTo
+import fr.geoking.vincent.data.effectivePeakFrom
+import fr.geoking.vincent.data.effectivePeakTo
+import fr.geoking.vincent.data.hasDrinkWindow
 import fr.geoking.vincent.model.photo
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
@@ -88,8 +92,10 @@ import fr.geoking.vincent.theme.VincentColors
 import fr.geoking.vincent.ui.rememberBottleCapGate
 import fr.geoking.vincent.ui.BottlePhotosRow
 import fr.geoking.vincent.ui.BottleThumb
+import fr.geoking.vincent.ui.AgingStatusChip
 import fr.geoking.vincent.ui.ColorTag
 import fr.geoking.vincent.ui.DrinkPeakBar
+import fr.geoking.vincent.ui.DrinkWindowTimeline
 import fr.geoking.vincent.ui.Stars
 import fr.geoking.vincent.ui.VCard
 
@@ -190,6 +196,13 @@ fun BottleDetailScreen(
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f).padding(bottom = 4.dp)) {
                 ColorTag(live.color, label = "${stringResource(live.color.label)} · ${stringResource(live.category.label)}")
+                live.agingStatus(getCurrentYear())?.let { status ->
+                    Spacer(Modifier.height(6.dp))
+                    AgingStatusChip(
+                        status = status,
+                        estimated = live.drinkWindow()?.isEstimate == true,
+                    )
+                }
                 Spacer(Modifier.height(7.dp))
                 val title = listOfNotNull(live.domain.takeIf { it.isNotBlank() }, live.vintage.takeIf { it != "NM" }).joinToString(" ")
                 Text(title.ifBlank { stringResource(Res.string.add_default_domain) }, fontSize = 20.sp, fontWeight = FontWeight.W800, color = VincentColors.Fg)
@@ -511,16 +524,38 @@ fun BottleDetailScreen(
             }
 
             if (live.hasDrinkWindow() || live.maturity.isNotBlank()) {
+                val year = getCurrentYear()
+                val window = live.drinkWindow()
                 val drinkFrom = live.effectiveDrinkFrom()
                 val drinkTo = live.effectiveDrinkTo()
-                val drinkNow = live.effectiveDrinkNow(getCurrentYear())
+                val peakFrom = live.effectivePeakFrom()
+                val peakTo = live.effectivePeakTo()
+                val drinkNow = live.effectiveDrinkNow(year)
+                val status = live.agingStatus(year)
                 Section(stringResource(Res.string.detail_drink_peak)) {
+                    if (status != null) {
+                        AgingStatusChip(
+                            status = status,
+                            estimated = window?.isEstimate == true,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
                     if (live.hasDrinkWindow()) {
                         DrinkPeakBar(
                             from = drinkFrom,
                             to = drinkTo,
                             now = drinkNow,
-                            modifier = Modifier.padding(top = 6.dp),
+                            peakFrom = peakFrom,
+                            peakTo = peakTo,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        DrinkWindowTimeline(
+                            from = drinkFrom,
+                            peakFrom = peakFrom,
+                            peakTo = peakTo,
+                            to = drinkTo,
+                            currentYear = year,
+                            modifier = Modifier.padding(top = 10.dp),
                         )
                     }
                     Text(live.tastingNotes.ifBlank { stringResource(Res.string.detail_no_notes) }, fontSize = 12.sp, color = VincentColors.Muted, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp))
