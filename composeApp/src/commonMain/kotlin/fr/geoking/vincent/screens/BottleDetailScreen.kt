@@ -3,10 +3,11 @@ package fr.geoking.vincent.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -136,16 +137,17 @@ fun BottleDetailScreen(
     val compareLinks = remember(live.domain, live.vintage, live.appellation) { bottlePriceCompareLinks(live) }
     val quickBuyLinks = remember(live.domain, live.vintage, live.appellation) { bottleQuickBuyLinks(live) }
     val partnerLinks = remember(compareLinks) {
-        compareLinks.filter { link ->
-            PriceRetailer.entries.any { it.label == link.label && it.role == PriceRetailerRole.PARTNER }
-        }
+        compareLinks
+            .filter { it.retailer.role == PriceRetailerRole.PARTNER }
+            .sortedByDescending { it.retailer.priority }
     }
     val comparatorLinks = remember(compareLinks) {
-        compareLinks.filter { link ->
-            PriceRetailer.entries.any { it.label == link.label && it.role == PriceRetailerRole.COMPARATOR }
-        }
+        compareLinks
+            .filter { it.retailer.role == PriceRetailerRole.COMPARATOR }
+            .sortedByDescending { it.retailer.priority }
     }
     var showRestockSheet by remember { mutableStateOf(false) }
+    var partnersExpanded by remember { mutableStateOf(false) }
     val needsRestock = qty <= 1 && quickBuyLinks.isNotEmpty()
 
     if (showRestockSheet && quickBuyLinks.isNotEmpty()) {
@@ -320,7 +322,27 @@ fun BottleDetailScreen(
                             fontWeight = FontWeight.W700,
                             color = VincentColors.Muted,
                         )
-                        RetailerChipRow(partnerLinks) { uriHandler.openUri(it) }
+                        val visiblePartners = if (partnersExpanded) {
+                            partnerLinks
+                        } else {
+                            partnerLinks.take(PriceRetailer.PARTNER_PREVIEW_COUNT)
+                        }
+                        RetailerChipFlow(visiblePartners) { uriHandler.openUri(it) }
+                        if (partnerLinks.size > PriceRetailer.PARTNER_PREVIEW_COUNT) {
+                            Text(
+                                if (partnersExpanded) {
+                                    stringResource(Res.string.detail_partners_see_less)
+                                } else {
+                                    stringResource(Res.string.detail_partners_see_more)
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.W700,
+                                color = VincentColors.Accent,
+                                modifier = Modifier
+                                    .clickable { partnersExpanded = !partnersExpanded }
+                                    .padding(vertical = 2.dp),
+                            )
+                        }
                     }
 
                     if ((aiEnabled && searcher != null) || comparatorLinks.isNotEmpty()) {
@@ -330,47 +352,44 @@ fun BottleDetailScreen(
                             fontWeight = FontWeight.W700,
                             color = VincentColors.Muted,
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (aiEnabled && searcher != null) {
-                                OutlinedButton(
-                                    onClick = {
-                                        searchResults = emptyList()
-                                        scope.launch {
-                                            searcher.search(live)
-                                                .onStart { searching = true }
-                                                .onCompletion { searching = false }
-                                                .collect { res ->
-                                                    searchResults = searchResults + res
-                                                }
+                        RetailerChipFlow(
+                            links = comparatorLinks,
+                            leading = {
+                                if (aiEnabled && searcher != null) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            searchResults = emptyList()
+                                            scope.launch {
+                                                searcher.search(live)
+                                                    .onStart { searching = true }
+                                                    .onCompletion { searching = false }
+                                                    .collect { res ->
+                                                        searchResults = searchResults + res
+                                                    }
+                                            }
+                                        },
+                                        modifier = Modifier.height(34.dp),
+                                        enabled = !searching,
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = VincentColors.Accent),
+                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                    ) {
+                                        if (searching) {
+                                            androidx.compose.material3.CircularProgressIndicator(
+                                                Modifier.size(14.dp),
+                                                strokeWidth = 2.dp,
+                                                color = VincentColors.Accent,
+                                            )
+                                        } else {
+                                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp))
                                         }
-                                    },
-                                    modifier = Modifier.height(34.dp),
-                                    enabled = !searching,
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = VincentColors.Accent),
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                                ) {
-                                    if (searching) {
-                                        androidx.compose.material3.CircularProgressIndicator(
-                                            Modifier.size(14.dp),
-                                            strokeWidth = 2.dp,
-                                            color = VincentColors.Accent,
-                                        )
-                                    } else {
-                                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(stringResource(Res.string.detail_price_auto), fontSize = 11.sp, fontWeight = FontWeight.W700)
                                     }
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(stringResource(Res.string.detail_price_auto), fontSize = 11.sp, fontWeight = FontWeight.W700)
                                 }
-                            }
-                            comparatorLinks.forEach { link ->
-                                RetailerChip(link) { uriHandler.openUri(link.url) }
-                            }
-                        }
+                            },
+                            onOpen = { uriHandler.openUri(it) },
+                        )
                     }
 
                     if (aiEnabled && (searching || searchResults.isNotEmpty())) {
@@ -616,13 +635,19 @@ private fun RestockBanner(quantity: Int, onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RetailerChipRow(links: List<PriceCompareLink>, onOpen: (String) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+private fun RetailerChipFlow(
+    links: List<PriceCompareLink>,
+    leading: @Composable () -> Unit = {},
+    onOpen: (String) -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        leading()
         links.forEach { link -> RetailerChip(link) { onOpen(link.url) } }
     }
 }
@@ -631,14 +656,36 @@ private fun RetailerChipRow(links: List<PriceCompareLink>, onOpen: (String) -> U
 private fun RetailerChip(link: PriceCompareLink, onClick: () -> Unit) {
     OutlinedButton(
         onClick = onClick,
-        modifier = Modifier.height(34.dp),
+        // Wrap labels fully — no ellipsis at ~360dp phone width.
         shape = RoundedCornerShape(10.dp),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = VincentColors.Accent),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp),
     ) {
-        Text(link.label, fontSize = 11.sp, fontWeight = FontWeight.W700, color = VincentColors.Accent)
-        Spacer(Modifier.width(4.dp))
-        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = VincentColors.Accent, modifier = Modifier.size(12.dp))
+        Column(horizontalAlignment = Alignment.Start) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    link.label,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.W700,
+                    color = VincentColors.Accent,
+                    softWrap = true,
+                )
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    Icons.AutoMirrored.Filled.OpenInNew,
+                    contentDescription = null,
+                    tint = VincentColors.Accent,
+                    modifier = Modifier.size(12.dp),
+                )
+            }
+            if (link.affiliated) {
+                Text(
+                    stringResource(Res.string.detail_affiliate_disclosure),
+                    fontSize = 9.sp,
+                    color = VincentColors.Muted,
+                )
+            }
+        }
     }
 }
 
@@ -650,6 +697,9 @@ private fun QuickBuyPartnerSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var expanded by remember { mutableStateOf(false) }
+    val previewCount = PriceRetailer.PARTNER_PREVIEW_COUNT
+    val visible = if (expanded) links else links.take(previewCount)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -670,7 +720,7 @@ private fun QuickBuyPartnerSheet(
                 color = VincentColors.Fg,
             )
             Spacer(Modifier.height(8.dp))
-            links.forEach { link ->
+            visible.forEach { link ->
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -686,13 +736,22 @@ private fun QuickBuyPartnerSheet(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(12.dp))
-                    Text(
-                        link.label,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.W700,
-                        color = VincentColors.Fg,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            link.label,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.W700,
+                            color = VincentColors.Fg,
+                            softWrap = true,
+                        )
+                        if (link.affiliated) {
+                            Text(
+                                stringResource(Res.string.detail_affiliate_disclosure),
+                                fontSize = 10.sp,
+                                color = VincentColors.Muted,
+                            )
+                        }
+                    }
                     Icon(
                         Icons.AutoMirrored.Filled.OpenInNew,
                         contentDescription = null,
@@ -701,6 +760,21 @@ private fun QuickBuyPartnerSheet(
                     )
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(VincentColors.Border))
+            }
+            if (links.size > previewCount) {
+                Text(
+                    if (expanded) {
+                        stringResource(Res.string.detail_partners_see_less)
+                    } else {
+                        stringResource(Res.string.detail_partners_see_more)
+                    },
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.W700,
+                    color = VincentColors.Accent,
+                    modifier = Modifier
+                        .clickable { expanded = !expanded }
+                        .padding(vertical = 10.dp),
+                )
             }
         }
     }

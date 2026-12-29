@@ -111,9 +111,12 @@
     <string name="detail_value">Valeur</string>
     <string name="detail_spot">Casier</string>
     <string name="detail_compare_prices">Achat rapide &amp; comparateurs</string>
-    <string name="detail_compare_desc">Cavistes partenaires (Nicolas, Vinatis, Lavinia, Millésima, iDealwine) et comparateurs (Vivino, Wine-Searcher) — Vincent ne collecte ni ne stocke ces prix.</string>
+    <string name="detail_compare_desc">Cavistes partenaires (V and B, 1jour1vin, Nicolas, Vinatis…) et comparateurs (Vivino, Wine-Searcher) — Vincent ne collecte ni ne stocke ces prix.</string>
     <string name="detail_partners_label">Cavistes partenaires</string>
     <string name="detail_comparators_label">Comparateurs</string>
+    <string name="detail_partners_see_more">Voir plus</string>
+    <string name="detail_partners_see_less">Voir moins</string>
+    <string name="detail_affiliate_disclosure">Lien affilié</string>
     <string name="detail_restock_cta">Racheter cette bouteille</string>
     <string name="detail_restock_hint_empty">Stock épuisé — retrouvez-la chez un caviste partenaire.</string>
     <string name="detail_restock_hint_last">Dernière bouteille — anticipez le réassort.</string>
