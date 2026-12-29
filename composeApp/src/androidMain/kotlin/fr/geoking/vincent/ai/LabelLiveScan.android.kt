@@ -3,6 +3,7 @@ package fr.geoking.vincent.ai
 import android.Manifest
 import android.content.pm.PackageManager
 import android.util.Log
+import android.util.Size
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -10,6 +11,8 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
@@ -87,6 +90,7 @@ import vincent.composeapp.generated.resources.add_live_use_this
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 private const val TAG = "LabelLiveScan"
 private const val OCR_MIN_INTERVAL_MS = 350L
@@ -110,9 +114,12 @@ actual fun LabelLiveScanScreen(
     var progress by remember { mutableStateOf(LabelScanProgress()) }
     val session = remember { LabelScanSession() }
     val analyzing = remember { AtomicBoolean(false) }
+    val liveEnabled = remember { AtomicBoolean(true) }
+    val emitted = remember { AtomicBoolean(false) }
     val lastOcrAt = remember { AtomicLong(0L) }
     val mutex = remember { Mutex() }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+    val cameraProviderRef = remember { AtomicReference<ProcessCameraProvider?>(null) }
     var cameraBound by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -120,6 +127,7 @@ actual fun LabelLiveScanScreen(
     ) { granted ->
         permissionGranted = granted
         if (!granted) cameraError = "denied"
+        else if (cameraError == "denied") cameraError = null
     }
 
     LaunchedEffect(Unit) {
@@ -129,7 +137,13 @@ actual fun LabelLiveScanScreen(
         }
     }
 
+    fun stopLiveAnalysis() {
+        liveEnabled.set(false)
+    }
+
     fun emitResult(usedFallback: Boolean = false) {
+        if (!emitted.compareAndSet(false, true)) return
+        stopLiveAnalysis()
         val p = session.forceFinish()
         onResultState(
             LabelLiveScanResult(
@@ -142,11 +156,15 @@ actual fun LabelLiveScanScreen(
     }
 
     fun handleStillJpeg(bytes: ByteArray) {
+        // Stop live frames first so they cannot merge into / auto-finish over the still.
+        stopLiveAnalysis()
+        if (emitted.get()) return
         scope.launch(Dispatchers.IO) {
             WineLabelDictionary.load()
             val first = labelOcr().recognize(bytes)
             val ocr = labelOcr().recognizeWithEnhancement(bytes, first)
             withContext(Dispatchers.Main) {
+                if (emitted.get()) return@withContext
                 session.reset()
                 session.acceptStill(ocr, bytes)
                 emitResult(usedFallback = true)
@@ -159,6 +177,7 @@ actual fun LabelLiveScanScreen(
         ActivityResultContracts.GetContent(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        stopLiveAnalysis()
         scope.launch(Dispatchers.IO) {
             try {
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
@@ -170,18 +189,34 @@ actual fun LabelLiveScanScreen(
         }
     }
 
-    BackHandler { onDismiss() }
+    BackHandler {
+        stopLiveAnalysis()
+        onDismiss()
+    }
 
     DisposableEffect(Unit) {
         onDispose {
-            try {
-                ProcessCameraProvider.getInstance(context).get().unbindAll()
-            } catch (_: Exception) {
-                // Provider may not be ready yet.
-            }
-            analysisExecutor.shutdown()
-            session.reset()
-            cameraBound = false
+            // Flip flags synchronously; unbind camera without blocking this thread on Future.get().
+            stopLiveAnalysis()
+            analyzing.set(true)
+            val mainExecutor = ContextCompat.getMainExecutor(context)
+            val future = ProcessCameraProvider.getInstance(context)
+            future.addListener(
+                {
+                    try {
+                        val provider = cameraProviderRef.get() ?: if (future.isDone) future.get() else null
+                        provider?.unbindAll()
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Camera unbind on dispose: ${e.message}")
+                    } finally {
+                        cameraProviderRef.set(null)
+                        analysisExecutor.shutdown()
+                        session.reset()
+                        cameraBound = false
+                    }
+                },
+                mainExecutor,
+            )
         }
     }
 
@@ -212,18 +247,29 @@ actual fun LabelLiveScanScreen(
                         {
                             try {
                                 val cameraProvider = cameraProviderFuture.get()
+                                cameraProviderRef.set(cameraProvider)
                                 val preview = Preview.Builder().build().also {
                                     it.surfaceProvider = previewView.surfaceProvider
                                 }
+                                val resolutionSelector = ResolutionSelector.Builder()
+                                    .setResolutionStrategy(
+                                        ResolutionStrategy(
+                                            Size(1920, 1080),
+                                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
+                                        ),
+                                    )
+                                    .build()
                                 val analysis = ImageAnalysis.Builder()
                                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                                     .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
+                                    .setResolutionSelector(resolutionSelector)
                                     .build()
                                 analysis.setAnalyzer(analysisExecutor) { proxy ->
                                     analyzeFrame(
                                         proxy = proxy,
                                         session = session,
                                         analyzing = analyzing,
+                                        liveEnabled = liveEnabled,
                                         lastOcrAt = lastOcrAt,
                                         mutex = mutex,
                                         onProgress = { p ->
@@ -237,6 +283,11 @@ actual fun LabelLiveScanScreen(
                                                 cameraError = "model"
                                             }
                                         },
+                                        onOcrOk = {
+                                            scope.launch(Dispatchers.Main) {
+                                                if (cameraError == "model") cameraError = null
+                                            }
+                                        },
                                     )
                                 }
                                 cameraProvider.unbindAll()
@@ -247,7 +298,7 @@ actual fun LabelLiveScanScreen(
                                     analysis,
                                 )
                                 cameraBound = true
-                                cameraError = null
+                                if (cameraError == "error") cameraError = null
                             } catch (e: Exception) {
                                 Log.e(TAG, "Camera bind failed: ${e.message}")
                                 cameraError = "error"
@@ -261,7 +312,6 @@ actual fun LabelLiveScanScreen(
             Box(Modifier.fillMaxSize().background(Color(0xFF1A1A20)))
         }
 
-        // Top bar: close
         Row(
             Modifier
                 .fillMaxWidth()
@@ -274,14 +324,16 @@ actual fun LabelLiveScanScreen(
                     .size(40.dp)
                     .background(Color.Black.copy(alpha = 0.45f), CircleShape)
                     .semantics { contentDescription = closeCd }
-                    .clickable(onClick = onDismiss),
+                    .clickable {
+                        stopLiveAnalysis()
+                        onDismiss()
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Filled.Close, contentDescription = null, tint = Color.White)
             }
         }
 
-        // Progress + hint overlay at bottom
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -351,13 +403,19 @@ actual fun LabelLiveScanScreen(
                     icon = { Icon(Icons.Filled.PhotoCamera, null, tint = Color.White, modifier = Modifier.size(18.dp)) },
                     label = stillCd,
                     modifier = Modifier.weight(1f),
-                    onClick = stillCapture,
+                    onClick = {
+                        stopLiveAnalysis()
+                        stillCapture()
+                    },
                 )
                 FallbackButton(
                     icon = { Icon(Icons.Filled.Collections, null, tint = Color.White, modifier = Modifier.size(18.dp)) },
                     label = galleryCd,
                     modifier = Modifier.weight(1f),
-                    onClick = { galleryLauncher.launch("image/*") },
+                    onClick = {
+                        stopLiveAnalysis()
+                        galleryLauncher.launch("image/*")
+                    },
                 )
             }
 
@@ -441,13 +499,17 @@ private fun analyzeFrame(
     proxy: ImageProxy,
     session: LabelScanSession,
     analyzing: AtomicBoolean,
+    liveEnabled: AtomicBoolean,
     lastOcrAt: AtomicLong,
     mutex: Mutex,
     onProgress: (LabelScanProgress) -> Unit,
     onModelError: () -> Unit,
+    onOcrOk: () -> Unit,
 ) {
     val now = System.currentTimeMillis()
-    if (session.isFinished || now - lastOcrAt.get() < OCR_MIN_INTERVAL_MS || analyzing.get()) {
+    if (!liveEnabled.get() || session.isFinished ||
+        now - lastOcrAt.get() < OCR_MIN_INTERVAL_MS || analyzing.get()
+    ) {
         proxy.close()
         return
     }
@@ -457,15 +519,7 @@ private fun analyzeFrame(
     }
     lastOcrAt.set(now)
 
-    // Pre-check blur from Y plane before ML Kit (cheap skip).
-    val mediaImage = proxy.image
-    if (mediaImage == null) {
-        analyzing.set(false)
-        proxy.close()
-        return
-    }
-
-    val yPair = FrameMetricsAndroid.yPlane(mediaImage)
+    val yPair = FrameMetricsAndroid.yPlane(proxy)
     val earlySharpness = yPair?.let { (luma, size) ->
         FrameMetricsAndroid.fromLuma(luma, size.first, size.second, OcrResult("")).sharpness
     } ?: 1f
@@ -481,6 +535,13 @@ private fun analyzeFrame(
     }
 
     val rotation = proxy.imageInfo.rotationDegrees
+    val mediaImage = proxy.image
+    if (mediaImage == null) {
+        analyzing.set(false)
+        proxy.close()
+        return
+    }
+
     val input = try {
         InputImage.fromMediaImage(mediaImage, rotation)
     } catch (e: Exception) {
@@ -490,21 +551,14 @@ private fun analyzeFrame(
         return
     }
 
-    // Width/height after rotation for geometry.
     val w = if (rotation == 90 || rotation == 270) proxy.height else proxy.width
     val h = if (rotation == 90 || rotation == 270) proxy.width else proxy.height
 
-    // Capture a lightweight JPEG of promising frames for the bottle photo.
-    val jpegCandidate = try {
-        FrameMetricsAndroid.imageProxyToJpeg(mediaImage, quality = 65)
-    } catch (_: Exception) {
-        null
-    }
-
-    // Run OCR off the main thread (already on analysisExecutor); close proxy after.
+    // Keep proxy open until OCR + optional best-frame JPEG encode finish.
     kotlinx.coroutines.runBlocking {
         try {
             mutex.withLock {
+                if (!liveEnabled.get() || session.isFinished) return@withLock
                 val ocr = try {
                     MlKitLabelOcr.recognizeInputImage(input, w, h)
                 } catch (e: Exception) {
@@ -516,6 +570,9 @@ private fun analyzeFrame(
                     }
                     OcrResult("")
                 }
+                if (ocr.lines.isNotEmpty() || ocr.fullText.isNotBlank()) {
+                    onOcrOk()
+                }
                 val metrics = yPair?.let { (luma, size) ->
                     FrameMetricsAndroid.fromLuma(luma, size.first, size.second, ocr)
                 } ?: FrameMetrics(
@@ -525,10 +582,17 @@ private fun analyzeFrame(
                         if (it.isEmpty()) 0f else it.sum() / it.size
                     },
                 )
+                if (!liveEnabled.get() || session.isFinished) return@withLock
                 if (!shouldSkipBlurry(metrics, session.merged.lines.size) || ocr.lines.isNotEmpty()) {
-                    val keepJpeg = if (ocr.lines.size >= 2 && metrics.sharpness >= 0.25f) jpegCandidate else null
-                    val p = session.acceptFrame(ocr, metrics, keepJpeg, nowMs = now)
-                    onProgress(p)
+                    // Provider runs only inside acceptFrame when this frame wins best-photo score.
+                    val jpegProvider: (() -> ByteArray?)? =
+                        if (ocr.lines.size >= 2 && metrics.sharpness >= 0.25f) {
+                            { FrameMetricsAndroid.imageProxyToJpeg(proxy, quality = 65) }
+                        } else {
+                            null
+                        }
+                    val p = session.acceptFrame(ocr, metrics, jpegProvider, nowMs = now)
+                    if (liveEnabled.get()) onProgress(p)
                 }
             }
         } finally {
