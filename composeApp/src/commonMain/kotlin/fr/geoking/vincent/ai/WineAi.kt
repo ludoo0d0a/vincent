@@ -18,6 +18,10 @@ data class RecognizeOutcome(
     val suggestions: List<ProductInfo> = emptyList(),
     /** OCR / transcript text when available (for verso merge). */
     val rawText: String? = null,
+    /** Structured OCR lines when available (multi-frame / back-label merge). */
+    val ocr: OcrResult? = null,
+    /** Local parser result with per-field confidence and alternatives. */
+    val labelFields: WineLabelFields? = null,
 )
 
 /** Resolves a noisy title or a label photo into a structured [Bottle]. */

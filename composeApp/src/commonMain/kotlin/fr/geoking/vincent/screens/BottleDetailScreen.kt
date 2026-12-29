@@ -209,6 +209,7 @@ fun BottleDetailScreen(
                 val title = listOfNotNull(live.domain.takeIf { it.isNotBlank() }, live.vintage.takeIf { it != "NM" }).joinToString(" ")
                 Text(title.ifBlank { stringResource(Res.string.add_default_domain) }, fontSize = 20.sp, fontWeight = FontWeight.W800, color = VincentColors.Fg)
                 val sub = listOfNotNull(
+                    live.cuvee.takeIf { it.isNotBlank() && it.trim() != live.domain.trim() },
                     live.appellation.takeIf { it.isNotBlank() && it.trim() != live.domain.trim() },
                     live.provenance.takeIf { it.isNotBlank() }
                 ).joinToString(" · ")

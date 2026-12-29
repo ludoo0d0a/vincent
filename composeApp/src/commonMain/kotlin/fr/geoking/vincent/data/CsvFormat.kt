@@ -13,7 +13,7 @@ import fr.geoking.vincent.model.*
 object CsvFormat {
 
     private val COLUMNS = listOf(
-        "id", "domain", "appellation", "color", "category", "vintage", "price",
+        "id", "domain", "appellation", "cuvee", "color", "category", "vintage", "price",
         "quantity", "rating", "cellarSpot", "provenance", "merchant", "purchaseDate",
         "occasion", "alcoholLevel", "sugarLevel", "favorite", "pairings", "drinkFrom",
         "drinkTo", "drinkNow", "agingPotential", "tastingNotes", "source", "addedLabel",
@@ -23,7 +23,8 @@ object CsvFormat {
     // Header aliases (lower-cased) used to locate a value across app formats.
     private val ALIASES = mapOf(
         "domain" to listOf("domain", "domaine", "winery", "producer", "producteur", "nom du vin", "nom", "name"),
-        "appellation" to listOf("appellation", "wine name", "wine", "cuvée", "cuvee", "vin"),
+        "appellation" to listOf("appellation", "wine name", "wine", "vin"),
+        "cuvee" to listOf("cuvee", "cuvée", "cuvee name", "nom de cuvée", "wine name"),
         "color" to listOf("color", "colour", "couleur", "wine type"),
         "vintage" to listOf("vintage", "millésime", "millesime", "année", "annee", "year"),
         "price" to listOf(
@@ -83,7 +84,7 @@ object CsvFormat {
         appendLine(COLUMNS.joinToString(",") { esc(it) })
         bottles.forEach { b ->
             val row = listOf(
-                b.id, b.domain, b.appellation, b.color.name, b.category.name, b.vintage,
+                b.id, b.domain, b.appellation, b.cuvee, b.color.name, b.category.name, b.vintage,
                 b.price.toString(), b.quantity.toString(), b.rating.toString(), b.cellarSpot,
                 b.provenance, b.merchant, b.purchaseDate, b.occasion, b.alcoholLevel.toString(),
                 b.sugarLevel.name, b.favorite.toString(), b.pairings.joinToString(";"),
@@ -294,6 +295,7 @@ object CsvFormat {
 
         val domain = field("domain", index) ?: field("appellation", index) ?: return null
         val appellation = field("appellation", index) ?: field("provenance", index) ?: ""
+        val cuvee = field("cuvee", index).orEmpty()
         val color = parseColor(field("color", index))
         val provenance = field("provenance", index) ?: appellation
         val vintage = field("vintage", index) ?: "NM"
@@ -305,6 +307,7 @@ object CsvFormat {
             id = id,
             domain = domain,
             appellation = appellation.ifEmpty { provenance },
+            cuvee = cuvee,
             color = color,
             category = category,
             vintage = vintage,
@@ -350,17 +353,19 @@ object CsvFormat {
         val id = plocColumn("idvin", index)?.trim()?.takeIf { it.isNotEmpty() }
             ?: slug("$wineName-$vintage")
 
-        // Nom du vin is the display identity; Appellation / Cuvée fill the secondary line.
+        // Nom du vin is the display identity; Appellation fills the secondary line;
+        // dedicated Cuvée column maps to [Bottle.cuvee] when present.
         val domain = wineName
-        val appellation = appellationCol ?: cuvee ?: producer.orEmpty()
+        val appellation = appellationCol ?: producer.orEmpty()
         val provenance = listOfNotNull(region, country).joinToString(", ").ifBlank { region ?: country ?: "" }
-        val category = wineCategoryFromText("$provenance $appellation $wineName $producer")
+        val category = wineCategoryFromText("$provenance $appellation $wineName $producer ${cuvee.orEmpty()}")
         val (drinkFrom, drinkTo) = parseApogee(plocColumn("apogée", index) ?: plocColumn("apogee", index))
 
         return Bottle(
             id = id,
             domain = domain,
             appellation = appellation.ifEmpty { provenance.ifEmpty { wineName } },
+            cuvee = cuvee.orEmpty(),
             color = color,
             category = category,
             vintage = vintage,

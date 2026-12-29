@@ -120,6 +120,7 @@ fun BottleEditScreen(
 
     var domain by remember(live.id) { mutableStateOf(live.domain) }
     var appellation by remember(live.id) { mutableStateOf(live.appellation) }
+    var cuvee by remember(live.id) { mutableStateOf(live.cuvee) }
     var color by remember(live.id) { mutableStateOf(live.color) }
     var category by remember(live.id) { mutableStateOf(live.category) }
     var provenance by remember(live.id) { mutableStateOf(live.provenance) }
@@ -146,6 +147,7 @@ fun BottleEditScreen(
     fun applySuggestion(s: WineSuggestion) {
         if (s.domain.isNotBlank()) domain = s.domain
         if (s.appellation.isNotBlank()) appellation = s.appellation
+        s.bottle?.cuvee?.takeIf { it.isNotBlank() }?.let { cuvee = it }
         s.color?.let { color = it }
         s.category?.let { category = it }
         if (s.vintage.isNotBlank()) vintage = s.vintage
@@ -169,7 +171,7 @@ fun BottleEditScreen(
     }
 
     val draft = remember(
-        domain, appellation, color, category, provenance, vintage, price, alcohol, sugar, grapes,
+        domain, appellation, cuvee, color, category, provenance, vintage, price, alcohol, sugar, grapes,
         merchant, purchaseDate, occasion, agingPotential, drinkFrom, drinkTo, photos, enrichment, defaultDomain, categoryFallback,
     ) {
         val vintageYear = vintage.trim().toIntOrNull()
@@ -185,6 +187,7 @@ fun BottleEditScreen(
         live.copy(
             domain = domain.trim().ifBlank { defaultDomain },
             appellation = appellation.trim().ifBlank { categoryFallback },
+            cuvee = cuvee.trim(),
             color = color,
             category = category,
             provenance = provenance.trim().ifBlank { enr?.provenanceText().orEmpty() },
@@ -274,6 +277,7 @@ fun BottleEditScreen(
                         fontSize = 20.sp, fontWeight = FontWeight.W800, color = VincentColors.Fg,
                     )
                     val sub = listOfNotNull(
+                        draft.cuvee.takeIf { it.isNotBlank() && it.trim() != draft.domain.trim() },
                         draft.appellation.takeIf { it.isNotBlank() && it.trim() != draft.domain.trim() },
                         draft.provenance.takeIf { it.isNotBlank() },
                     ).joinToString(" · ")
@@ -306,6 +310,13 @@ fun BottleEditScreen(
                     value = domain,
                     onChange = { domain = it },
                     onPick = ::applySuggestion,
+                )
+                OutlinedTextField(
+                    value = cuvee,
+                    onValueChange = { cuvee = it },
+                    singleLine = true,
+                    label = { Text(stringResource(Res.string.add_field_cuvee), fontSize = 12.sp) },
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 AutocompleteField(
                     label = stringResource(Res.string.add_field_appellation_label),

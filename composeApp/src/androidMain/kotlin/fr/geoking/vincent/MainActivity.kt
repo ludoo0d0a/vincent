@@ -156,7 +156,7 @@ class MainActivity : ComponentActivity() {
             applicationContext,
             VincentDatabase::class.java,
             "vincent.db",
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, VincentDatabase.MIGRATION_9_10, MIGRATION_10_11, VincentDatabase.MIGRATION_11_12, VincentDatabase.MIGRATION_12_13, VincentDatabase.MIGRATION_13_14, VincentDatabase.MIGRATION_14_15).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, VincentDatabase.MIGRATION_9_10, MIGRATION_10_11, VincentDatabase.MIGRATION_11_12, VincentDatabase.MIGRATION_12_13, VincentDatabase.MIGRATION_13_14, VincentDatabase.MIGRATION_14_15, VincentDatabase.MIGRATION_15_16).build()
         val repository = RoomCellarRepository(db.bottleDao())
         val rackRepo = RoomRackRepository(db.rackDao())
         val tastingRepo = RoomTastingRepository(db.tastingDao())
@@ -193,6 +193,8 @@ class MainActivity : ComponentActivity() {
             }
             Appellations.bootstrap(appellationRepo)
             loadBundledOriginCentroids()
+            // Offline OCR dictionary (appellations + grapes) — off main thread.
+            fr.geoking.vincent.ai.WineLabelDictionary.load()
             cloudSyncOnReady()
         }
 

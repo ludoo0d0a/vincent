@@ -49,11 +49,16 @@ import fr.geoking.vincent.getCurrentYear
 import fr.geoking.vincent.FeatureFlags
 import fr.geoking.vincent.ai.AiUsage
 import fr.geoking.vincent.ai.PriceEstimate
+import fr.geoking.vincent.ai.WineLabelFields
+import fr.geoking.vincent.ai.WineLabelParser
 import fr.geoking.vincent.ai.priceEstimator
 import fr.geoking.vincent.ai.rememberBarcodeScanner
 import fr.geoking.vincent.ai.rememberDictation
 import fr.geoking.vincent.ai.rememberPhotoCapture
 import fr.geoking.vincent.ai.wineRecognizer
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Warning
 import fr.geoking.vincent.model.BottlePhotoKind
 import fr.geoking.vincent.model.photo
 import fr.geoking.vincent.model.thumbnailUri
@@ -172,6 +177,7 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
                 ManualSeed(
                     domain = b.domain,
                     appellation = b.appellation,
+                    cuvee = b.cuvee,
                     color = b.color,
                     category = b.category,
                     vintage = if (b.vintage == "NM") "" else b.vintage,
@@ -224,6 +230,8 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
     }
     var captureKind by remember { mutableStateOf(BottlePhotoKind.LABEL) }
     var pendingFrontOcr by remember { mutableStateOf<String?>(null) }
+    var pendingFrontFields by remember { mutableStateOf<WineLabelFields?>(null) }
+    var labelFields by remember { mutableStateOf<WineLabelFields?>(null) }
     fun productSuggestions(outcome: fr.geoking.vincent.ai.RecognizeOutcome): List<WineSuggestion> =
         outcome.suggestions.map { p ->
             WineSuggestion(
@@ -237,6 +245,32 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
                 region = p.region,
             )
         }
+    fun seedFromBottle(b: Bottle, fields: WineLabelFields?, emptyOcr: Boolean) {
+        val eff = aiPrice?.amountEur ?: b.price
+        manualSeed = ManualSeed(
+            domain = b.domain,
+            appellation = b.appellation,
+            cuvee = b.cuvee,
+            color = b.color,
+            category = b.category,
+            vintage = if (b.vintage == "NM") "" else b.vintage,
+            price = eff.takeIf { it > 0 }?.toString() ?: "",
+            agingPotential = b.agingPotential.takeIf { it > 0 }?.toString() ?: "",
+            alcohol = b.alcoholLevel.takeIf { it > 0.0 }?.toString() ?: "",
+            sugar = b.sugarLevel,
+            grapes = b.grapes,
+            imageUrl = capturedLabelUri,
+            photos = BottlePhotoKind.entries.associateWith { b.photo(it) }.toMutableMap().apply {
+                if (capturedLabelUri != null) put(BottlePhotoKind.LABEL, capturedLabelUri)
+            },
+            reviewFields = fields?.fieldsNeedingReview().orEmpty(),
+            domainAlternatives = fields?.domain?.alternatives.orEmpty(),
+            cuveeAlternatives = fields?.cuvee?.alternatives.orEmpty(),
+            colorDeduced = fields?.colorHint?.deduced == true,
+            ocrEmptyMessage = emptyOcr,
+        )
+        mode = AddMode.MANUAL
+    }
     // Label / back capture: OCR + local parse first; no automatic price estimate.
     val startCapture = rememberPhotoCapture { bytes ->
         busy = true
@@ -248,50 +282,83 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
             if (kind == BottlePhotoKind.LABEL) capturedLabelUri = imagePath
             val outcome = if (kind == BottlePhotoKind.BACK) {
                 val back = recognizer.fromImage(bytes)
-                val front = pendingFrontOcr
+                val frontFields = pendingFrontFields
+                val frontText = pendingFrontOcr
                 pendingFrontOcr = null
-                if (!front.isNullOrBlank() && !back.rawText.isNullOrBlank()) {
-                    recognizer.fromText("$front\n${back.rawText}")
-                } else if (!front.isNullOrBlank() && back.bottle == null) {
-                    recognizer.fromText(front)
-                } else {
-                    back
+                pendingFrontFields = null
+                when {
+                    frontFields != null && back.labelFields != null -> {
+                        val backFields = back.labelFields
+                        val merged = WineLabelParser.mergeBackLabel(frontFields, backFields)
+                        // Re-recognize from merged raw text for catalogue suggestions, but
+                        // prefer merged local fields for the form (never overwrite front).
+                        val fromMerged = recognizer.fromText(merged.rawText)
+                        val mergedBottle = fromMerged.bottle
+                        fromMerged.copy(
+                            bottle = mergedBottle?.copy(
+                                domain = merged.domain.value.ifBlank { mergedBottle.domain },
+                                cuvee = merged.cuvee.value.ifBlank { mergedBottle.cuvee },
+                                appellation = merged.appellation.value.ifBlank { mergedBottle.appellation },
+                                vintage = merged.vintage.value.takeUnless { it == "NM" }
+                                    ?: mergedBottle.vintage,
+                                grapes = merged.grapes.ifEmpty { mergedBottle.grapes },
+                                alcoholLevel = if (merged.alcohol > 0) merged.alcohol else mergedBottle.alcoholLevel,
+                            ) ?: back.bottle,
+                            labelFields = merged,
+                            rawText = merged.rawText,
+                        )
+                    }
+                    !frontText.isNullOrBlank() && !back.rawText.isNullOrBlank() ->
+                        recognizer.fromText("$frontText\n${back.rawText}")
+                    !frontText.isNullOrBlank() && back.bottle == null ->
+                        recognizer.fromText(frontText)
+                    else -> back
                 }
             } else {
                 recognizer.fromImage(bytes)
             }
-            if (kind == BottlePhotoKind.LABEL && outcome.bottle == null && !outcome.rawText.isNullOrBlank()) {
+            if (kind == BottlePhotoKind.LABEL) {
                 pendingFrontOcr = outcome.rawText
-            } else if (kind == BottlePhotoKind.LABEL && outcome.bottle == null) {
-                pendingFrontOcr = ""
+                pendingFrontFields = outcome.labelFields
             }
             catalogueSuggestions = productSuggestions(outcome)
+            labelFields = outcome.labelFields
+            val emptyOcr = outcome.bottle == null && outcome.rawText.isNullOrBlank()
             aiBottle = outcome.bottle?.copy(
                 id = bottleId,
                 photoLabel = capturedLabelUri ?: outcome.bottle?.photoLabel,
                 photoBack = if (kind == BottlePhotoKind.BACK) imagePath else (aiBottle?.photoBack ?: outcome.bottle?.photoBack),
                 source = AddSource.SCAN,
-            )
+            ) ?: if (emptyOcr || outcome.error != null) {
+                // Open the form even when nothing was read (clear FR message + retry).
+                Bottle(
+                    id = bottleId,
+                    domain = "",
+                    appellation = "",
+                    color = WineColor.RED,
+                    category = WineCategory.OTHER,
+                    vintage = "NM",
+                    price = 0,
+                    quantity = 1,
+                    rating = 0.0,
+                    cellarSpot = "—",
+                    provenance = "",
+                    merchant = "—",
+                    purchaseDate = "",
+                    occasion = "",
+                    source = AddSource.SCAN,
+                    photoLabel = capturedLabelUri,
+                    photoBack = if (kind == BottlePhotoKind.BACK) imagePath else null,
+                )
+            } else null
             aiPrice = null
             aiError = outcome.error
             busy = false
             aiBottle?.let { b ->
-                val eff = aiPrice?.amountEur ?: b.price
-                manualSeed = ManualSeed(
-                    domain = b.domain,
-                    appellation = b.appellation,
-                    color = b.color,
-                    category = b.category,
-                    vintage = if (b.vintage == "NM") "" else b.vintage,
-                    price = eff.takeIf { it > 0 }?.toString() ?: "",
-                    agingPotential = b.agingPotential.takeIf { it > 0 }?.toString() ?: "",
-                    alcohol = b.alcoholLevel.takeIf { it > 0.0 }?.toString() ?: "",
-                    sugar = b.sugarLevel,
-                    grapes = b.grapes,
-                    imageUrl = capturedLabelUri,
-                    photos = BottlePhotoKind.entries.associateWith { b.photo(it) }.toMutableMap().apply {
-                        if (capturedLabelUri != null) put(BottlePhotoKind.LABEL, capturedLabelUri)
-                    },
+                seedFromBottle(
+                    b,
+                    outcome.labelFields,
+                    emptyOcr = emptyOcr || (outcome.error != null && outcome.labelFields?.hasAnySignal != true),
                 )
             }
         }
@@ -323,25 +390,7 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
 
     // Pre-fill the manual form from the current (possibly edited) voice or scan result.
     fun seedManualFromCurrent() {
-        aiBottle?.let { b ->
-            val eff = aiPrice?.amountEur ?: b.price
-            manualSeed = ManualSeed(
-                domain = b.domain,
-                appellation = b.appellation,
-                color = b.color,
-                category = b.category,
-                vintage = if (b.vintage == "NM") "" else b.vintage,
-                price = eff.takeIf { it > 0 }?.toString() ?: "",
-                agingPotential = b.agingPotential.takeIf { it > 0 }?.toString() ?: "",
-                alcohol = b.alcoholLevel.takeIf { it > 0.0 }?.toString() ?: "",
-                sugar = b.sugarLevel,
-                grapes = b.grapes,
-                imageUrl = capturedLabelUri, // Legacy field fallback if needed
-                photos = BottlePhotoKind.entries.associateWith { b.photo(it) }.toMutableMap().apply {
-                    if (capturedLabelUri != null) put(BottlePhotoKind.LABEL, capturedLabelUri)
-                }
-            )
-        }
+        aiBottle?.let { b -> seedFromBottle(b, labelFields, emptyOcr = false) }
     }
 
     val onVoiceDictationEnd: (String) -> Unit = { text ->
@@ -704,6 +753,7 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
 private data class ManualSeed(
     val domain: String = "",
     val appellation: String = "",
+    val cuvee: String = "",
     val color: WineColor = WineColor.RED,
     val category: WineCategory = WineCategory.OTHER,
     val vintage: String = "",
@@ -717,6 +767,11 @@ private data class ManualSeed(
     val placeCell: Int? = null,
     val imageUrl: String? = null,
     val photos: Map<BottlePhotoKind, String?> = emptyMap(),
+    val reviewFields: Set<String> = emptySet(),
+    val domainAlternatives: List<String> = emptyList(),
+    val cuveeAlternatives: List<String> = emptyList(),
+    val colorDeduced: Boolean = false,
+    val ocrEmptyMessage: Boolean = false,
 )
 
 /** Manual entry — search cellar + form; emits a Bottle (or null while the name is empty). */
@@ -733,6 +788,7 @@ private fun ManualPane(
     var describeText by remember { mutableStateOf("") }
     var domain by remember { mutableStateOf("") }
     var appellation by remember { mutableStateOf("") }
+    var cuvee by remember { mutableStateOf("") }
     var color by remember { mutableStateOf(WineColor.RED) }
     var category by remember { mutableStateOf(WineCategory.OTHER) }
     var vintage by remember { mutableStateOf("") }
@@ -746,6 +802,13 @@ private fun ManualPane(
     var placeRack by remember(seed) { mutableStateOf(seed?.placeRack) }
     var placeCell by remember(seed) { mutableStateOf(seed?.placeCell) }
     var photos by remember { mutableStateOf<Map<BottlePhotoKind, String?>>(emptyMap()) }
+    var reviewFields by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var domainAlts by remember { mutableStateOf<List<String>>(emptyList()) }
+    var cuveeAlts by remember { mutableStateOf<List<String>>(emptyList()) }
+    var colorDeduced by remember { mutableStateOf(false) }
+    var ocrEmpty by remember { mutableStateOf(false) }
+    // Track which fields the user already edited so back-label merges don't fight them.
+    var userTouched by remember { mutableStateOf<Set<String>>(emptySet()) }
     // Rich detail (drink window, tasting notes, pairings) fetched when a catalogue suggestion is picked.
     var enrichment by remember(seed) { mutableStateOf<WineEnrichment?>(null) }
     val draftId = remember { "new-${Cellar.references()}-${System.currentTimeMillis()}" }
@@ -787,9 +850,23 @@ private fun ManualPane(
 
     LaunchedEffect(seed) {
         seed?.let {
-            domain = it.domain; appellation = it.appellation; color = it.color; category = it.category
-            vintage = it.vintage; price = it.price; agingPotential = it.agingPotential
-            alcohol = it.alcohol; sugar = it.sugar; grapes = it.grapes
+            // Prefill empty fields / first seed; never overwrite user corrections.
+            if ("domain" !in userTouched) domain = it.domain
+            if ("appellation" !in userTouched) appellation = it.appellation
+            if ("cuvee" !in userTouched) cuvee = it.cuvee
+            if ("color" !in userTouched) color = it.color
+            if ("category" !in userTouched) category = it.category
+            if ("vintage" !in userTouched) vintage = it.vintage
+            if ("price" !in userTouched) price = it.price
+            if ("aging" !in userTouched) agingPotential = it.agingPotential
+            if ("alcohol" !in userTouched) alcohol = it.alcohol
+            if ("sugar" !in userTouched) sugar = it.sugar
+            if ("grapes" !in userTouched) grapes = it.grapes
+            reviewFields = it.reviewFields
+            domainAlts = it.domainAlternatives
+            cuveeAlts = it.cuveeAlternatives
+            colorDeduced = it.colorDeduced
+            ocrEmpty = it.ocrEmptyMessage
             if (it.imageUrl != null) photos = photos + (BottlePhotoKind.LABEL to it.imageUrl)
             if (it.photos.isNotEmpty()) photos = photos + it.photos
             if (it.spot.isNotBlank()) spot = it.spot
@@ -828,7 +905,7 @@ private fun ManualPane(
         }
     }
 
-    LaunchedEffect(domain, appellation, color, category, vintage, price, agingPotential, alcohol, sugar, grapes, qty, spot, placeRack, placeCell, photos, enrichment, defaultDomain, todayLabel, justNowLabel, categoryFallback) {
+    LaunchedEffect(domain, appellation, cuvee, color, category, vintage, price, agingPotential, alcohol, sugar, grapes, qty, spot, placeRack, placeCell, photos, enrichment, defaultDomain, todayLabel, justNowLabel, categoryFallback) {
         val placement = placeRack?.let { r -> placeCell?.let { c -> r to c } }
         // grapeminds enrichment: resolve drink window (API may return offsets or absolute years).
         val vintageYear = vintage.trim().toIntOrNull()
@@ -841,6 +918,7 @@ private fun ManualPane(
                 id = draftId,
                 domain = domain.trim().ifBlank { defaultDomain },
                 appellation = appellation.trim().ifBlank { categoryFallback },
+                cuvee = cuvee.trim(),
                 color = color,
                 category = category,
                 vintage = vintage.trim().ifBlank { "NM" },
@@ -948,25 +1026,134 @@ private fun ManualPane(
             photos = BottlePhotoKind.entries.associateWith { photos[it] },
             onCapture = { kind -> pendingKind = kind; capture() },
         )
-        AutocompleteField(
+        if (ocrEmpty) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .background(VincentColors.Surface2)
+                    .border(1.dp, VincentColors.Border, RoundedCornerShape(10.dp))
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.Info, contentDescription = null, tint = VincentColors.Accent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    stringResource(Res.string.add_ocr_empty_form),
+                    fontSize = 13.sp,
+                    color = VincentColors.Fg,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        } else if (reviewFields.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .background(VincentColors.Surface2)
+                    .border(1.dp, VincentColors.Border, RoundedCornerShape(10.dp))
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.Warning, contentDescription = null, tint = VincentColors.Accent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    stringResource(Res.string.add_ocr_partial_banner),
+                    fontSize = 13.sp,
+                    color = VincentColors.Fg,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        ReviewableField(
             label = stringResource(Res.string.add_field_domain_name),
             value = domain,
-            onChange = { domain = it },
-            onPick = ::applySuggestion,
+            needsReview = "domain" in reviewFields,
+            onChange = { domain = it; userTouched = userTouched + "domain"; reviewFields = reviewFields - "domain" },
+            alternatives = domainAlts,
+            onPickAlternative = { domain = it; userTouched = userTouched + "domain"; reviewFields = reviewFields - "domain" },
+            content = {
+                AutocompleteField(
+                    label = stringResource(Res.string.add_field_domain_name),
+                    value = domain,
+                    onChange = { domain = it; userTouched = userTouched + "domain"; reviewFields = reviewFields - "domain" },
+                    onPick = ::applySuggestion,
+                )
+            },
         )
-        AutocompleteField(
+        ReviewableField(
+            label = stringResource(Res.string.add_field_cuvee),
+            value = cuvee,
+            needsReview = "cuvee" in reviewFields,
+            onChange = { cuvee = it; userTouched = userTouched + "cuvee"; reviewFields = reviewFields - "cuvee" },
+            alternatives = cuveeAlts,
+            onPickAlternative = { cuvee = it; userTouched = userTouched + "cuvee"; reviewFields = reviewFields - "cuvee" },
+            content = {
+                Field(stringResource(Res.string.add_field_cuvee), cuvee) {
+                    cuvee = it
+                    userTouched = userTouched + "cuvee"
+                    reviewFields = reviewFields - "cuvee"
+                }
+            },
+        )
+        if (domain.isNotBlank() && cuvee.isNotBlank()) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .background(VincentColors.AccentSoft)
+                    .clickable {
+                        val d = domain
+                        domain = cuvee
+                        cuvee = d
+                        userTouched = userTouched + "domain" + "cuvee"
+                        reviewFields = reviewFields - "domain" - "cuvee"
+                    }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.SwapHoriz, contentDescription = null, tint = VincentColors.Accent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    stringResource(Res.string.add_field_swap_domain_cuvee),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.W700,
+                    color = VincentColors.Accent,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        ReviewableField(
             label = stringResource(Res.string.add_field_appellation_label),
             value = appellation,
-            onChange = { appellation = it },
-            onPick = ::applySuggestion,
+            needsReview = "appellation" in reviewFields,
+            onChange = { appellation = it; userTouched = userTouched + "appellation"; reviewFields = reviewFields - "appellation" },
+            content = {
+                AutocompleteField(
+                    label = stringResource(Res.string.add_field_appellation_label),
+                    value = appellation,
+                    onChange = { appellation = it; userTouched = userTouched + "appellation"; reviewFields = reviewFields - "appellation" },
+                    onPick = ::applySuggestion,
+                )
+            },
         )
         QuickChipPicker(
-            label = stringResource(Res.string.add_field_color),
+            label = buildString {
+                append(stringResource(Res.string.add_field_color))
+                if (colorDeduced || "color" in reviewFields) {
+                    append(" · ")
+                    append(
+                        if (colorDeduced) stringResource(Res.string.add_field_deduced_hint)
+                        else stringResource(Res.string.add_field_review_hint),
+                    )
+                }
+            },
             quickOptions = listOf(WineColor.RED, WineColor.WHITE, WineColor.ROSE),
             allOptions = WineColor.entries,
             selected = color,
             labelOf = { stringResource(it.label) },
-            onSelect = { color = it },
+            onSelect = {
+                color = it
+                userTouched = userTouched + "color"
+                reviewFields = reviewFields - "color"
+                colorDeduced = false
+            },
         )
         QuickRegionPicker(
             label = stringResource(Res.string.add_field_category),
@@ -1085,6 +1272,66 @@ private fun PlacementSection(
                         fontSize = 10.5.sp,
                         color = VincentColors.Faint,
                         modifier = Modifier.padding(top = 4.dp, start = 2.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Wraps a form field with a text/icon “à vérifier” cue (not colour alone) and
+ * optional one-tap alternatives from the OCR parser.
+ */
+@Composable
+private fun ReviewableField(
+    label: String,
+    value: String,
+    needsReview: Boolean,
+    onChange: (String) -> Unit,
+    alternatives: List<String> = emptyList(),
+    onPickAlternative: (String) -> Unit = {},
+    content: @Composable () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (needsReview) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.Warning,
+                    contentDescription = stringResource(Res.string.add_field_review_hint),
+                    tint = VincentColors.Accent,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    stringResource(Res.string.add_field_review_hint),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.W700,
+                    color = VincentColors.Accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        content()
+        if (alternatives.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                alternatives.filter { it.isNotBlank() && !it.equals(value, ignoreCase = true) }.forEach { alt ->
+                    Text(
+                        stringResource(Res.string.add_field_use_alternative, alt),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.W600,
+                        color = VincentColors.Accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(VincentColors.AccentSoft)
+                            .clickable { onPickAlternative(alt) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                     )
                 }
             }

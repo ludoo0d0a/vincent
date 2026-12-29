@@ -165,52 +165,109 @@ object WineAiEngine : WineRecognizer, PriceEstimator, PriceSearcher, FoodPairer 
     }
 
     override suspend fun fromImage(jpeg: ByteArray): RecognizeOutcome = withContext(Dispatchers.IO) {
+        WineLabelDictionary.load()
         val compact = downscaleJpeg(jpeg)
-        val ocrText = try {
+        val ocr = try {
             labelOcr().recognize(compact)
         } catch (e: Exception) {
             Log.w(TAG, "OCR failed: ${e.message}")
-            ""
+            OcrResult("")
         }
-        if (ocrText.length < OCR_MIN_CHARS) {
+        val ocrText = ocr.fullText
+        if (ocrText.length < OCR_MIN_CHARS && ocr.lines.isEmpty()) {
             // No Gemma vision in v1. Optional Gemini vision only with BYOK.
             if (geminiEnabled()) return@withContext geminiFromImage(compact)
             return@withContext RecognizeOutcome(
                 error = getString(Res.string.ai_error_ocr_empty),
                 rawText = ocrText,
+                ocr = ocr,
             )
         }
-        recognizeFromFreeText(
-            ocrText,
+        recognizeFromOcr(
+            ocr,
             localPath = AiPath.OCR_LOCAL,
             source = AddSource.SCAN,
-        ).copy(rawText = ocrText)
+        )
     }
 
     /**
-     * Shared path for voice transcripts and OCR text: local parse, catalogue suggestions,
-     * then Gemma (then optional Gemini) when confidence is low.
+     * Shared path for voice transcripts and OCR text: local parse always prefills,
+     * then Gemma (then optional Gemini) only when the local parse has no usable signal
+     * and generative AI is available.
      */
     private suspend fun recognizeFromFreeText(
         title: String,
         localPath: AiPath,
         source: AddSource,
     ): RecognizeOutcome {
+        WineLabelDictionary.load()
         val trimmed = title.trim()
         if (trimmed.isEmpty()) {
             return RecognizeOutcome(error = getString(Res.string.ai_error_extract_text))
         }
-        val parsed = WineLabelParser.parse(trimmed)
-        val query = parsed.searchQuery.ifBlank { trimmed }
+        return recognizeFromOcr(
+            OcrResult.fromPlainText(trimmed),
+            localPath = localPath,
+            source = source,
+        )
+    }
+
+    private suspend fun recognizeFromOcr(
+        ocr: OcrResult,
+        localPath: AiPath,
+        source: AddSource,
+    ): RecognizeOutcome {
+        val parsed = WineLabelParser.parseLines(ocr.lines, dictionary = WineLabelDictionary.peek())
+            .let { if (it.rawText.isBlank()) it.copy(rawText = ocr.fullText) else it }
+        val query = parsed.searchQuery.ifBlank { ocr.fullText }
         val suggestions = catalogueSuggestions(query)
-        if (parsed.isConfident) {
-            val bottle = bottleFromFields(parsed, "local-${trimmed.hashCode()}", source)
-            if (bottle != null) {
-                AiUsage.recordLocal(localPath)
-                return RecognizeOutcome(bottle = bottle, suggestions = suggestions)
+        val bottle = bottleFromFields(parsed, "local-${ocr.fullText.hashCode()}", source)
+        if (bottle != null && parsed.hasAnySignal) {
+            AiUsage.recordLocal(localPath)
+            // Prefer local parse; escalate to generative only when nearly empty and AI is on.
+            if (parsed.isConfident || !geminiEnabled() && !GemmaLlm.isAvailable) {
+                return RecognizeOutcome(
+                    bottle = bottle,
+                    suggestions = suggestions,
+                    rawText = ocr.fullText,
+                    ocr = ocr,
+                    labelFields = parsed,
+                )
             }
+            if (!parsed.isConfident && (GemmaLlm.isAvailable || geminiEnabled())) {
+                val gen = generativeFromText(ocr.fullText, source, suggestions)
+                // Keep local prefill if generative failed; never discard partial OCR.
+                if (gen.bottle != null) {
+                    return gen.copy(rawText = ocr.fullText, ocr = ocr, labelFields = parsed)
+                }
+                return RecognizeOutcome(
+                    bottle = bottle,
+                    suggestions = suggestions.ifEmpty { gen.suggestions },
+                    rawText = ocr.fullText,
+                    ocr = ocr,
+                    labelFields = parsed,
+                )
+            }
+            return RecognizeOutcome(
+                bottle = bottle,
+                suggestions = suggestions,
+                rawText = ocr.fullText,
+                ocr = ocr,
+                labelFields = parsed,
+            )
         }
-        return generativeFromText(trimmed, source, suggestions)
+        if (GemmaLlm.isAvailable || geminiEnabled()) {
+            return generativeFromText(ocr.fullText, source, suggestions)
+                .copy(rawText = ocr.fullText, ocr = ocr, labelFields = parsed)
+        }
+        // Nothing usable — still open the form path with a clear error (caller seeds empty).
+        return RecognizeOutcome(
+            error = getString(Res.string.ai_error_ocr_empty),
+            suggestions = suggestions,
+            rawText = ocr.fullText,
+            ocr = ocr,
+            labelFields = parsed,
+        )
     }
 
     private suspend fun generativeFromText(
@@ -271,16 +328,17 @@ object WineAiEngine : WineRecognizer, PriceEstimator, PriceSearcher, FoodPairer 
         id: String,
         source: AddSource,
     ): Bottle? {
-        if (fields.domain.isBlank()) return null
-        val region = fields.region
-        val appellation = fields.appellation.ifBlank { region }
+        if (!fields.hasAnySignal) return null
+        val region = fields.regionText()
+        val appellation = fields.appellationText().ifBlank { region }
         return Bottle(
             id = id,
-            domain = fields.domain,
+            domain = fields.domainText(),
             appellation = appellation,
-            color = colorOf(fields.colorHint),
+            cuvee = fields.cuvee.value,
+            color = colorOf(fields.colorText()),
             category = categoryOf("$region $appellation ${fields.categoryHint}"),
-            vintage = fields.vintage.ifBlank { "NM" },
+            vintage = fields.vintageText(),
             price = 0,
             quantity = 1,
             rating = 0.0,

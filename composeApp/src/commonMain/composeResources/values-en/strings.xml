@@ -354,6 +354,14 @@
     <string name="add_reuse">Reuse</string>
     <string name="add_field_domain_name">Domain / name</string>
     <string name="add_field_appellation_label">Appellation</string>
+    <string name="add_field_cuvee">Cuvée</string>
+    <string name="add_field_review_hint">Check this</string>
+    <string name="add_field_deduced_hint">Deduced</string>
+    <string name="add_field_swap_domain_cuvee">Swap domain ↔ cuvée</string>
+    <string name="add_field_use_alternative">Use “%1$s”</string>
+    <string name="add_ocr_partial_banner">Partial read — please check the marked fields.</string>
+    <string name="add_ocr_empty_form">No readable text. Fill in manually or retry a photo.</string>
+    <string name="add_ocr_retry">Retry photo</string>
     <string name="add_field_color">Color</string>
     <string name="add_field_category">Provenance</string>
     <string name="add_field_vintage_label">Vintage</string>

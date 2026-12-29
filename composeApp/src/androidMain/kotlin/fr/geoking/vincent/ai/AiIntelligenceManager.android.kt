@@ -119,7 +119,7 @@ class AndroidAiIntelligenceManager : AiIntelligenceManager {
         }
 
         val ocrText = try {
-            labelOcr().recognize(downscaleJpeg(jpegImage))
+            labelOcr().recognize(downscaleJpeg(jpegImage)).fullText
         } catch (e: Exception) {
             Log.w(TAG, "Local OCR failed: ${e.message}")
             ""
@@ -131,7 +131,7 @@ class AndroidAiIntelligenceManager : AiIntelligenceManager {
         val localMatches = if (ocrText.isNotBlank()) {
             val terms = ocrText.lowercase().split(Regex("\\s+")).filter { it.length > 3 }
             allBottles.filter { bottle ->
-                val target = "${bottle.domain} ${bottle.appellation} ${bottle.provenance}".lowercase()
+                val target = "${bottle.domain} ${bottle.appellation} ${bottle.cuvee} ${bottle.provenance}".lowercase()
                 terms.any { target.contains(it) }
             }
         } else {
