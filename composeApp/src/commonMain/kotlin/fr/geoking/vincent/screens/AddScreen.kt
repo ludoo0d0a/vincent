@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.QrCodeScanner
@@ -78,12 +79,18 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import org.jetbrains.compose.resources.stringResource
 import vincent.composeapp.generated.resources.*
 import fr.geoking.vincent.data.Cellar
@@ -213,22 +220,42 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
     // form (vintage/price stay for the user to complete, since EANs rarely encode them).
     val labelSaver = rememberLabelImageSaver()
     var capturedLabelUri by remember { mutableStateOf<String?>(null) }
+    fun currentPlacementSeed(): ManualPlacementSeed {
+        val prev = manualSeed
+        val live = manualPlacement
+        val spotFromLive = live?.let { (ri, ci) ->
+            Racks.all.getOrNull(ri)?.let { cellSpotLabel(ci, it.cols) }.orEmpty()
+        }.orEmpty()
+        return ManualPlacementSeed(
+            spot = spotFromLive.ifBlank { prev?.spot.orEmpty() },
+            placeRack = live?.first ?: prev?.placeRack,
+            placeCell = live?.second ?: prev?.placeCell,
+        )
+    }
     val scanBarcode = rememberBarcodeScanner { code ->
         if (code != null) {
             busy = true
             scope.launch {
                 val info = WineDataSource.byBarcode(code)
                 busy = false
+                val placement = preservePlacementAfterScan(previous = currentPlacementSeed())
                 manualSeed = if (info != null) {
                     scanMsg = if (info.imageUrl != null) ScanMessage.OffSuccessPhoto else ScanMessage.OffSuccess
                     ManualSeed(
                         domain = info.brand.ifBlank { info.name },
                         appellation = if (info.brand.isNotBlank()) info.name else "",
+                        spot = placement.spot,
+                        placeRack = placement.placeRack,
+                        placeCell = placement.placeCell,
                         imageUrl = info.imageUrl,
                     )
                 } else {
                     scanMsg = ScanMessage.NotFound(code)
-                    ManualSeed()
+                    ManualSeed(
+                        spot = placement.spot,
+                        placeRack = placement.placeRack,
+                        placeCell = placement.placeCell,
+                    )
                 }
                 mode = AddMode.MANUAL
             }
@@ -255,24 +282,42 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
                 region = p.region,
             )
         }
+
     fun seedFromBottle(b: Bottle, fields: WineLabelFields?, emptyOcr: Boolean) {
         val eff = aiPrice?.amountEur ?: b.price
+        val placement = preservePlacementAfterScan(previous = currentPlacementSeed())
+        val colorSignal = fields == null ||
+            fields.colorHint.value.isNotBlank() ||
+            fields.colorHint.deduced
+        val categorySignal = fields == null ||
+            fields.categoryHint.isNotBlank() ||
+            fields.appellation.value.isNotBlank() ||
+            fields.region.value.isNotBlank()
+        val sugarSignal = fields == null || fields.sugarHint.isNotBlank()
+        // Only pass non-null photo paths so ManualPane merge never clears existing shots.
+        val seedPhotos = buildMap {
+            BottlePhotoKind.entries.forEach { kind ->
+                b.photo(kind)?.takeIf { it.isNotBlank() }?.let { put(kind, it) }
+            }
+            capturedLabelUri?.takeIf { it.isNotBlank() }?.let { put(BottlePhotoKind.LABEL, it) }
+        }
         manualSeed = ManualSeed(
             domain = b.domain,
             appellation = b.appellation,
             cuvee = b.cuvee,
-            color = b.color,
-            category = b.category,
+            color = b.color.takeIf { colorSignal },
+            category = b.category.takeIf { categorySignal },
             vintage = if (b.vintage == "NM") "" else b.vintage,
             price = eff.takeIf { it > 0 }?.toString() ?: "",
             agingPotential = b.agingPotential.takeIf { it > 0 }?.toString() ?: "",
             alcohol = b.alcoholLevel.takeIf { it > 0.0 }?.toString() ?: "",
-            sugar = b.sugarLevel,
+            sugar = b.sugarLevel.takeIf { sugarSignal },
             grapes = b.grapes,
+            spot = placement.spot,
+            placeRack = placement.placeRack,
+            placeCell = placement.placeCell,
             imageUrl = capturedLabelUri,
-            photos = BottlePhotoKind.entries.associateWith { b.photo(it) }.toMutableMap().apply {
-                if (capturedLabelUri != null) put(BottlePhotoKind.LABEL, capturedLabelUri)
-            },
+            photos = seedPhotos,
             reviewFields = fields?.fieldsNeedingReview().orEmpty(),
             domainAlternatives = fields?.domain?.alternatives.orEmpty(),
             cuveeAlternatives = fields?.cuvee?.alternatives.orEmpty(),
@@ -388,8 +433,45 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
             if (jpeg != null) {
                 capturedLabelUri = labelSaver.save(jpeg, bottleId, BottlePhotoKind.LABEL)
             }
-            // Prefer offline merge+parse already computed; fromText only for catalogue suggestions.
             val fields = result.fields
+            // V1 / AI off: stay on the offline parse already done in the live scan —
+            // no WineRecognizer, LLM, proxy, or online catalogue.
+            if (!aiEnabled) {
+                pendingFrontOcr = result.ocr.fullText
+                pendingFrontFields = fields
+                catalogueSuggestions = emptyList()
+                labelFields = fields
+                val emptyOcr = !fields.hasAnySignal && result.ocr.fullText.isBlank()
+                aiBottle = Bottle(
+                    id = bottleId,
+                    domain = fields.domain.value,
+                    appellation = fields.appellation.value,
+                    cuvee = fields.cuvee.value,
+                    color = fr.geoking.vincent.ai.colorOf(fields.colorText()),
+                    category = fr.geoking.vincent.ai.categoryOf(
+                        "${fields.regionText()} ${fields.appellationText()} ${fields.categoryHint}",
+                    ),
+                    vintage = fields.vintage.value.ifBlank { "NM" },
+                    price = 0,
+                    quantity = 1,
+                    rating = 0.0,
+                    cellarSpot = "—",
+                    provenance = fields.region.value,
+                    merchant = "—",
+                    purchaseDate = "",
+                    occasion = "",
+                    grapes = fields.grapes,
+                    alcoholLevel = fields.alcohol,
+                    source = AddSource.SCAN,
+                    photoLabel = capturedLabelUri,
+                )
+                aiPrice = null
+                aiError = null
+                busy = false
+                seedFromBottle(aiBottle!!, fields, emptyOcr = emptyOcr)
+                return@launch
+            }
+            // Prefer offline merge+parse already computed; fromText only for catalogue suggestions.
             val fromText = if (result.ocr.fullText.isNotBlank()) {
                 recognizer.fromText(result.ocr.fullText)
             } else {
@@ -594,37 +676,6 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
             }
         }
     }
-    groupSession?.let { session ->
-        GroupPhotoFlowScreen(
-            session = session,
-            currentBottleTotal = Cellar.totalBottles(),
-            isPro = isProUser,
-            onSaved = { flowResult ->
-                val units = flowResult.bottles.sumOf { it.quantity }
-                if (!allowAdding(units)) {
-                    // Keep the correction session so the user can reduce the selection.
-                    fr.geoking.vincent.ai.GroupPhotoSaveStatus.KEPT_OPEN
-                } else {
-                    val outcome = fr.geoking.vincent.ai.GroupPhotoCommit.commit(
-                        bottles = flowResult.bottles,
-                        cropJpegs = flowResult.cropJpegs,
-                        sourceJpeg = session.sourceJpeg,
-                        saver = labelSaver,
-                    )
-                    if (outcome.ok) {
-                        groupSession = null
-                        onClose()
-                        fr.geoking.vincent.ai.GroupPhotoSaveStatus.SAVED
-                    } else {
-                        fr.geoking.vincent.ai.GroupPhotoSaveStatus.FAILED
-                    }
-                }
-            },
-            onDismiss = { groupSession = null },
-        )
-        return
-    }
-
     pendingGroupPrompt?.let { session ->
         AlertDialog(
             onDismissRequest = {
@@ -673,15 +724,29 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
         )
     }
 
-    if (showLiveScan) {
-        LabelLiveScanScreen(
-            onResult = { applyLiveScanResult(it) },
-            onDismiss = { showLiveScan = false },
-        )
-        return
+    // Overlay the live scan so ManualPane stays composed: cancel / rescan keep
+    // typed fields, placement, and userTouched (no remount wipe).
+    val overlayOpen = addOverlayShieldsForm(
+        liveScanOpen = showLiveScan,
+        groupOpen = groupSession != null,
+    )
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    LaunchedEffect(overlayOpen) {
+        if (overlayOpen) {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+        }
     }
 
-    Column(Modifier.fillMaxSize().background(VincentColors.Bg).imePadding()) {
+    Box(Modifier.fillMaxSize()) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(VincentColors.Bg)
+            .imePadding()
+            .then(if (overlayOpen) Modifier.clearAndSetSemantics {} else Modifier),
+    ) {
         Row(
             Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -697,7 +762,8 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
         }
 
         // Mode selector (Identify / Voice / Manual) only when AI features are enabled.
-        if (aiEnabled) {
+        // Offline label scan lives on the manual form and is not gated by AI.
+        if (isAiAddModesAvailable(aiEnabled)) {
             Row(
                 Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(11.dp))
                     .background(VincentColors.Surface2).border(1.dp, VincentColors.Border, RoundedCornerShape(11.dp)).padding(3.dp),
@@ -829,6 +895,7 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
                             busy = false
                         }
                     } else null,
+                    onScanLabel = identify,
                     onScanBarcode = scanBarcode,
                     onCellarPick = { cellarPick = it },
                     describeBusy = busy,
@@ -897,6 +964,62 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
         }
     }
 
+    if (showLiveScan) {
+        // Opaque + pointerInput: consume taps/scrolls that miss overlay controls
+        // so they never hit chips / fields on the still-composed form underneath.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .zIndex(1f)
+                .background(Color(0xFF1A1A20))
+                .pointerInput(Unit) {},
+        ) {
+            LabelLiveScanScreen(
+                onResult = { applyLiveScanResult(it) },
+                onDismiss = { showLiveScan = false },
+            )
+        }
+    }
+
+    // Group correction overlays the form too: dismissing the multi-bottle splitter
+    // must keep typed fields and placement (no ManualPane remount).
+    groupSession?.let { session ->
+        Box(
+            Modifier
+                .fillMaxSize()
+                .zIndex(2f)
+                .background(VincentColors.Bg)
+                .pointerInput(Unit) {},
+        ) {
+            GroupPhotoFlowScreen(
+                session = session,
+                currentBottleTotal = Cellar.totalBottles(),
+                isPro = isProUser,
+                onSaved = { flowResult ->
+                    val units = flowResult.bottles.sumOf { it.quantity }
+                    if (!allowAdding(units)) {
+                        fr.geoking.vincent.ai.GroupPhotoSaveStatus.KEPT_OPEN
+                    } else {
+                        val outcome = fr.geoking.vincent.ai.GroupPhotoCommit.commit(
+                            bottles = flowResult.bottles,
+                            cropJpegs = flowResult.cropJpegs,
+                            sourceJpeg = session.sourceJpeg,
+                            saver = labelSaver,
+                        )
+                        if (outcome.ok) {
+                            groupSession = null
+                            onClose()
+                            fr.geoking.vincent.ai.GroupPhotoSaveStatus.SAVED
+                        } else {
+                            fr.geoking.vincent.ai.GroupPhotoSaveStatus.FAILED
+                        }
+                    }
+                },
+                onDismiss = { groupSession = null },
+            )
+        }
+    }
+
     cellarPick?.let { pick ->
         val b = pick.bottle ?: return@let
         AlertDialog(
@@ -946,6 +1069,7 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
             },
         )
     }
+    } // Box: form + optional live-scan overlay
 }
 
 /** Values pushed into the manual form, e.g. from a barcode lookup or cellar suggestion. */
@@ -953,13 +1077,16 @@ private data class ManualSeed(
     val domain: String = "",
     val appellation: String = "",
     val cuvee: String = "",
-    val color: WineColor = WineColor.RED,
-    val category: WineCategory = WineCategory.OTHER,
+    /** Null = no colour signal from this seed (do not wipe the form). */
+    val color: WineColor? = null,
+    /** Null = no category signal from this seed. */
+    val category: WineCategory? = null,
     val vintage: String = "",
     val price: String = "",
     val agingPotential: String = "",
     val alcohol: String = "",
-    val sugar: fr.geoking.vincent.model.SugarLevel = fr.geoking.vincent.model.SugarLevel.SEC,
+    /** Null = no sugar signal from this seed. */
+    val sugar: fr.geoking.vincent.model.SugarLevel? = null,
     val grapes: List<String> = emptyList(),
     val spot: String = "",
     val placeRack: Int? = null,
@@ -979,6 +1106,7 @@ private fun ManualPane(
     seed: ManualSeed?,
     onBottle: (Bottle?, Pair<Int, Int>?) -> Unit,
     onDescribe: ((String) -> Unit)? = {},
+    onScanLabel: (() -> Unit)? = null,
     onScanBarcode: (() -> Unit)? = null,
     onCellarPick: (WineSuggestion) -> Unit = {},
     describeBusy: Boolean = false,
@@ -997,9 +1125,11 @@ private fun ManualPane(
     var sugar by remember { mutableStateOf(fr.geoking.vincent.model.SugarLevel.SEC) }
     var grapes by remember { mutableStateOf<List<String>>(emptyList()) }
     var qty by remember { mutableStateOf("1") }
-    var spot by remember(seed) { mutableStateOf(seed?.spot.orEmpty()) }
-    var placeRack by remember(seed) { mutableStateOf(seed?.placeRack) }
-    var placeCell by remember(seed) { mutableStateOf(seed?.placeCell) }
+    // Placement is not keyed on [seed]: a new scan/barcode seed must not remount-wipe
+    // the rack cell chosen from an empty slot (LaunchedEffect merges when present).
+    var spot by remember { mutableStateOf(seed?.spot.orEmpty()) }
+    var placeRack by remember { mutableStateOf(seed?.placeRack) }
+    var placeCell by remember { mutableStateOf(seed?.placeCell) }
     var photos by remember { mutableStateOf<Map<BottlePhotoKind, String?>>(emptyMap()) }
     var reviewFields by remember { mutableStateOf<Set<String>>(emptySet()) }
     var domainAlts by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -1009,7 +1139,7 @@ private fun ManualPane(
     // Track which fields the user already edited so back-label merges don't fight them.
     var userTouched by remember { mutableStateOf<Set<String>>(emptySet()) }
     // Rich detail (drink window, tasting notes, pairings) fetched when a catalogue suggestion is picked.
-    var enrichment by remember(seed) { mutableStateOf<WineEnrichment?>(null) }
+    var enrichment by remember { mutableStateOf<WineEnrichment?>(null) }
     val draftId = remember { fr.geoking.vincent.ai.AddBottleIds.next() }
     val labelSaver = rememberLabelImageSaver()
     val scope = rememberCoroutineScope()
@@ -1049,25 +1179,46 @@ private fun ManualPane(
 
     LaunchedEffect(seed) {
         seed?.let {
-            // Prefill empty fields / first seed; never overwrite user corrections.
-            if ("domain" !in userTouched) domain = it.domain
-            if ("appellation" !in userTouched) appellation = it.appellation
-            if ("cuvee" !in userTouched) cuvee = it.cuvee
-            if ("color" !in userTouched) color = it.color
-            if ("category" !in userTouched) category = it.category
-            if ("vintage" !in userTouched) vintage = it.vintage
-            if ("price" !in userTouched) price = it.price
-            if ("aging" !in userTouched) agingPotential = it.agingPotential
-            if ("alcohol" !in userTouched) alcohol = it.alcohol
-            if ("sugar" !in userTouched) sugar = it.sugar
-            if ("grapes" !in userTouched) grapes = it.grapes
+            // Shared merge helpers: touched fields win; blank/unknown never clear fills
+            // (including barcode / catalogue values and existing photos).
+            val merged = mergeScanFieldsIntoForm(
+                previous = mapOf(
+                    "domain" to domain,
+                    "appellation" to appellation,
+                    "cuvee" to cuvee,
+                    "vintage" to vintage,
+                    "price" to price,
+                    "aging" to agingPotential,
+                    "alcohol" to alcohol,
+                ),
+                scan = mapOf(
+                    "domain" to it.domain,
+                    "appellation" to it.appellation,
+                    "cuvee" to it.cuvee,
+                    "vintage" to it.vintage,
+                    "price" to it.price,
+                    "aging" to it.agingPotential,
+                    "alcohol" to it.alcohol,
+                ),
+                userTouched = userTouched,
+            )
+            domain = merged.getValue("domain")
+            appellation = merged.getValue("appellation")
+            cuvee = merged.getValue("cuvee")
+            vintage = merged.getValue("vintage")
+            price = merged.getValue("price")
+            agingPotential = merged.getValue("aging")
+            alcohol = merged.getValue("alcohol")
+            color = mergeScanOptional(color, it.color, "color" in userTouched)
+            category = mergeScanOptional(category, it.category, "category" in userTouched)
+            sugar = mergeScanOptional(sugar, it.sugar, "sugar" in userTouched)
+            grapes = mergeScanGrapes(grapes, it.grapes, "grapes" in userTouched)
             reviewFields = it.reviewFields
             domainAlts = it.domainAlternatives
             cuveeAlts = it.cuveeAlternatives
             colorDeduced = it.colorDeduced
             ocrEmpty = it.ocrEmptyMessage
-            if (it.imageUrl != null) photos = photos + (BottlePhotoKind.LABEL to it.imageUrl)
-            if (it.photos.isNotEmpty()) photos = photos + it.photos
+            photos = mergeManualPhotos(photos, it.photos, it.imageUrl)
             if (it.spot.isNotBlank()) spot = it.spot
             if (it.placeRack != null && it.placeCell != null) {
                 placeRack = it.placeRack
@@ -1150,14 +1301,64 @@ private fun ManualPane(
         )
     }
 
+    val labelScanCd = stringResource(Res.string.add_live_scan)
+    val barcodeScanCd = stringResource(Res.string.add_barcode_scan)
+
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (onScanBarcode != null) {
+        // Full-width stacked buttons so FR labels stay readable on phone / large text.
+        if (onScanLabel != null) {
             Row(
-                Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp))
+                Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(if (scanBusy) VincentColors.AccentSoft else VincentColors.Accent)
+                    .semantics { contentDescription = labelScanCd }
+                    .clickable(enabled = !scanBusy, onClick = onScanLabel),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                if (scanBusy) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = VincentColors.Accent)
+                    Spacer(Modifier.width(8.dp))
+                } else {
+                    Icon(
+                        Icons.Filled.DocumentScanner,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    labelScanCd,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.W700,
+                    color = if (scanBusy) VincentColors.Accent else Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (onScanBarcode != null) {
+            val barcodePrimary = onScanLabel == null
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        when {
+                            scanBusy && barcodePrimary -> VincentColors.AccentSoft
+                            barcodePrimary -> VincentColors.Accent
+                            else -> VincentColors.Surface2
+                        },
+                    )
+                    .border(1.dp, VincentColors.Border, RoundedCornerShape(12.dp))
+                    .semantics { contentDescription = barcodeScanCd }
                     .clickable(enabled = !scanBusy, onClick = onScanBarcode),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
@@ -1169,16 +1370,22 @@ private fun ManualPane(
                     Icon(
                         Icons.Filled.QrCodeScanner,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = if (barcodePrimary) Color.White else VincentColors.Fg,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(8.dp))
                 }
                 Text(
-                    stringResource(Res.string.add_barcode_scan),
+                    barcodeScanCd,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.W700,
-                    color = if (scanBusy) VincentColors.Accent else Color.White,
+                    color = when {
+                        scanBusy -> VincentColors.Accent
+                        barcodePrimary -> Color.White
+                        else -> VincentColors.Fg
+                    },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -1359,25 +1566,55 @@ private fun ManualPane(
             selectedCategory = category,
             selectedProvenance = "",
             categoryLabelOf = { stringResource(it.label) },
-            onSelectCategory = { category = it },
-            onSelectRegion = { region -> category = categoryFromRegionName(region) },
+            onSelectCategory = {
+                category = it
+                userTouched = userTouched + "category"
+            },
+            onSelectRegion = { region ->
+                category = categoryFromRegionName(region)
+                userTouched = userTouched + "category"
+            },
         )
-        VintageQuickPicker(vintage) { vintage = it }
+        VintageQuickPicker(vintage) {
+            vintage = it
+            userTouched = userTouched + "vintage"
+            reviewFields = reviewFields - "vintage"
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Field(stringResource(Res.string.add_field_price_label), price, Modifier.weight(1f), numeric = true) { price = it }
-            Field(stringResource(Res.string.add_field_quantity), qty, Modifier.weight(1f), numeric = true) { qty = it }
+            Field(stringResource(Res.string.add_field_price_label), price, Modifier.weight(1f), numeric = true) {
+                price = it
+                userTouched = userTouched + "price"
+            }
+            Field(stringResource(Res.string.add_field_quantity), qty, Modifier.weight(1f), numeric = true) {
+                qty = it
+                userTouched = userTouched + "qty"
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.weight(1f)) {
                 AlcoholQuickPicker(
                     label = stringResource(Res.string.add_field_alcohol),
                     selected = alcohol.replace(',', '.').toDoubleOrNull() ?: 0.0,
-                    onSelect = { alcohol = it.toString().replace('.', ',') },
+                    onSelect = {
+                        alcohol = it.toString().replace('.', ',')
+                        userTouched = userTouched + "alcohol"
+                    },
                 )
             }
-            Field(stringResource(Res.string.add_field_aging_potential), agingPotential, Modifier.weight(1f), numeric = true) { agingPotential = it }
+            Field(stringResource(Res.string.add_field_aging_potential), agingPotential, Modifier.weight(1f), numeric = true) {
+                agingPotential = it
+                userTouched = userTouched + "aging"
+            }
         }
-        ChipRow(stringResource(Res.string.add_field_sugar), fr.geoking.vincent.model.SugarLevel.entries, sugar, { stringResource(it.label) }) { sugar = it }
+        ChipRow(
+            stringResource(Res.string.add_field_sugar),
+            fr.geoking.vincent.model.SugarLevel.entries,
+            sugar,
+            { stringResource(it.label) },
+        ) {
+            sugar = it
+            userTouched = userTouched + "sugar"
+        }
         PlacementSection(
             placeRack = placeRack,
             placeCell = placeCell,

@@ -6,6 +6,7 @@ import fr.geoking.vincent.data.Features
 object FeatureFlags {
     /**
      * AI/LLM and online enrichment catalogues (grapeminds / Wikidata / WineMag).
+     * Offline guided label OCR is independent of this flag (available in V1).
      * Driven by `AI_ENABLED` in local.properties / Gradle / env (default: false).
      */
     val AI_ENABLED: Boolean get() = Features.aiEnabled

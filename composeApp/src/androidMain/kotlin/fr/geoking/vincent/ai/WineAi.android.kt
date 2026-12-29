@@ -2,6 +2,7 @@ package fr.geoking.vincent.ai
 
 import android.util.Base64
 import android.util.Log
+import fr.geoking.vincent.FeatureFlags
 import fr.geoking.vincent.data.ProductInfo
 import fr.geoking.vincent.data.Settings
 import fr.geoking.vincent.data.WineDataSource
@@ -182,8 +183,8 @@ object WineAiEngine : WineRecognizer, PriceEstimator, PriceSearcher, FoodPairer 
         }
         val ocrText = ocr.fullText
         if (ocrText.length < OCR_MIN_CHARS && ocr.lines.isEmpty()) {
-            // No Gemma vision in v1. Optional Gemini vision only with BYOK.
-            if (geminiEnabled()) return@withContext geminiFromImage(compact)
+            // No Gemma vision in v1. Optional Gemini vision only with BYOK + AI flag.
+            if (FeatureFlags.AI_ENABLED && geminiEnabled()) return@withContext geminiFromImage(compact)
             return@withContext RecognizeOutcome(
                 error = getString(Res.string.ai_error_ocr_empty),
                 rawText = ocrText,
@@ -229,10 +230,11 @@ object WineAiEngine : WineRecognizer, PriceEstimator, PriceSearcher, FoodPairer 
         val query = parsed.searchQuery.ifBlank { ocr.fullText }
         val suggestions = catalogueSuggestions(query)
         val bottle = bottleFromFields(parsed, "local-${ocr.fullText.hashCode()}", source)
+        val generativeOk = FeatureFlags.AI_ENABLED && (GemmaLlm.isAvailable || geminiEnabled())
         if (bottle != null && parsed.hasAnySignal) {
             AiUsage.recordLocal(localPath)
             // Prefer local parse; escalate to generative only when nearly empty and AI is on.
-            if (parsed.isConfident || !geminiEnabled() && !GemmaLlm.isAvailable) {
+            if (parsed.isConfident || !generativeOk) {
                 return RecognizeOutcome(
                     bottle = bottle,
                     suggestions = suggestions,
@@ -241,7 +243,7 @@ object WineAiEngine : WineRecognizer, PriceEstimator, PriceSearcher, FoodPairer 
                     labelFields = parsed,
                 )
             }
-            if (!parsed.isConfident && (GemmaLlm.isAvailable || geminiEnabled())) {
+            if (!parsed.isConfident && generativeOk) {
                 val gen = generativeFromText(ocr.fullText, source, suggestions)
                 // Keep local prefill if generative failed; never discard partial OCR.
                 if (gen.bottle != null) {
@@ -263,7 +265,7 @@ object WineAiEngine : WineRecognizer, PriceEstimator, PriceSearcher, FoodPairer 
                 labelFields = parsed,
             )
         }
-        if (GemmaLlm.isAvailable || geminiEnabled()) {
+        if (generativeOk) {
             return generativeFromText(ocr.fullText, source, suggestions)
                 .copy(rawText = ocr.fullText, ocr = ocr, labelFields = parsed)
         }
@@ -363,7 +365,7 @@ object WineAiEngine : WineRecognizer, PriceEstimator, PriceSearcher, FoodPairer 
     }
 
     private suspend fun catalogueSuggestions(query: String): List<ProductInfo> {
-        if (query.isBlank()) return emptyList()
+        if (!FeatureFlags.AI_ENABLED || query.isBlank()) return emptyList()
         return try {
             WineDataSource.search(query).take(5)
         } catch (e: Exception) {
