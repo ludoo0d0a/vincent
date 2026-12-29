@@ -21,11 +21,13 @@ data class OcrBox(
  *
  * [relativeHeight] is the line height divided by the tallest line in the same result
  * (1f = tallest). Callers that lack geometry may leave [box] null and [relativeHeight] at 0.
+ * [confidence] is 0..1 when the recogniser exposes it (else a neutral default).
  */
 data class OcrLine(
     val text: String,
     val box: OcrBox? = null,
     val relativeHeight: Float = 0f,
+    val confidence: Float = 0.5f,
 )
 
 /**
@@ -53,28 +55,10 @@ data class OcrResult(
             return OcrResult(fullText = lines.joinToString("\n"), lines = lines)
         }
 
-        /** Merge lines from several frames (e.g. live multi-frame scan) by text identity. */
-        fun mergeFrames(frames: List<OcrResult>): OcrResult {
-            if (frames.isEmpty()) return OcrResult("")
-            if (frames.size == 1) return frames.first()
-            val byNorm = linkedMapOf<String, OcrLine>()
-            for (frame in frames) {
-                for (line in frame.lines) {
-                    val key = WineLabelNormalizer.fold(line.text)
-                    if (key.isBlank()) continue
-                    val prev = byNorm[key]
-                    if (prev == null || line.relativeHeight > prev.relativeHeight) {
-                        byNorm[key] = line
-                    }
-                }
-            }
-            val merged = byNorm.values.toList()
-            return OcrResult(
-                fullText = merged.joinToString("\n") { it.text },
-                lines = merged,
-                imageWidth = frames.maxOf { it.imageWidth },
-                imageHeight = frames.maxOf { it.imageHeight },
-            )
-        }
+        /**
+         * Merge lines from several frames (live multi-frame scan).
+         * Delegates to [OcrFrameMerger] (vote, cut-edge completion, safe fragment join).
+         */
+        fun mergeFrames(frames: List<OcrResult>): OcrResult = OcrFrameMerger.merge(frames)
     }
 }

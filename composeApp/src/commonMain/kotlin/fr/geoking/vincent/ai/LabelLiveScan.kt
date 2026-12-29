@@ -1,0 +1,29 @@
+package fr.geoking.vincent.ai
+
+import androidx.compose.runtime.Composable
+
+/**
+ * Result of a guided multi-frame (or still/gallery fallback) label scan.
+ * Always confirmed by the user via the existing review form after this returns.
+ */
+data class LabelLiveScanResult(
+    val ocr: OcrResult,
+    val fields: WineLabelFields,
+    /** Best frame JPEG for the bottle photo when available. */
+    val bestJpeg: ByteArray? = null,
+    /** True when the user picked still photo / gallery instead of live multi-frame. */
+    val usedFallback: Boolean = false,
+)
+
+/**
+ * Full-screen guided live scan: CameraX preview + multi-frame OCR merge,
+ * on-screen guidance, field progress, auto-finish / "Use this".
+ *
+ * Fallbacks (still photo, gallery) are offered inside the screen when camera
+ * permission is denied, the ML Kit model is missing, or the camera fails.
+ */
+@Composable
+expect fun LabelLiveScanScreen(
+    onResult: (LabelLiveScanResult) -> Unit,
+    onDismiss: () -> Unit,
+)

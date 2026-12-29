@@ -167,11 +167,18 @@ object WineAiEngine : WineRecognizer, PriceEstimator, PriceSearcher, FoodPairer 
     override suspend fun fromImage(jpeg: ByteArray): RecognizeOutcome = withContext(Dispatchers.IO) {
         WineLabelDictionary.load()
         val compact = downscaleJpeg(jpeg)
-        val ocr = try {
+        val first = try {
             labelOcr().recognize(compact)
         } catch (e: Exception) {
             Log.w(TAG, "OCR failed: ${e.message}")
             OcrResult("")
+        }
+        // Weak still photo → one contrast-enhanced second pass; keep the better result.
+        val ocr = try {
+            labelOcr().recognizeWithEnhancement(compact, first)
+        } catch (e: Exception) {
+            Log.w(TAG, "OCR enhance failed: ${e.message}")
+            first
         }
         val ocrText = ocr.fullText
         if (ocrText.length < OCR_MIN_CHARS && ocr.lines.isEmpty()) {

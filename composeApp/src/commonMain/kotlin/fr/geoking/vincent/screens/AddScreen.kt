@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import fr.geoking.vincent.getCurrentYear
 import fr.geoking.vincent.FeatureFlags
 import fr.geoking.vincent.ai.AiUsage
+import fr.geoking.vincent.ai.LabelLiveScanScreen
 import fr.geoking.vincent.ai.PriceEstimate
 import fr.geoking.vincent.ai.WineLabelFields
 import fr.geoking.vincent.ai.WineLabelParser
@@ -232,6 +233,7 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
     var pendingFrontOcr by remember { mutableStateOf<String?>(null) }
     var pendingFrontFields by remember { mutableStateOf<WineLabelFields?>(null) }
     var labelFields by remember { mutableStateOf<WineLabelFields?>(null) }
+    var showLiveScan by remember { mutableStateOf(false) }
     fun productSuggestions(outcome: fr.geoking.vincent.ai.RecognizeOutcome): List<WineSuggestion> =
         outcome.suggestions.map { p ->
             WineSuggestion(
@@ -365,7 +367,87 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
     }
     val identify: () -> Unit = {
         captureKind = BottlePhotoKind.LABEL
-        startCapture()
+        // Guided multi-frame live scan (PR 2); still photo / gallery remain as in-scan fallbacks.
+        showLiveScan = true
+    }
+
+    fun applyLiveScanResult(result: fr.geoking.vincent.ai.LabelLiveScanResult) {
+        showLiveScan = false
+        busy = true
+        aiError = null
+        scope.launch {
+            val bottleId = aiBottle?.id ?: "new-${Cellar.references()}-${System.currentTimeMillis()}"
+            val jpeg = result.bestJpeg
+            if (jpeg != null) {
+                capturedLabelUri = labelSaver.save(jpeg, bottleId, BottlePhotoKind.LABEL)
+            }
+            // Prefer offline merge+parse already computed; fromText only for catalogue suggestions.
+            val fields = result.fields
+            val fromText = if (result.ocr.fullText.isNotBlank()) {
+                recognizer.fromText(result.ocr.fullText)
+            } else {
+                fr.geoking.vincent.ai.RecognizeOutcome(labelFields = fields, ocr = result.ocr, rawText = result.ocr.fullText)
+            }
+            val outcome = fromText.copy(
+                labelFields = fields,
+                ocr = result.ocr,
+                rawText = result.ocr.fullText,
+                bottle = fromText.bottle?.copy(
+                    domain = fields.domain.value.ifBlank { fromText.bottle?.domain.orEmpty() },
+                    cuvee = fields.cuvee.value.ifBlank { fromText.bottle?.cuvee.orEmpty() },
+                    appellation = fields.appellation.value.ifBlank { fromText.bottle?.appellation.orEmpty() },
+                    vintage = fields.vintage.value.takeUnless { it == "NM" || it.isBlank() }
+                        ?: fromText.bottle?.vintage
+                        ?: "NM",
+                    grapes = fields.grapes.ifEmpty { fromText.bottle?.grapes.orEmpty() },
+                    alcoholLevel = if (fields.alcohol > 0) fields.alcohol else (fromText.bottle?.alcoholLevel ?: 0.0),
+                    source = AddSource.SCAN,
+                    photoLabel = capturedLabelUri,
+                ),
+            )
+            pendingFrontOcr = outcome.rawText
+            pendingFrontFields = outcome.labelFields
+            catalogueSuggestions = productSuggestions(outcome)
+            labelFields = outcome.labelFields
+            val emptyOcr = outcome.bottle == null && outcome.rawText.isNullOrBlank() && !fields.hasAnySignal
+            aiBottle = outcome.bottle?.copy(
+                id = bottleId,
+                photoLabel = capturedLabelUri ?: outcome.bottle?.photoLabel,
+                source = AddSource.SCAN,
+            ) ?: if (emptyOcr || fields.hasAnySignal || outcome.error != null) {
+                Bottle(
+                    id = bottleId,
+                    domain = fields.domain.value,
+                    appellation = fields.appellation.value,
+                    cuvee = fields.cuvee.value,
+                    color = WineColor.RED,
+                    category = WineCategory.OTHER,
+                    vintage = fields.vintage.value.ifBlank { "NM" },
+                    price = 0,
+                    quantity = 1,
+                    rating = 0.0,
+                    cellarSpot = "—",
+                    provenance = fields.region.value,
+                    merchant = "—",
+                    purchaseDate = "",
+                    occasion = "",
+                    grapes = fields.grapes,
+                    alcoholLevel = fields.alcohol,
+                    source = AddSource.SCAN,
+                    photoLabel = capturedLabelUri,
+                )
+            } else null
+            aiPrice = null
+            aiError = outcome.error
+            busy = false
+            aiBottle?.let { b ->
+                seedFromBottle(
+                    b,
+                    outcome.labelFields,
+                    emptyOcr = emptyOcr || (outcome.error != null && outcome.labelFields?.hasAnySignal != true),
+                )
+            }
+        }
     }
     val captureBack: () -> Unit = {
         captureKind = BottlePhotoKind.BACK
@@ -482,6 +564,14 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
             }
         }
     }
+    if (showLiveScan) {
+        LabelLiveScanScreen(
+            onResult = { applyLiveScanResult(it) },
+            onDismiss = { showLiveScan = false },
+        )
+        return
+    }
+
     Column(Modifier.fillMaxSize().background(VincentColors.Bg).imePadding()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 8.dp),
@@ -1687,7 +1777,7 @@ private fun ScanPane(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                if (label) stringResource(Res.string.add_photo_capture) else stringResource(Res.string.add_barcode_scan),
+                if (label) stringResource(Res.string.add_live_scan) else stringResource(Res.string.add_barcode_scan),
                 fontSize = 13.sp, fontWeight = FontWeight.W700, color = if (busy) VincentColors.Accent else Color.White,
             )
         }
