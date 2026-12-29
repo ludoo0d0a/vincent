@@ -34,7 +34,7 @@ data class WineLabelDictionary(
     val appellations: List<DictionaryAppellation>,
     val grapes: List<DictionaryGrape>,
 ) {
-    /** Folded name/alias ? canonical appellation. Longer keys first for matching. */
+    /** Folded name/alias -> canonical appellation. Longer keys first for matching. */
     val appellationIndex: List<Pair<String, DictionaryAppellation>> by lazy {
         buildList {
             for (a in appellations) {

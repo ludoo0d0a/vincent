@@ -19,8 +19,22 @@ class WineLabelParserTest {
                     DictionaryAppellation("Bandol", "Provence"),
                     DictionaryAppellation("Meursault", "Bourgogne"),
                     DictionaryAppellation("Sancerre", "Loire"),
-                    DictionaryAppellation("Coteaux de l'Ardèche", "Rhône", listOf("Coteaux de l'Ardeche")),
-                    DictionaryAppellation("Côtes du Rhône", "Rhône", listOf("Cotes du Rhone")),
+                    // Accented names as Unicode escapes so this fixture cannot be Latin-1 corrupted.
+                    DictionaryAppellation(
+                        "Coteaux de l'Ard\u00E8che",
+                        "Rh\u00F4ne",
+                        listOf("Coteaux de l'Ardeche"),
+                    ),
+                    DictionaryAppellation(
+                        "C\u00F4tes du Rh\u00F4ne",
+                        "Rh\u00F4ne",
+                        listOf("Cotes du Rhone"),
+                    ),
+                    DictionaryAppellation(
+                        "C\u00F4te-R\u00F4tie",
+                        "Rh\u00F4ne",
+                        listOf("Cote-Rotie", "Cote Rotie", "COTE ROTIE"),
+                    ),
                     DictionaryAppellation("Champagne", "Champagne"),
                     DictionaryAppellation("Rioja", "Rioja"),
                     DictionaryAppellation("Chianti", "Toscana"),
@@ -37,6 +51,8 @@ class WineLabelParserTest {
                     DictionaryGrape("Pinot Noir"),
                     DictionaryGrape("Grenache"),
                     DictionaryGrape("Cabernet Sauvignon"),
+                    DictionaryGrape("Gew\u00FCrztraminer", listOf("Gewurztraminer")),
+                    DictionaryGrape("Mourv\u00E8dre", listOf("Mourvedre", "Monastrell")),
                 ),
             ),
         )
@@ -437,6 +453,128 @@ class WineLabelParserTest {
     fun accentInsensitiveAppellation() {
         val p = WineLabelParser.parse("Domaine Y\nCoteaux de l'Ardeche\n2020")
         assertTrue(p.appellation.value.isNotBlank())
+    }
+
+    @Test
+    fun foldAccentedVowelsWithUnicodeEscapes() {
+        // Would have failed when ACCENTS keys were U+FFFD from Latin-1 mis-decode.
+        assertEquals("e", WineLabelNormalizer.fold("\u00E9")) // é
+        assertEquals("e", WineLabelNormalizer.fold("\u00E8")) // è
+        assertEquals("e", WineLabelNormalizer.fold("\u00EA")) // ê
+        assertEquals("c", WineLabelNormalizer.fold("\u00E7")) // ç
+        assertEquals("o", WineLabelNormalizer.fold("\u00F4")) // ô
+        assertEquals("u", WineLabelNormalizer.fold("\u00FB")) // û
+        assertEquals("i", WineLabelNormalizer.fold("\u00EF")) // ï
+        assertEquals(
+            "cote rotie",
+            WineLabelNormalizer.fold("C\u00F4te-R\u00F4tie"),
+        )
+        assertEquals(
+            "cotes du rhone",
+            WineLabelNormalizer.fold("C\u00F4tes du Rh\u00F4ne"),
+        )
+    }
+
+    @Test
+    fun foldLigaturesOeAndAe() {
+        assertEquals("oe", WineLabelNormalizer.fold("\u0153")) // œ
+        assertEquals("oe", WineLabelNormalizer.fold("\u0152")) // Œ -> lowercase then ligature
+        assertEquals("ae", WineLabelNormalizer.fold("\u00E6")) // æ
+        assertEquals("ae", WineLabelNormalizer.fold("\u00C6")) // Æ
+        assertEquals("boeuf", WineLabelNormalizer.fold("b\u0153uf"))
+        assertEquals("encyclopaedia", WineLabelNormalizer.fold("encyclop\u00E6dia"))
+    }
+
+    @Test
+    fun foldCurlyApostrophesToSpace() {
+        // Straight and curly apostrophes become spaces (OCR / typesetting noise).
+        assertEquals(
+            "coteaux de l ardeche",
+            WineLabelNormalizer.fold("Coteaux de l\u2019Ard\u00E8che"),
+        )
+        assertEquals(
+            "coteaux de l ardeche",
+            WineLabelNormalizer.fold("Coteaux de l\u2018Ard\u00E8che"),
+        )
+        assertEquals(
+            "coteaux de l ardeche",
+            WineLabelNormalizer.fold("Coteaux de l'Ardeche"),
+        )
+    }
+
+    @Test
+    fun matchesCoteRotieAccentedVersusUnaccented() {
+        val accented = WineLabelParser.parse(
+            "Domaine Jasmin\nC\u00F4te-R\u00F4tie\n2019",
+        )
+        assertTrue(
+            accented.appellation.value.contains("R\u00F4tie") ||
+                accented.appellation.value.contains("Rotie", ignoreCase = true),
+            "accented label: ${accented.appellation.value}",
+        )
+        val plain = WineLabelParser.parse("Domaine Jasmin\nCOTE ROTIE\n2019")
+        assertTrue(
+            plain.appellation.value.contains("R\u00F4tie") ||
+                plain.appellation.value.contains("Rotie", ignoreCase = true),
+            "plain OCR: ${plain.appellation.value}",
+        )
+        assertEquals(
+            WineLabelNormalizer.fold(accented.appellation.value),
+            WineLabelNormalizer.fold(plain.appellation.value),
+        )
+    }
+
+    @Test
+    fun matchesGewurztraminerAndMourvedreAccentFolding() {
+        val gewurz = WineLabelParser.parse(
+            "Domaine Zind\nGew\u00FCrztraminer\nAlsace\n2021",
+        )
+        assertTrue(
+            gewurz.grapes.any {
+                WineLabelNormalizer.fold(it) == WineLabelNormalizer.fold("Gewurztraminer")
+            },
+            "grapes=${gewurz.grapes}",
+        )
+        val plainGewurz = WineLabelParser.parse("Domaine Zind\nGewurztraminer\n2021")
+        assertTrue(
+            plainGewurz.grapes.any {
+                WineLabelNormalizer.fold(it) == WineLabelNormalizer.fold("Gew\u00FCrztraminer")
+            },
+            "grapes=${plainGewurz.grapes}",
+        )
+        val mourv = WineLabelParser.parse(
+            "Domaine Tempier\nBandol\nMourv\u00E8dre\n2018",
+        )
+        assertTrue(
+            mourv.grapes.any {
+                WineLabelNormalizer.fold(it) == WineLabelNormalizer.fold("Mourvedre")
+            },
+            "grapes=${mourv.grapes}",
+        )
+        val plainMourv = WineLabelParser.parse("Domaine Tempier\nBandol\nMourvedre\n2018")
+        assertTrue(
+            plainMourv.grapes.any {
+                WineLabelNormalizer.fold(it) == WineLabelNormalizer.fold("Mourv\u00E8dre")
+            },
+            "grapes=${plainMourv.grapes}",
+        )
+    }
+
+    @Test
+    fun dictionaryFindsAppellationAndGrapeViaFold() {
+        val dict = WineLabelDictionary.peek()!!
+        val app = dict.findAppellation("COTE ROTIE")
+        assertTrue(app != null, "expected Cote-Rotie hit for COTE ROTIE")
+        assertEquals("cote rotie", WineLabelNormalizer.fold(checkNotNull(app).name))
+        val grapes = dict.findGrapes("vin gewurztraminer mourvedre")
+        assertTrue(
+            grapes.any { WineLabelNormalizer.fold(it) == "gewurztraminer" },
+            "grapes=$grapes",
+        )
+        assertTrue(
+            grapes.any { WineLabelNormalizer.fold(it) == "mourvedre" },
+            "grapes=$grapes",
+        )
     }
 
     @Test

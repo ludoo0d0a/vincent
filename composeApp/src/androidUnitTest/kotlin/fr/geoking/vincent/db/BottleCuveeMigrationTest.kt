@@ -25,7 +25,7 @@ class BottleCuveeMigrationTest {
             id = "x",
             domain = "D",
             appellation = "A",
-            cuvee = "Cuvée X",
+            cuvee = "Cuv\u00E9e X",
             color = WineColor.WHITE,
             category = WineCategory.LOIRE,
             vintage = "2019",
@@ -34,12 +34,12 @@ class BottleCuveeMigrationTest {
             rating = 0.0,
             cellarSpot = "A1",
             provenance = "Loire",
-            merchant = "—",
-            purchaseDate = "—",
-            occasion = "—",
+            merchant = "\u2014",
+            purchaseDate = "\u2014",
+            occasion = "\u2014",
         )
         val back = bottle.toEntity().toBottle()
-        assertEquals("Cuvée X", back.cuvee)
+        assertEquals("Cuv\u00E9e X", back.cuvee)
     }
 
     @Test
@@ -54,11 +54,11 @@ class BottleCuveeMigrationTest {
             price = 0,
             quantity = 1,
             rating = 0.0,
-            cellarSpot = "—",
+            cellarSpot = "\u2014",
             provenance = "",
-            merchant = "—",
-            purchaseDate = "—",
-            occasion = "—",
+            merchant = "\u2014",
+            purchaseDate = "\u2014",
+            occasion = "\u2014",
             favorite = false,
             pairings = "",
             drinkFrom = 0,

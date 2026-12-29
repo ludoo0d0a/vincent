@@ -41,9 +41,10 @@ class CsvCuveeCompatTest {
 
     @Test
     fun importOldCsvWithoutCuveeColumn() {
+        val dash = "\u2014"
         val csv = """
             id,domain,appellation,color,category,vintage,price,quantity,rating,cellarSpot,provenance,merchant,purchaseDate,occasion
-            old1,Domaine Ancien,Margaux,RED,BORDEAUX,2015,40,1,0.0,B2,Bordeaux,Shop,2020-01-01,—
+            old1,Domaine Ancien,Margaux,RED,BORDEAUX,2015,40,1,0.0,B2,Bordeaux,Shop,2020-01-01,$dash
         """.trimIndent()
         val result = CsvFormat.parse(csv)
         assertEquals(1, result.bottles.size)
@@ -61,11 +62,12 @@ class CsvCuveeCompatTest {
 
     @Test
     fun backupDtoDefaultsCuveeForOldFiles() {
+        val dash = "\u2014"
         val json = """
             {"format":"vincent-backup","exportedAt":0,"includesPhotos":false,
              "bottles":[{"id":"b1","domain":"D","appellation":"A","color":"RED","category":"OTHER",
-             "vintage":"2020","price":0,"quantity":1,"rating":0.0,"cellarSpot":"—","provenance":"",
-             "merchant":"—","purchaseDate":"—","occasion":""}],
+             "vintage":"2020","price":0,"quantity":1,"rating":0.0,"cellarSpot":"$dash","provenance":"",
+             "merchant":"$dash","purchaseDate":"$dash","occasion":""}],
              "racks":[],"tastings":[],"producers":[],"suppliers":[],"regions":[],"grapes":[],"appellations":[]}
         """.trimIndent()
         val manifest = decodeVincentManifest(json)

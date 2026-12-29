@@ -3,31 +3,36 @@ package fr.geoking.vincent.ai
 /**
  * Accent- and case-folding helpers for offline label matching.
  * Keeps word-boundary semantics; does not invent tokens.
+ *
+ * Accented characters in this file use Unicode escapes so the source stays
+ * ASCII-safe and cannot be corrupted by Latin-1 / Windows-1252 saves.
  */
 object WineLabelNormalizer {
 
+    // Keys are lowercase accented letters; values are ASCII base letters.
     private val ACCENTS = mapOf(
-        'à' to 'a', 'á' to 'a', 'â' to 'a', 'ã' to 'a', 'ä' to 'a', 'å' to 'a',
-        'ç' to 'c',
-        'è' to 'e', 'é' to 'e', 'ê' to 'e', 'ë' to 'e',
-        'ì' to 'i', 'í' to 'i', 'î' to 'i', 'ï' to 'i',
-        'ñ' to 'n',
-        'ò' to 'o', 'ó' to 'o', 'ô' to 'o', 'õ' to 'o', 'ö' to 'o',
-        'ù' to 'u', 'ú' to 'u', 'û' to 'u', 'ü' to 'u',
-        'ý' to 'y', 'ÿ' to 'y',
+        '\u00E0' to 'a', '\u00E1' to 'a', '\u00E2' to 'a', '\u00E3' to 'a', '\u00E4' to 'a', '\u00E5' to 'a',
+        '\u00E7' to 'c',
+        '\u00E8' to 'e', '\u00E9' to 'e', '\u00EA' to 'e', '\u00EB' to 'e',
+        '\u00EC' to 'i', '\u00ED' to 'i', '\u00EE' to 'i', '\u00EF' to 'i',
+        '\u00F1' to 'n',
+        '\u00F2' to 'o', '\u00F3' to 'o', '\u00F4' to 'o', '\u00F5' to 'o', '\u00F6' to 'o',
+        '\u00F9' to 'u', '\u00FA' to 'u', '\u00FB' to 'u', '\u00FC' to 'u',
+        '\u00FD' to 'y', '\u00FF' to 'y',
     )
 
-    /** Lowercase + strip accents; œ/æ expand to two letters; apostrophes ? space. */
+    /** Lowercase + strip accents; oe/ae ligatures expand to two letters; apostrophes become spaces. */
     fun fold(s: String): String {
         if (s.isEmpty()) return s
         val out = StringBuilder(s.length)
         for (ch in s) {
-                when (val c = ch.lowercaseChar()) {
-                'œ' -> out.append("oe")
-                'æ' -> out.append("ae")
+            when (val c = ch.lowercaseChar()) {
+                '\u0153' -> out.append("oe") // oe ligature
+                '\u00E6' -> out.append("ae") // ae ligature
                 '\'' -> out.append(' ')
-                '\u2019' -> out.append(' ')
-                '\u2018' -> out.append(' ')
+                '\u2019' -> out.append(' ') // right single quotation mark
+                '\u2018' -> out.append(' ') // left single quotation mark
+                '-' -> out.append(' ') // hyphenated appellations (Cote-Rotie vs COTE ROTIE)
                 else -> out.append(ACCENTS[c] ?: c)
             }
         }
@@ -61,7 +66,7 @@ object WineLabelNormalizer {
 
     /**
      * Cautious fuzzy equality for OCR noise / cut edges.
-     * Short names (?4 letters after fold) require exact folded equality.
+     * Short names (length <= 4 after fold) require exact folded equality.
      * Longer names allow small Levenshtein distance or shared prefix/suffix cut.
      */
     fun fuzzyMatch(a: String, b: String): Boolean {
