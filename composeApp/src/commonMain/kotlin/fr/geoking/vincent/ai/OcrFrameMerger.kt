@@ -15,8 +15,9 @@ import kotlin.math.min
 object OcrFrameMerger {
 
  private const val Y_BAND_FRAC = 0.045f
- private const val MIN_JOIN_OVERLAP_CHARS = 3
- private const val MIN_JOIN_OVERLAP_RATIO = 0.35f
+ /** Stricter than early builds (3): short overlaps glued garbled fragments. */
+ private const val MIN_JOIN_OVERLAP_CHARS = 5
+ private const val MIN_JOIN_OVERLAP_RATIO = 0.45f
 
  /**
  * Merge OCR results from successive camera frames into one [OcrResult].
@@ -237,27 +238,51 @@ object OcrFrameMerger {
 
  fun bestLine(): OcrLine? {
  if (observations.isEmpty()) return null
- // Prefer the most complete text among high-scoring observations.
+ // Vote first: the most frequent reading beats a longer but rarely seen one.
  val byVote = observations
  .groupBy { WineLabelNormalizer.fold(it.text) }
  .entries
  .maxBy { (_, group) ->
- group.size * 2f + group.maxOf { it.score } + group.maxOf { it.text.length } * 0.01f
+ group.size * 10f + group.maxOf { it.score }
  }
- val winner = byVote.value.maxBy { it.score + it.text.length * 0.02f }
- // If a longer compatible observation exists (cut edge completed), prefer it.
- val moreComplete = observations
- .filter { textsCompatible(WineLabelNormalizer.fold(it.text), winner.folded) }
- .maxByOrNull { it.text.length }
+ val winner = byVote.value.maxBy { it.score }
+ // Genuine cut-edge completion: a longer observation that clearly extends the
+ // voted winner (prefix / contains) may win only when it is not rare relative
+ // to the vote (at least half the votes, or tied when the winner looks truncated).
+ val winnerFold = winner.folded
+ val extensions = observations
+ .filter {
+ val f = WineLabelNormalizer.fold(it.text)
+ f != winnerFold && textsCompatible(f, winnerFold) &&
+ (f.replace(" ", "").startsWith(winnerFold.replace(" ", "")) ||
+ f.replace(" ", "").contains(winnerFold.replace(" ", ""))) &&
+ it.text.length > winner.text.length + 1
+ }
+ val moreComplete = extensions.maxByOrNull { it.text.length }
+ val extensionVotes = moreComplete?.let { ext ->
+ observations.count {
+ WineLabelNormalizer.fold(it.text) == WineLabelNormalizer.fold(ext.text)
+ }
+ } ?: 0
  val chosen = when {
- moreComplete != null && moreComplete.text.length > winner.text.length + 1 -> moreComplete
+ moreComplete != null && extensionVotes * 2 >= byVote.value.size -> moreComplete
  else -> winner
+ }
+ // Confidence of the chosen reading's own votes — do not inflate to cluster max.
+ val chosenFold = WineLabelNormalizer.fold(chosen.text)
+ val chosenGroup = observations.filter {
+ WineLabelNormalizer.fold(it.text) == chosenFold
+ }
+ val conf = if (chosenGroup.isEmpty()) {
+ chosen.confidence
+ } else {
+ chosenGroup.map { it.confidence }.average().toFloat()
  }
  return OcrLine(
  text = chosen.text,
  box = avgBox() ?: chosen.box,
- relativeHeight = observations.maxOf { it.relativeHeight },
- confidence = observations.maxOf { it.confidence },
+ relativeHeight = chosenGroup.maxOfOrNull { it.relativeHeight } ?: chosen.relativeHeight,
+ confidence = conf.coerceIn(0f, 1f),
  )
  }
 

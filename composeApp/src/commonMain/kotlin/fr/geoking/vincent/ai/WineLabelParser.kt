@@ -125,6 +125,11 @@ object WineLabelParser {
         "(?i)^(ch(?:[a${A_CIRC}]teau)|domaine|clos|maison|cave|mas|chateau|winery|estate|weingut|" +
             "bodega|tenuta|castello|fattoria|podere|herdade|quinta)\\b",
     )
+    /** ASCII folded domain-prefix tokens (Android Pattern (?i) is not Unicode-aware). */
+    private val domainPrefixFolded = listOf(
+        "chateau", "domaine", "clos", "maison", "cave", "mas", "winery", "estate",
+        "weingut", "bodega", "tenuta", "castello", "fattoria", "podere", "herdade", "quinta",
+    )
     private val bottlingProducerRe = Regex(
         "(?i)mis\\s+en\\s+bouteille\\s+(?:au\\s+domaine|a${A_CIRC}?\\s+la\\s+propri[${E_ACUTE}e]t[${E_ACUTE}e]|par)\\s*(?:par\\s+)?(.+)",
     )
@@ -132,7 +137,8 @@ object WineLabelParser {
         "(?i)^(product of|produit de|produit en|contains sulphites|contient des sulfites|" +
             "france|italy|espagne|spain|germany|portugal|italia|" +
             "app[${E_ACUTE}e]llation|aoc\\b|aop\\b|igp\\b|vin de|" +
-            "grand cru|premier cru|1er cru|cru class[${E_ACUTE}e]|mill[${E_ACUTE}e]sime|vintage|" +
+            "grand cru|grand vin|premier cru|1er cru|cru class[${E_ACUTE}e]|mill[${E_ACUTE}e]sime|vintage|" +
+            "famille\\b|family\\b|propri[${E_ACUTE}e]t[${E_ACUTE}e]|owner|" +
             "estate bottled|bottled by|eleve(?:e|é)? en|élevé en|" +
             "\\d+\\s*ml|\\d+\\s*cl|e\\s*\\d+|lot\\b|l\\.\\s*\\d|" +
             "www\\.|http|qr\\s*code|scannez|scan here).*\$",
@@ -405,7 +411,7 @@ object WineLabelParser {
         // Join multi-line producer: "DOMAINE DE" + "PECOULAS".
         // "Estate Bottled" starts with the word Estate — never treat bottling lines as producers.
         val prefixIdx = usable.indexOfFirst { (_, t) ->
-            domainPrefixRe.containsMatchIn(t) && !isBottlingOrLegal(t)
+            hasDomainPrefix(t) && !isBottlingOrLegal(t)
         }
         if (prefixIdx >= 0) {
             val joined = joinProducerLines(usable, prefixIdx)
@@ -430,14 +436,14 @@ object WineLabelParser {
             }
 
         for ((_, line) in bySize) {
-            if (domainPrefixRe.containsMatchIn(line.text) && !isBottlingOrLegal(line.text)) {
+            if (hasDomainPrefix(line.text) && !isBottlingOrLegal(line.text)) {
                 return ParsedField(cleanName(line.text), FieldConfidence.HIGH)
             }
         }
 
         // Spoken / single-line titles: "Domaine Tempier Bandol rouge 2018"
         val first = allTextLines.firstOrNull().orEmpty()
-        if (domainPrefixRe.containsMatchIn(first) && !isBottlingOrLegal(first)) {
+        if (hasDomainPrefix(first) && !isBottlingOrLegal(first)) {
             val cut = first
                 .replace(vintageRe, " ")
                 .replace(alcoholRe, " ")
@@ -472,7 +478,7 @@ object WineLabelParser {
         // Incomplete: "DOMAINE DE" / "Château" → join following line when it looks like a name.
         val next = usable.getOrNull(start + 1)?.second ?: return first
         if (isNoiseLine(next) || isMostlyNumeric(next) || isBottlingOrLegal(next)) return first
-        if (domainPrefixRe.containsMatchIn(next)) return first
+        if (hasDomainPrefix(next)) return first
         if (vintageRe.matches(next.trim())) return first
         // Avoid joining a grape-only or colour-only line.
         val nextFold = WineLabelNormalizer.fold(next)
@@ -497,7 +503,7 @@ object WineLabelParser {
             val t = text.trim()
             if (t.length !in 2..60) return false
             if (isNoiseLine(t) || isMostlyNumeric(t) || isBottlingOrLegal(t)) return false
-            if (domainPrefixRe.containsMatchIn(t)) return false
+            if (hasDomainPrefix(t)) return false
             val f = WineLabelNormalizer.fold(t)
             if (f.isBlank()) return false
             if (domainFold.isNotBlank() && (f == domainFold || domainFold.contains(f) || f.contains(domainFold))) {
@@ -543,6 +549,14 @@ object WineLabelParser {
     }
 
     private fun isNoiseLine(line: String): Boolean = noiseLineRe.containsMatchIn(line.trim())
+
+    /** Domain-prefix check that works for accented CHÂTEAU under Android's ASCII (?i). */
+    private fun hasDomainPrefix(line: String): Boolean {
+        if (domainPrefixRe.containsMatchIn(line)) return true
+        val words = WineLabelNormalizer.foldWords(line)
+        if (words.isEmpty()) return false
+        return words.first() in domainPrefixFolded
+    }
 
     private fun isBottlingOrLegal(line: String): Boolean {
         val t = line.trim()

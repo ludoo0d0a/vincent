@@ -433,6 +433,17 @@
     <string name="add_live_progress_vintage">Millésime</string>
     <string name="add_live_progress_cuvee">Cuvée</string>
     <string name="add_live_progress_grape">Cépage</string>
+    <string name="add_live_status_searching">Recherche…</string>
+    <string name="add_live_status_to_confirm">À confirmer</string>
+    <string name="add_live_status_validated">Validé</string>
+    <string name="add_live_activity_analyzing">Analyse en cours…</string>
+    <string name="add_live_activity_no_text">Aucun texte lu — cadrer l'étiquette</string>
+    <string name="add_live_activity_blurry">Image floue — tenez ferme</string>
+    <string name="add_live_activity_done">Lecture terminée</string>
+    <string name="settings_developer_unlocked">Mode développeur activé</string>
+    <string name="settings_section_developer">Développeur</string>
+    <string name="settings_debug_scan_overlay">debug_scan_overlay</string>
+    <string name="settings_developer_disable">Désactiver le mode développeur</string>
     <string name="add_live_hint_glare">Trop de reflets — penchez légèrement la bouteille</string>
     <string name="add_live_hint_too_far">Trop loin — rapprochez l'étiquette</string>
     <string name="add_live_hint_too_close">Trop près — reculez un peu</string>

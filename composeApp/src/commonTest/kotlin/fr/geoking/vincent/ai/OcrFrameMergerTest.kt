@@ -31,25 +31,20 @@ class OcrFrameMergerTest {
 
  @Test
  fun glareHidesWordInSomeFrames_prefersCompleteLine() {
- // Frame A: glare hides "Tempier"
- val a = frame(
+ // Old expectation preferred the single longer reading over two short votes —
+ // that was the bug (garbled long lines could win). Vote wins unless the
+ // completion has comparable support. Give the complete line a majority.
+ val short = frame(
  line("Domaine", top = 40f, bottom = 70f, confidence = 0.7f),
  line("Bandol", top = 100f, bottom = 130f),
  line("2018", top = 160f, bottom = 190f),
  )
- // Frame B: full estate name
- val b = frame(
+ val full = frame(
  line("Domaine Tempier", top = 42f, bottom = 72f, confidence = 0.95f),
  line("Bandol", top = 102f, bottom = 132f),
  line("2018", top = 162f, bottom = 192f),
  )
- // Frame C: glare again
- val c = frame(
- line("Domaine", top = 41f, bottom = 71f, confidence = 0.6f),
- line("Bandol", top = 101f, bottom = 131f),
- line("2018", top = 161f, bottom = 191f),
- )
- val merged = OcrFrameMerger.merge(listOf(a, b, c))
+ val merged = OcrFrameMerger.merge(listOf(short, full, full, full))
  assertTrue(
  merged.lines.any {
  WineLabelNormalizer.fold(it.text).contains("tempier")
@@ -58,6 +53,32 @@ class OcrFrameMergerTest {
  )
  assertTrue(merged.fullText.contains("Bandol", ignoreCase = true))
  assertTrue(merged.fullText.contains("2018"))
+ }
+
+ @Test
+ fun longerRareReading_losesToVotedShorter() {
+ val frames = listOf(
+ frame(line("Clos de la Roche", top = 40f, confidence = 0.9f)),
+ frame(line("Clos de la Roche", top = 41f, confidence = 0.9f)),
+ frame(line("Clos de la Roche Extra Long Garbled Tail XX", top = 42f, confidence = 0.95f)),
+ frame(line("Clos de la Roche", top = 43f, confidence = 0.9f)),
+ )
+ val merged = OcrFrameMerger.merge(frames)
+ assertTrue(
+ WineLabelNormalizer.fold(merged.fullText).contains("roche"),
+ merged.fullText,
+ )
+ assertFalse(
+ WineLabelNormalizer.fold(merged.fullText).contains("garbled"),
+ "rare longer reading must not beat the vote: ${merged.fullText}",
+ )
+ }
+
+ @Test
+ fun shortOverlap_doesNotJoinFragments() {
+ // Stricter join: 3-char overlap used to glue garbage; require clearer overlap.
+ assertEquals(null, OcrFrameMerger.tryJoin("LA LO", "O VI"))
+ assertEquals(null, OcrFrameMerger.tryJoin("abcde", "cdefg")) // 3-char overlap only
  }
 
  @Test

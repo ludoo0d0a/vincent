@@ -40,4 +40,19 @@ expect object Settings {
      */
     val huggingFaceToken: String
     fun setHuggingFaceToken(token: String)
+
+    /**
+     * Hidden developer mode (unlocked by 7 taps on the app version in Settings).
+     * Works in release builds so Play internal-track testers can enable diagnostics.
+     */
+    val developerModeEnabled: Boolean
+    fun setDeveloperModeEnabled(enabled: Boolean)
+
+    /**
+     * Live label-scan debug overlay. Preference key: `debug_scan_overlay`.
+     * Only meaningful while [developerModeEnabled] is true; turning developer mode
+     * off also clears this flag.
+     */
+    val debugScanOverlay: Boolean
+    fun setDebugScanOverlay(enabled: Boolean)
 }
