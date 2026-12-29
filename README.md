@@ -96,6 +96,9 @@ Not `WineDataProvider` catalogue sources — imported JSON via **Gestion des don
 | **VIVC** | `grapes` | bundled `grapes-popular.json` + full JSON file | `scripts/catalog/ingest-vivc.py` |
 | **INAO SIQO** | `appellations` | JSON file | `scripts/catalog/ingest-inao-siqo.py` |
 | **INAO parcellaire** | map packs on device | Worker `GET /v1/catalog/map-pack` (mobile default; `?variant=full`) → R2 | `scripts/catalog/ingest-inao-geo.py` |
+| **Label OCR dict** | (bundled JSON, not Room) | `wine-label-dictionary.json` | `scripts/catalog/build-label-dictionary.py` |
+
+Offline label OCR (`WineLabelParser` + ML Kit Latin) loads `wine-label-dictionary.json` off the main thread (INAO SIQO Licence Ouverte 2.0, curated EU GIs / complementary IGP, grape aliases). Regenerate with the script above; keep the bundle compact.
 
 Attribution: VIVC (Röckel et al.), INAO (Licence Ouverte 2.0), OSM (ODbL), Wikidata (CC0 facts; Commons images via P18, badge « Wikidata »). Origins map: `OriginsMapScreen` (osmdroid + GeoJSON overlay).
 

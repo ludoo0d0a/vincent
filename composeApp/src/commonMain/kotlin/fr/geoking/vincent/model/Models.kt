@@ -84,6 +84,8 @@ data class Bottle(
     val id: String,
     val domain: String,
     val appellation: String,
+    /** Optional cuvée / wine name distinct from domaine and appellation. */
+    val cuvee: String = "",
     val color: WineColor,
     val category: WineCategory,
     val vintage: String,            // e.g. "2016" or "NM"

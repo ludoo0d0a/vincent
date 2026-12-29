@@ -10,7 +10,7 @@ import fr.geoking.vincent.model.Bottle
 object ValuedCsvExport {
 
     private val HEADER = listOf(
-        "domaine", "appellation", "couleur", "region", "millesime",
+        "domaine", "appellation", "cuvee", "couleur", "region", "millesime",
         "prix_unitaire_eur", "quantite", "valeur_ligne_eur", "part_cave_pct",
         "casier", "caviste", "a_boire_de", "a_boire_a",
     )
@@ -28,7 +28,7 @@ object ValuedCsvExport {
             .sortedByDescending { it.lineValue() }
             .forEach { b ->
                 row(
-                    b.domain, b.appellation, b.color.name, b.category.name, b.vintage,
+                    b.domain, b.appellation, b.cuvee, b.color.name, b.category.name, b.vintage,
                     b.price, b.quantity, b.lineValue(), share(b.lineValue()),
                     b.cellarSpot, b.merchant,
                     b.drinkFrom.takeIf { it > 0 } ?: "", b.drinkTo.takeIf { it > 0 } ?: "",

@@ -14,11 +14,17 @@ import androidx.room.RoomDatabase
         GrapeEntity::class,
         AppellationEntity::class,
     ],
-    version = 15,
+    version = 16,
     exportSchema = false
 )
 abstract class VincentDatabase : RoomDatabase() {
     companion object {
+        val MIGRATION_15_16 = object : androidx.room.migration.Migration(15, 16) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE bottles ADD COLUMN cuvee TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         val MIGRATION_14_15 = object : androidx.room.migration.Migration(14, 15) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL(

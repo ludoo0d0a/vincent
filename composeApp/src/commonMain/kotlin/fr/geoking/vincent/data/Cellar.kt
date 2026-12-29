@@ -139,10 +139,11 @@ object Cellar {
             .filter { b ->
                 b.domain.lowercase().contains(q) ||
                     b.appellation.lowercase().contains(q) ||
+                    b.cuvee.lowercase().contains(q) ||
                     b.category.short.lowercase().contains(q) ||
                     b.vintage.lowercase().contains(q)
             }
-            .distinctBy { "${it.domain}|${it.appellation}|${it.vintage}" }
+            .distinctBy { "${it.domain}|${it.appellation}|${it.cuvee}|${it.vintage}" }
             .take(limit)
     }
 
