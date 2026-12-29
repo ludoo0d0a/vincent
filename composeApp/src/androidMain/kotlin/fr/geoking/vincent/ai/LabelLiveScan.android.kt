@@ -532,7 +532,13 @@ actual fun LabelLiveScanScreen(
                                                         outline = detection.outline,
                                                         lines = detection.lines,
                                                         nowMs = detection.deliveredAtMs,
+                                                        moving = CaptureSteadiness.isMoving(detection.motion),
+                                                        motionScore = detection.motion.amount,
                                                     )
+                                                } else if (CaptureSteadiness.isMoving(detection.motion)) {
+                                                    // Phone moved and this frame has no fresh geometry —
+                                                    // clear stale boxes so they never sit on a moved image.
+                                                    smoother.invalidateForMotion(detection.deliveredAtMs)
                                                 }
                                                 val debug = detection.debug
                                                 if (debug != null) {
@@ -1062,8 +1068,13 @@ private fun DebugScanOverlay(snapshot: ScanDebugSnapshot?, modifier: Modifier = 
                     "crop=${snapshot.cropLeft},${snapshot.cropTop}-${snapshot.cropRight},${snapshot.cropBottom}",
             )
             appendLine(
+                "uprightCrop=${snapshot.uprightCropWidth}x${snapshot.uprightCropHeight} " +
+                    "preview=${snapshot.previewWidth}x${snapshot.previewHeight} scaleType=${snapshot.scaleType.ifBlank { "-" }}",
+            )
+            appendLine(
                 "displayRot=${snapshot.displayRotation} ocrIn=${snapshot.ocrInputWidth}x${snapshot.ocrInputHeight} " +
-                    "medAng=${"%.1f".format(snapshot.medianLineAngleDeg)} geomFix=${snapshot.geometryCorrected}",
+                    "frameAgeMs=${snapshot.frameAgeMs} medAng=${"%.1f".format(snapshot.medianLineAngleDeg)} " +
+                    "geomFix=${snapshot.geometryCorrected}",
             )
             if (snapshot.firstBoxRaw.isNotBlank()) appendLine("firstBoxRaw=${snapshot.firstBoxRaw}")
         }
@@ -1201,32 +1212,38 @@ private fun analyzeFrame(
     }
 
     val rotation = proxy.imageInfo.rotationDegrees
-    val uprightW = if (rotation == 90 || rotation == 270) proxy.height else proxy.width
-    val uprightH = if (rotation == 90 || rotation == 270) proxy.width else proxy.height
     val crop = proxy.cropRect
+    val uprightCrop = ScanCoordinateMapper.rotateCropToUpright(
+        left = crop.left,
+        top = crop.top,
+        right = crop.right,
+        bottom = crop.bottom,
+        bufferWidth = proxy.width,
+        bufferHeight = proxy.height,
+        rotationDegrees = rotation,
+    )
+    val uprightCropW = (uprightCrop.right - uprightCrop.left).toInt().coerceAtLeast(1)
+    val uprightCropH = (uprightCrop.bottom - uprightCrop.top).toInt().coerceAtLeast(1)
     val displayRotation = previewViewRef.get()?.display?.rotation ?: -1
+    val analysisStartedAt = startedAt
 
-    // Prefer upright bitmap OCR so boxes are in the same space as the preview.
-    // fromMediaImage + rotationDegrees returned buffer-space geometry on
-    // play-services-mlkit-text-recognition 19.0.1 (vertical strips for horizontal text).
-    // Full analysis size — do not downscale distant small text away.
+    // Crop to ViewPort FOV, then rotate — OCR coords = upright-crop space
+    // (same FOV as PreviewView). Never OCR the full buffer: that is wider than
+    // the preview and caused a regular ~full/crop scale misplacement on device.
     val uprightBitmap = FrameMetricsAndroid.imageProxyToUprightBitmap(proxy, maxLongSide = 0)
 
     kotlinx.coroutines.runBlocking {
         try {
             mutex.withLock {
                 if (!liveEnabled.get() || session.isFinished || capturing.get()) return@withLock
-                var ocrInputW = uprightW
-                var ocrInputH = uprightH
+                var ocrInputW = uprightCropW
+                var ocrInputH = uprightCropH
                 val rawMlKit = try {
                     if (uprightBitmap != null) {
                         ocrInputW = uprightBitmap.width
                         ocrInputH = uprightBitmap.height
                         MlKitLabelOcr.recognizeBitmap(uprightBitmap)
                     } else {
-                        // No bitmap: skip the fromMediaImage fallback — its coordinate
-                        // space was wrong on device and remapping is unsafe without a
-                        // confirmed buffer-vs-upright contract from ML Kit.
                         OcrResult("")
                     }
                 } catch (e: Exception) {
@@ -1241,9 +1258,12 @@ private fun analyzeFrame(
                     uprightBitmap?.recycle()
                 }
                 val rawFirstBox = rawMlKit.lines.firstOrNull()?.box
-                // Display geometry stays in OCR image pixels (scale only if capped).
-                val displayOcr = OcrUprightNormalizer.scaleToImageSize(rawMlKit, uprightW, uprightH)
-                // Reading order is a derived assembled copy — never rotate display boxes.
+                // Display geometry stays in upright-crop OCR pixels (scale only if capped).
+                val displayOcr = OcrUprightNormalizer.scaleToImageSize(
+                    rawMlKit,
+                    ocrInputW,
+                    ocrInputH,
+                )
                 val readingOcr = OcrUprightNormalizer.forReading(displayOcr)
                 val geometryCorrected = readingOcr.lines.size != displayOcr.lines.size ||
                     readingOcr.lines.map { it.text } != displayOcr.lines.map { it.text }
@@ -1277,34 +1297,44 @@ private fun analyzeFrame(
                         cropBottom = crop.bottom,
                         viewWidth = viewW,
                         viewHeight = viewH,
+                        ocrSpace = OcrSpace.UPRIGHT_CROP,
                     ),
                 )
                 mappingRef.set(mapping)
 
-                // Outline / overlay use display-space boxes (OCR image pixels).
+                // Outline in upright-crop space (same as OCR boxes).
                 val outlineUpright = if (displayOcr.lines.isNotEmpty()) {
                     LabelOutlineDetector.detect(
                         lines = displayOcr.lines,
-                        imageWidth = uprightW,
-                        imageHeight = uprightH,
-                        luma = yPair?.first,
-                        lumaWidth = yPair?.second?.first ?: 0,
-                        lumaHeight = yPair?.second?.second ?: 0,
-                        rotationDegrees = rotation,
-                        bufferWidth = proxy.width,
-                        bufferHeight = proxy.height,
+                        imageWidth = ocrInputW,
+                        imageHeight = ocrInputH,
+                        luma = null, // luma is full-buffer; edge refine needs crop-space luma
+                        lumaWidth = 0,
+                        lumaHeight = 0,
+                        rotationDegrees = 0,
+                        bufferWidth = ocrInputW,
+                        bufferHeight = ocrInputH,
                     )
                 } else {
                     LabelOutline()
                 }
-                outlineSourceRef.set(outlineUpright.source)
+                // Drop unreliable outlines (table / bottle base, not the label).
+                val reliableOutline = if (
+                    outlineUpright.isEmpty ||
+                    !LabelOutlineDetector.isReliable(outlineUpright, displayOcr.lines, ocrInputW, ocrInputH)
+                ) {
+                    LabelOutline()
+                } else {
+                    outlineUpright
+                }
+                outlineSourceRef.set(reliableOutline.source)
 
-                val sample = CaptureSteadiness.sample(outlineUpright, displayOcr.lines, displayOcr.fullText)
+                val sample = CaptureSteadiness.sample(reliableOutline, displayOcr.lines, displayOcr.fullText)
                 val motion = CaptureSteadiness.measure(
                     lastMotionSample.get(),
                     sample,
-                    uprightW,
-                    uprightH,
+                    ocrInputW,
+                    ocrInputH,
                 )
                 lastMotionSample.set(sample)
                 lastMotion.set(motion)
@@ -1325,7 +1355,7 @@ private fun analyzeFrame(
                     metrics.sharpness >= AutoCaptureGate.MIN_SHARPNESS * 0.85f &&
                     !CaptureSteadiness.isMoving(motion)
                 p = session.noteOverlayHints(
-                    cutOff = outlineUpright.cutOff,
+                    cutOff = reliableOutline.cutOff,
                     holdForCapture = hold && p.validatedReady,
                     nowMs = deliveredAt,
                 )
@@ -1333,8 +1363,8 @@ private fun analyzeFrame(
                 val readings = ScanOverlayLinker.readingsFromProgress(p)
                 val styles = ScanOverlayLinker.link(displayOcr.lines, readings)
                 val labels = ScanOverlayLinker.displayTexts(displayOcr.lines, styles, readings)
-                val mappedOutline = if (!outlineUpright.isEmpty) {
-                    outlineUpright.copy(points = mapping.mapCorners(outlineUpright.points))
+                val mappedOutline = if (!reliableOutline.isEmpty) {
+                    reliableOutline.copy(points = mapping.mapCorners(reliableOutline.points))
                 } else {
                     null
                 }
@@ -1348,10 +1378,11 @@ private fun analyzeFrame(
                         displayText = labels.getOrElse(i) { line.text },
                     )
                 }
+                val frameAgeMs = deliveredAt - analysisStartedAt
                 val debug = if (debugOverlayEnabled.get()) {
                     session.debugSnapshot(
                         ocrMs = lastOcrMs.get(),
-                        outlineSource = outlineUpright.source,
+                        outlineSource = reliableOutline.source,
                         mappingDebug = mapping.debugLine(),
                     ).copy(
                         sensorRotation = rotation,
@@ -1370,6 +1401,12 @@ private fun analyzeFrame(
                         }.orEmpty(),
                         geometryCorrected = geometryCorrected,
                         appVersion = "${getAppVersion()} sha=${BuildConfig.GIT_SHA}",
+                        previewWidth = viewW.toInt(),
+                        previewHeight = viewH.toInt(),
+                        scaleType = mapping.scaleType,
+                        frameAgeMs = frameAgeMs,
+                        uprightCropWidth = uprightCropW,
+                        uprightCropHeight = uprightCropH,
                     )
                 } else {
                     null

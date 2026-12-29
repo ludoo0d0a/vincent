@@ -104,11 +104,18 @@ class OverlaySmoother(
     /**
      * Store a new detection. [nowMs] must be the time the detection is delivered
      * (after OCR), not the timestamp captured before OCR started.
+     *
+     * When [moving] is true, previous unmatched lines are dropped immediately —
+     * an outdated box must never sit on a moved camera image. Near-identical
+     * readings (edit distance / OCR confusions) replace each other via
+     * [OverlayGeometry.matchLines] instead of piling up.
      */
     fun submit(
         outline: LabelOutline?,
         lines: List<OverlayLineTarget>,
         nowMs: Long = clock(),
+        moving: Boolean = false,
+        motionScore: Float = 0f,
     ): SmoothedOverlay {
         if (lastSubmitMs >= 0L) {
             val interval = (nowMs - lastSubmitMs).toFloat().coerceAtLeast(1f)
@@ -119,6 +126,17 @@ class OverlaySmoother(
             }
         }
         lastSubmitMs = nowMs
+
+        if (moving) {
+            // Snap to the new frame; do not lerp from stale closer-frame boxes.
+            displayedOutline = emptyList()
+            targetOutline = emptyList()
+            outlineAlpha = 0f
+            displayedLines = mutableListOf()
+            targetLines = emptyList()
+            lastOutlineMs = -1L
+            lastLinesMs = -1L
+        }
 
         if (outline != null && !outline.isEmpty) {
             val aligned = OverlayGeometry.alignRing(
@@ -131,12 +149,12 @@ class OverlaySmoother(
             )
             // Reject hull jumps from a sudden background cluster (large centroid leap).
             // Small label motion between detections must still be accepted.
-            val accept = displayedOutline.size < 3 ||
+            val accept = moving || displayedOutline.size < 3 ||
                 OverlayGeometry.centroidDistance(displayedOutline, aligned) <
                 OverlayGeometry.aabb(displayedOutline).let { max(it.width, it.height) * 1.25f + 120f }
             if (accept) {
                 targetOutline = aligned
-                if (displayedOutline.isEmpty()) displayedOutline = aligned
+                if (displayedOutline.isEmpty() || moving) displayedOutline = aligned
                 outlineAlpha = 1f
                 outlineSource = outline.source
                 outlineCutOff = outline.cutOff
@@ -163,31 +181,65 @@ class OverlaySmoother(
                 } else {
                     null
                 }
-                val start = prev?.corners?.takeIf { it.size >= 2 } ?: t.corners
+                // Prefer the longer coherent OCR reading when replacing a near-match.
+                val displayText = when {
+                    prev != null &&
+                        OcrFrameMerger.linesCompatible(
+                            WineLabelNormalizer.fold(prev.text),
+                            WineLabelNormalizer.fold(t.text),
+                        ) &&
+                        prev.displayText.length > t.displayText.length + 1 -> {
+                        prev.displayText
+                    }
+                    else -> t.displayText.ifBlank { t.text }
+                }
+                val start = if (moving) {
+                    t.corners
+                } else {
+                    prev?.corners?.takeIf { it.size >= 2 } ?: t.corners
+                }
                 nextDisplayed += SmoothedLine(
                     corners = start,
                     kind = t.kind,
                     field = t.field,
                     alpha = 1f,
-                    text = t.text,
-                    displayText = t.displayText.ifBlank { t.text },
+                    text = if (
+                        prev != null &&
+                        displayText == prev.displayText &&
+                        prev.text.length > t.text.length
+                    ) {
+                        prev.text
+                    } else {
+                        t.text
+                    },
+                    displayText = displayText,
                     lastSeenMs = nowMs,
                 )
-                nextTargets += t
+                nextTargets += t.copy(displayText = displayText)
             }
-            // Keep unmatched previous lines individually — they fade on their own lifetime.
-            for (pi in displayedLines.indices) {
-                if (usedPrev[pi]) continue
-                val orphan = displayedLines[pi]
-                if (!orphan.visible) continue
-                nextDisplayed += orphan
-                nextTargets += OverlayLineTarget(
-                    corners = orphan.corners,
-                    text = orphan.text,
-                    kind = orphan.kind,
-                    field = orphan.field,
-                    displayText = orphan.displayText.ifBlank { orphan.text },
-                )
+            // Keep unmatched previous lines only while the phone is still —
+            // otherwise they pile up as CHATEAV / OUVERE next to fresh readings.
+            if (!moving) {
+                for (pi in displayedLines.indices) {
+                    if (usedPrev[pi]) continue
+                    val orphan = displayedLines[pi]
+                    if (!orphan.visible) continue
+                    // Drop orphans that are near-identical to a fresh line (same field
+                    // of view, truncated / confused OCR) — they must replace, not stack.
+                    val orphanFold = WineLabelNormalizer.fold(orphan.text)
+                    val replaced = lines.any { t ->
+                        OcrFrameMerger.linesCompatible(orphanFold, WineLabelNormalizer.fold(t.text))
+                    }
+                    if (replaced) continue
+                    nextDisplayed += orphan
+                    nextTargets += OverlayLineTarget(
+                        corners = orphan.corners,
+                        text = orphan.text,
+                        kind = orphan.kind,
+                        field = orphan.field,
+                        displayText = orphan.displayText.ifBlank { orphan.text },
+                    )
+                }
             }
             displayedLines = nextDisplayed
             targetLines = nextTargets
@@ -195,6 +247,21 @@ class OverlaySmoother(
         }
 
         return animate(nowMs)
+    }
+
+    /** Clear displayed geometry when the phone moved and no fresh detection arrived. */
+    fun invalidateForMotion(nowMs: Long = clock()): SmoothedOverlay {
+        displayedOutline = emptyList()
+        targetOutline = emptyList()
+        outlineAlpha = 0f
+        outlineSource = OutlineSource.NONE
+        outlineCutOff = false
+        lastOutlineMs = -1L
+        displayedLines = mutableListOf()
+        targetLines = emptyList()
+        lastLinesMs = -1L
+        lastAnimateMs = nowMs
+        return snapshot()
     }
 
     /** Ease displayed geometry toward targets and apply grace/fade. */
