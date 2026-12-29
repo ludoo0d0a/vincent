@@ -6,9 +6,10 @@ package fr.geoking.vincent.data
  */
 expect object Features {
     /**
-     * Master switch for AI/LLM entry points (label photo, voice, Gemma/Gemini
-     * settings, price estimation, AI pairings, online enrichment catalogues).
-     * Barcode → Open Food Facts stays available when this is off.
+     * Master switch for AI/LLM entry points (voice, Gemma/Gemini settings, price
+     * estimation, AI pairings, online enrichment catalogues). Offline guided
+     * label scan (ML Kit OCR + local parse) and barcode → Open Food Facts stay
+     * available when this is off.
      */
     val aiEnabled: Boolean
 

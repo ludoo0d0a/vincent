@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.QrCodeScanner
@@ -79,11 +80,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import org.jetbrains.compose.resources.stringResource
 import vincent.composeapp.generated.resources.*
 import fr.geoking.vincent.data.Cellar
@@ -213,22 +217,42 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
     // form (vintage/price stay for the user to complete, since EANs rarely encode them).
     val labelSaver = rememberLabelImageSaver()
     var capturedLabelUri by remember { mutableStateOf<String?>(null) }
+    fun currentPlacementSeed(): ManualPlacementSeed {
+        val prev = manualSeed
+        val live = manualPlacement
+        val spotFromLive = live?.let { (ri, ci) ->
+            Racks.all.getOrNull(ri)?.let { cellSpotLabel(ci, it.cols) }.orEmpty()
+        }.orEmpty()
+        return ManualPlacementSeed(
+            spot = spotFromLive.ifBlank { prev?.spot.orEmpty() },
+            placeRack = live?.first ?: prev?.placeRack,
+            placeCell = live?.second ?: prev?.placeCell,
+        )
+    }
     val scanBarcode = rememberBarcodeScanner { code ->
         if (code != null) {
             busy = true
             scope.launch {
                 val info = WineDataSource.byBarcode(code)
                 busy = false
+                val placement = preservePlacementAfterScan(previous = currentPlacementSeed())
                 manualSeed = if (info != null) {
                     scanMsg = if (info.imageUrl != null) ScanMessage.OffSuccessPhoto else ScanMessage.OffSuccess
                     ManualSeed(
                         domain = info.brand.ifBlank { info.name },
                         appellation = if (info.brand.isNotBlank()) info.name else "",
+                        spot = placement.spot,
+                        placeRack = placement.placeRack,
+                        placeCell = placement.placeCell,
                         imageUrl = info.imageUrl,
                     )
                 } else {
                     scanMsg = ScanMessage.NotFound(code)
-                    ManualSeed()
+                    ManualSeed(
+                        spot = placement.spot,
+                        placeRack = placement.placeRack,
+                        placeCell = placement.placeCell,
+                    )
                 }
                 mode = AddMode.MANUAL
             }
@@ -255,8 +279,10 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
                 region = p.region,
             )
         }
+
     fun seedFromBottle(b: Bottle, fields: WineLabelFields?, emptyOcr: Boolean) {
         val eff = aiPrice?.amountEur ?: b.price
+        val placement = preservePlacementAfterScan(previous = currentPlacementSeed())
         manualSeed = ManualSeed(
             domain = b.domain,
             appellation = b.appellation,
@@ -269,6 +295,9 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
             alcohol = b.alcoholLevel.takeIf { it > 0.0 }?.toString() ?: "",
             sugar = b.sugarLevel,
             grapes = b.grapes,
+            spot = placement.spot,
+            placeRack = placement.placeRack,
+            placeCell = placement.placeCell,
             imageUrl = capturedLabelUri,
             photos = BottlePhotoKind.entries.associateWith { b.photo(it) }.toMutableMap().apply {
                 if (capturedLabelUri != null) put(BottlePhotoKind.LABEL, capturedLabelUri)
@@ -388,8 +417,45 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
             if (jpeg != null) {
                 capturedLabelUri = labelSaver.save(jpeg, bottleId, BottlePhotoKind.LABEL)
             }
-            // Prefer offline merge+parse already computed; fromText only for catalogue suggestions.
             val fields = result.fields
+            // V1 / AI off: stay on the offline parse already done in the live scan —
+            // no WineRecognizer, LLM, proxy, or online catalogue.
+            if (!aiEnabled) {
+                pendingFrontOcr = result.ocr.fullText
+                pendingFrontFields = fields
+                catalogueSuggestions = emptyList()
+                labelFields = fields
+                val emptyOcr = !fields.hasAnySignal && result.ocr.fullText.isBlank()
+                aiBottle = Bottle(
+                    id = bottleId,
+                    domain = fields.domain.value,
+                    appellation = fields.appellation.value,
+                    cuvee = fields.cuvee.value,
+                    color = fr.geoking.vincent.ai.colorOf(fields.colorText()),
+                    category = fr.geoking.vincent.ai.categoryOf(
+                        "${fields.regionText()} ${fields.appellationText()} ${fields.categoryHint}",
+                    ),
+                    vintage = fields.vintage.value.ifBlank { "NM" },
+                    price = 0,
+                    quantity = 1,
+                    rating = 0.0,
+                    cellarSpot = "—",
+                    provenance = fields.region.value,
+                    merchant = "—",
+                    purchaseDate = "",
+                    occasion = "",
+                    grapes = fields.grapes,
+                    alcoholLevel = fields.alcohol,
+                    source = AddSource.SCAN,
+                    photoLabel = capturedLabelUri,
+                )
+                aiPrice = null
+                aiError = null
+                busy = false
+                seedFromBottle(aiBottle!!, fields, emptyOcr = emptyOcr)
+                return@launch
+            }
+            // Prefer offline merge+parse already computed; fromText only for catalogue suggestions.
             val fromText = if (result.ocr.fullText.isNotBlank()) {
                 recognizer.fromText(result.ocr.fullText)
             } else {
@@ -673,14 +739,9 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
         )
     }
 
-    if (showLiveScan) {
-        LabelLiveScanScreen(
-            onResult = { applyLiveScanResult(it) },
-            onDismiss = { showLiveScan = false },
-        )
-        return
-    }
-
+    // Overlay the live scan so ManualPane stays composed: cancel / rescan keep
+    // typed fields, placement, and userTouched (no remount wipe).
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(VincentColors.Bg).imePadding()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 8.dp),
@@ -697,7 +758,8 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
         }
 
         // Mode selector (Identify / Voice / Manual) only when AI features are enabled.
-        if (aiEnabled) {
+        // Offline label scan lives on the manual form and is not gated by AI.
+        if (isAiAddModesAvailable(aiEnabled)) {
             Row(
                 Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(11.dp))
                     .background(VincentColors.Surface2).border(1.dp, VincentColors.Border, RoundedCornerShape(11.dp)).padding(3.dp),
@@ -829,6 +891,7 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
                             busy = false
                         }
                     } else null,
+                    onScanLabel = identify,
                     onScanBarcode = scanBarcode,
                     onCellarPick = { cellarPick = it },
                     describeBusy = busy,
@@ -897,6 +960,15 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
         }
     }
 
+    if (showLiveScan) {
+        Box(Modifier.fillMaxSize().zIndex(1f)) {
+            LabelLiveScanScreen(
+                onResult = { applyLiveScanResult(it) },
+                onDismiss = { showLiveScan = false },
+            )
+        }
+    }
+
     cellarPick?.let { pick ->
         val b = pick.bottle ?: return@let
         AlertDialog(
@@ -946,6 +1018,7 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
             },
         )
     }
+    } // Box: form + optional live-scan overlay
 }
 
 /** Values pushed into the manual form, e.g. from a barcode lookup or cellar suggestion. */
@@ -979,6 +1052,7 @@ private fun ManualPane(
     seed: ManualSeed?,
     onBottle: (Bottle?, Pair<Int, Int>?) -> Unit,
     onDescribe: ((String) -> Unit)? = {},
+    onScanLabel: (() -> Unit)? = null,
     onScanBarcode: (() -> Unit)? = null,
     onCellarPick: (WineSuggestion) -> Unit = {},
     describeBusy: Boolean = false,
@@ -997,9 +1071,11 @@ private fun ManualPane(
     var sugar by remember { mutableStateOf(fr.geoking.vincent.model.SugarLevel.SEC) }
     var grapes by remember { mutableStateOf<List<String>>(emptyList()) }
     var qty by remember { mutableStateOf("1") }
-    var spot by remember(seed) { mutableStateOf(seed?.spot.orEmpty()) }
-    var placeRack by remember(seed) { mutableStateOf(seed?.placeRack) }
-    var placeCell by remember(seed) { mutableStateOf(seed?.placeCell) }
+    // Placement is not keyed on [seed]: a new scan/barcode seed must not remount-wipe
+    // the rack cell chosen from an empty slot (LaunchedEffect merges when present).
+    var spot by remember { mutableStateOf(seed?.spot.orEmpty()) }
+    var placeRack by remember { mutableStateOf(seed?.placeRack) }
+    var placeCell by remember { mutableStateOf(seed?.placeCell) }
     var photos by remember { mutableStateOf<Map<BottlePhotoKind, String?>>(emptyMap()) }
     var reviewFields by remember { mutableStateOf<Set<String>>(emptySet()) }
     var domainAlts by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -1009,7 +1085,7 @@ private fun ManualPane(
     // Track which fields the user already edited so back-label merges don't fight them.
     var userTouched by remember { mutableStateOf<Set<String>>(emptySet()) }
     // Rich detail (drink window, tasting notes, pairings) fetched when a catalogue suggestion is picked.
-    var enrichment by remember(seed) { mutableStateOf<WineEnrichment?>(null) }
+    var enrichment by remember { mutableStateOf<WineEnrichment?>(null) }
     val draftId = remember { fr.geoking.vincent.ai.AddBottleIds.next() }
     val labelSaver = rememberLabelImageSaver()
     val scope = rememberCoroutineScope()
@@ -1150,36 +1226,98 @@ private fun ManualPane(
         )
     }
 
+    val labelScanCd = stringResource(Res.string.add_live_scan)
+    val barcodeScanCd = stringResource(Res.string.add_barcode_scan)
+
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (onScanBarcode != null) {
+        if (onScanLabel != null || onScanBarcode != null) {
             Row(
-                Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp))
-                    .background(if (scanBusy) VincentColors.AccentSoft else VincentColors.Accent)
-                    .clickable(enabled = !scanBusy, onClick = onScanBarcode),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (scanBusy) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = VincentColors.Accent)
-                    Spacer(Modifier.width(8.dp))
-                } else {
-                    Icon(
-                        Icons.Filled.QrCodeScanner,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
+                if (onScanLabel != null) {
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (scanBusy) VincentColors.AccentSoft else VincentColors.Accent)
+                            .semantics { contentDescription = labelScanCd }
+                            .clickable(enabled = !scanBusy, onClick = onScanLabel),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        if (scanBusy) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = VincentColors.Accent)
+                            Spacer(Modifier.width(8.dp))
+                        } else {
+                            Icon(
+                                Icons.Filled.DocumentScanner,
+                                contentDescription = null,
+                                tint = if (scanBusy) VincentColors.Accent else Color.White,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            labelScanCd,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.W700,
+                            color = if (scanBusy) VincentColors.Accent else Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-                Text(
-                    stringResource(Res.string.add_barcode_scan),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.W700,
-                    color = if (scanBusy) VincentColors.Accent else Color.White,
-                )
+                if (onScanBarcode != null) {
+                    val barcodePrimary = onScanLabel == null
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                when {
+                                    scanBusy && barcodePrimary -> VincentColors.AccentSoft
+                                    barcodePrimary -> VincentColors.Accent
+                                    else -> VincentColors.Surface2
+                                },
+                            )
+                            .border(1.dp, VincentColors.Border, RoundedCornerShape(12.dp))
+                            .semantics { contentDescription = barcodeScanCd }
+                            .clickable(enabled = !scanBusy, onClick = onScanBarcode),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        if (scanBusy) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = VincentColors.Accent)
+                            Spacer(Modifier.width(8.dp))
+                        } else {
+                            Icon(
+                                Icons.Filled.QrCodeScanner,
+                                contentDescription = null,
+                                tint = if (barcodePrimary) Color.White else VincentColors.Fg,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            barcodeScanCd,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.W700,
+                            color = when {
+                                scanBusy -> VincentColors.Accent
+                                barcodePrimary -> Color.White
+                                else -> VincentColors.Fg
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
         if (onDescribe != null) {

@@ -256,10 +256,14 @@ Keys present in `local.properties` but **not read by the app code** (used by CI/
 - **Manual entry (wired, V1).** A real form in the Add screen (`screens/AddScreen.kt`) for
   domaine/appellation/colour/category/vintage/price/quantity/rack. The confirm button
   stays disabled until there is a real bottle.
-- **AI / voice / label photo (code present, off in V1).** When `AI_ENABLED=true`,
+- **Offline label scan (wired, V1).** From the manual add form, **Scanner l'étiquette**
+  opens the guided multi-frame scan (`LabelLiveScanScreen` — still photo, gallery, and
+  multi-bottle group paths included). ML Kit OCR + `WineLabelParser` prefill the form
+  with review hints; no LLM / AI proxy / online catalogue. Independent of `AI_ENABLED`.
+- **AI / voice / online enrichment (code present, off in V1).** When `AI_ENABLED=true`,
   `ai/WineAi.kt` exposes `WineRecognizer`, `PriceEstimator`, `FoodPairer`, plus
-  dictation (`Dictation`) and label photo (`PhotoCapture`) with OCR → Gemma → optional
-  Gemini BYOK. These entry points are hidden while the flag is false.
+  dictation (`Dictation`) and generative fallbacks (OCR → Gemma → optional Gemini BYOK).
+  Identify / Voice mode tabs stay hidden while the flag is false.
 - **In-app updates (wired).** Shared `fr.geoking.tools:in-app-update` (geoking-tools):
   flexible Play update at startup (dialog + notification), background download, then
   **auto-complete (restart)**. Settings → **Check for updates**. Tap the notification
