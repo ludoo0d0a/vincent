@@ -16,7 +16,7 @@ import java.net.URL
 
 /**
  * Downloads and tracks Gemma 3 1B INT4 (`.task`) for MediaPipe LLM Inference.
- * Default URL is Hugging Face (gated — optional [Settings.huggingFaceToken]).
+ * Default URL is Hugging Face (gated â€” optional [Settings.huggingFaceToken]).
  * Override with BuildConfig.GEMMA_MODEL_URL for a self-hosted CDN.
  */
 actual object GemmaModel {
@@ -90,8 +90,8 @@ actual object GemmaModel {
                     }
                     401, 403 -> {
                         _state = GemmaModelState.Error(
-                            "Téléchargement refusé ($code). Ajoutez un jeton Hugging Face dans Réglages, " +
-                                "ou hébergez le modèle (GEMMA_MODEL_URL).",
+                            "TÃ©lÃ©chargement refusÃ© ($code). Ajoutez un jeton Hugging Face dans RÃ©glages, " +
+                                "ou hÃ©bergez le modÃ¨le (GEMMA_MODEL_URL).",
                         )
                         return@withContext
                     }
@@ -124,7 +124,7 @@ actual object GemmaModel {
                 }
                 if (dest.length() < 1_000_000L) {
                     dest.delete()
-                    _state = GemmaModelState.Error("Fichier modèle trop petit ou corrompu")
+                    _state = GemmaModelState.Error("Fichier modÃ¨le trop petit ou corrompu")
                     return@withContext
                 }
                 Log.i(TAG, "Gemma model ready: ${dest.absolutePath} (${dest.length()} bytes)")

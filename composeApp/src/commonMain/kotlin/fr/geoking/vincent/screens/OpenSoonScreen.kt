@@ -173,8 +173,8 @@ private fun OpenSoonRow(
             Text(
                 listOfNotNull(
                     bottle.appellation.takeIf { it.isNotBlank() },
-                    bottle.drinkWindow()?.let { "${it.from}–${it.to}" },
-                ).joinToString(" · "),
+                    bottle.drinkWindow()?.let { "${it.from}â€“${it.to}" },
+                ).joinToString(" Â· "),
                 fontSize = 11.sp,
                 color = VincentColors.Muted,
             )
@@ -186,7 +186,7 @@ private fun OpenSoonRow(
             }
         }
         Text(
-            "×${bottle.quantity}",
+            "Ã—${bottle.quantity}",
             style = MonoNumber,
             fontSize = 12.sp,
             color = VincentColors.Fg,

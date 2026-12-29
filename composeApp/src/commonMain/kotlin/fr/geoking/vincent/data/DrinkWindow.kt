@@ -5,7 +5,7 @@ import fr.geoking.vincent.model.Bottle
 
 /**
  * Resolved drinking window for a bottle: calendar years for open-from, peak
- * (apogée), and open-until. [isEstimate] is true when values come from the
+ * (apogÃ©e), and open-until. [isEstimate] is true when values come from the
  * offline curated table rather than user-entered fields.
  */
 data class DrinkWindow(
@@ -63,11 +63,11 @@ object DrinkWindowResolver {
     /**
      * Five clear aging statuses. Boundaries (with window [from, peakFrom..peakTo, to]):
      *
-     * - **TOO_YOUNG** — `year < from`
-     * - **READY** — `from <= year < peakFrom`
-     * - **AT_PEAK** — `peakFrom <= year <= peakTo`
-     * - **DRINK_SOON** — `peakTo < year <= to`
-     * - **PAST** — `year > to`
+     * - **TOO_YOUNG** â€” `year < from`
+     * - **READY** â€” `from <= year < peakFrom`
+     * - **AT_PEAK** â€” `peakFrom <= year <= peakTo`
+     * - **DRINK_SOON** â€” `peakTo < year <= to`
+     * - **PAST** â€” `year > to`
      *
      * When the peak collapses to a single year equal to [from], READY is skipped
      * (that year is AT_PEAK). When peak fills the whole window, READY and
@@ -85,7 +85,7 @@ object DrinkWindowResolver {
         resolve(bottle)?.let { status(it, year) }
 
     /**
-     * Urgency sort key for "À ouvrir bientôt": lower = more urgent.
+     * Urgency sort key for "Ã€ ouvrir bientÃ´t": lower = more urgent.
      * Past-window bottles are not included here (separate section).
      */
     fun urgencyScore(window: DrinkWindow, year: Int): Int {
@@ -99,7 +99,7 @@ object DrinkWindowResolver {
         }
     }
 
-    /** Parse "2016" ? 2016; "NM", blank, or junk ? null. */
+    /** Parse "2016" â†’ 2016; "NM", blank, or junk â†’ null. */
     fun parseVintageYear(vintage: String): Int? {
         val trimmed = vintage.trim()
         if (trimmed.isEmpty()) return null

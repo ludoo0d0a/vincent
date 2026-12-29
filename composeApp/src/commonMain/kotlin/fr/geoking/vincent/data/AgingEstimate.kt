@@ -20,7 +20,7 @@ data class AgingBand(
 
 /**
  * Offline aging-band lookup: appellation / region keywords, then grapes, then
- * per-colour fallbacks. Never invents years for non-vintage bottles — callers
+ * per-colour fallbacks. Never invents years for non-vintage bottles â€” callers
  * must have a numeric vintage before applying a band.
  */
 object AgingEstimate {
@@ -44,7 +44,7 @@ object AgingEstimate {
 
         for (grape in grapes) {
             grapeBands[fold(grape)]?.let { return it }
-            // Partial: "Cabernet Sauvignon" ? try each token pair / full fold
+            // Partial: "Cabernet Sauvignon" â†’ try each token pair / full fold
             grapeBands.entries.firstOrNull { (key, _) ->
                 fold(grape).contains(key) || key.contains(fold(grape))
             }?.value?.let { return it }
@@ -76,7 +76,7 @@ object AgingEstimate {
     )
 
     private val keywordRules: List<KeywordRule> = listOf(
-        // Bordeaux grands crus / Médoc
+        // Bordeaux grands crus / MÃ©doc
         KeywordRule(listOf("pauillac")) { c -> if (c == WineColor.RED) AgingBand(8, 25) else null },
         KeywordRule(listOf("margaux", "saint-julien", "st-julien", "saint-estephe", "st-estephe")) { c ->
             if (c == WineColor.RED) AgingBand(6, 20) else null
@@ -118,7 +118,7 @@ object AgingEstimate {
                 else -> null
             }
         },
-        // Champagne — vintage only (caller must have a year)
+        // Champagne â€” vintage only (caller must have a year)
         KeywordRule(listOf("champagne", "reims", "epernay")) { c ->
             when (c) {
                 WineColor.SPARKLING, WineColor.ROSE, WineColor.WHITE -> AgingBand(5, 15)
@@ -140,7 +140,7 @@ object AgingEstimate {
                 else -> AgingBand(1, 4)
             }
         },
-        // Rhône
+        // RhÃ´ne
         KeywordRule(listOf("hermitage", "cote-rotie", "cote rotie", "chateauneuf")) { c ->
             if (c == WineColor.RED) AgingBand(6, 20) else AgingBand(3, 10)
         },

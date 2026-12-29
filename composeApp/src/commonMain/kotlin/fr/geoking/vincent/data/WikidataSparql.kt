@@ -21,7 +21,7 @@ object WikidataSparql {
     private val wineRelatedClasses = listOf(
         "wd:Q2085381", // winery
         "wd:Q2335854", // wine-producing region
-        "wd:Q2978441", // Appellation d'origine contrôlée
+        "wd:Q2978441", // Appellation d'origine contrÃ´lÃ©e
         "wd:Q4162218", // wine appellation
         "wd:Q282",     // wine
     )

@@ -19,7 +19,7 @@
     },
     {
       "type": "Feature",
-      "properties": { "key": "rhone", "label": "Rhône" },
+      "properties": { "key": "rhone", "label": "RhÃ´ne" },
       "geometry": {
         "type": "Polygon",
         "coordinates": [[[3.8, 43.8], [5.2, 43.8], [5.2, 45.5], [3.8, 45.5], [3.8, 43.8]]]

@@ -391,7 +391,7 @@ private fun OriginDetailSheet(
             Text(
                 stringResource(
                     Res.string.origins_map_sheet_provenances,
-                    provenances.take(4).joinToString(" · ") +
+                    provenances.take(4).joinToString(" Â· ") +
                         if (provenances.size > 4) " (+${provenances.size - 4})" else "",
                 ),
                 fontSize = 12.sp,
@@ -404,7 +404,7 @@ private fun OriginDetailSheet(
             Text(
                 stringResource(
                     Res.string.origins_map_sheet_domains,
-                    domains.take(6).joinToString(" · ") +
+                    domains.take(6).joinToString(" Â· ") +
                         if (domains.size > 6) " (+${domains.size - 6})" else "",
                 ),
                 fontSize = 12.sp,
@@ -483,8 +483,8 @@ private fun ReferenceOriginsTab(
             Text(
                 buildString {
                     append(app.name)
-                    if (app.sign.isNotBlank()) append(" · ${app.sign}")
-                    if (app.department.isNotBlank()) append(" · ${app.department}")
+                    if (app.sign.isNotBlank()) append(" Â· ${app.sign}")
+                    if (app.department.isNotBlank()) append(" Â· ${app.department}")
                 },
                 fontSize = 13.sp,
                 color = VincentColors.Fg,
@@ -525,7 +525,7 @@ private fun ReferenceOriginsTab(
                     Text(app.name, fontSize = 14.sp, color = VincentColors.Fg)
                     val meta = listOf(app.sign, app.category, app.department)
                         .filter { it.isNotBlank() }
-                        .joinToString(" · ")
+                        .joinToString(" Â· ")
                     if (meta.isNotEmpty()) {
                         Text(meta, fontSize = 11.sp, color = VincentColors.Muted)
                     }
@@ -674,7 +674,7 @@ private fun ReferenceMapPanel(
     }
 }
 
-/** Unused title placeholder — Marker requires a title field. */
+/** Unused title placeholder â€” Marker requires a title field. */
 private const val selectedTitlePlaceholder = ""
 
 /**

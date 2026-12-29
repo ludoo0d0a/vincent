@@ -9,7 +9,7 @@ sealed class GemmaModelState {
 }
 
 /**
- * On-device Gemma 3 1B (MediaPipe `.task`). Weights live in app filesDir —
+ * On-device Gemma 3 1B (MediaPipe `.task`). Weights live in app filesDir â€”
  * download from Settings, never bundled in the APK.
  */
 expect object GemmaModel {

@@ -12,12 +12,12 @@
         "itemLabel": {
           "xml:lang": "fr",
           "type": "literal",
-          "value": "Ch‚teau Margaux"
+          "value": "Ch√¢teau Margaux"
         },
         "itemDescription": {
           "xml:lang": "fr",
           "type": "literal",
-          "value": "domaine viticole ‡ Margaux"
+          "value": "domaine viticole √† Margaux"
         },
         "image": {
           "type": "uri",
@@ -32,12 +32,12 @@
         "itemLabel": {
           "xml:lang": "fr",
           "type": "literal",
-          "value": "Ch‚teau Margaux"
+          "value": "Ch√¢teau Margaux"
         },
         "itemDescription": {
           "xml:lang": "fr",
           "type": "literal",
-          "value": "domaine viticole ‡ Margaux"
+          "value": "domaine viticole √† Margaux"
         }
       },
       {

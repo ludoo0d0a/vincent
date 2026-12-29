@@ -205,6 +205,12 @@
     <string name="cellar_filter_section_price">Prix</string>
     <string name="cellar_filter_section_color">Couleur</string>
     <string name="cellar_filter_section_category">Provenance</string>
+    <string name="cellar_filter_vintage_before_2016">Avant 2016</string>
+    <string name="cellar_filter_vintage_2016_2019">2016 à 2019</string>
+    <string name="cellar_filter_vintage_since_2020">Depuis 2020</string>
+    <string name="cellar_filter_price_up_to_25">Jusqu\'à 25 €</string>
+    <string name="cellar_filter_price_25_50">25 à 50 €</string>
+    <string name="cellar_filter_price_over_50">Plus de 50 €</string>
     <string name="cellar_hint_color">Contour = couleur du vin</string>
     <string name="cellar_hint_price">Contour = couleur du vin • Fond = tranche de prix</string>
     <string name="cellar_hint_vintage">Contour = couleur du vin • Fond = tranche de millésime</string>

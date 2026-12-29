@@ -7,7 +7,7 @@ Usage:
   python scripts/catalog/ingest-vivc.py
   python scripts/catalog/ingest-vivc.py --popular-only --out composeApp/src/commonMain/composeResources/files/grapes-popular.json
 
-Citation: Röckel et al., Vitis International Variety Catalogue — https://www.vivc.de/
+Citation: RÃ¶ckel et al., Vitis International Variety Catalogue â€” https://www.vivc.de/
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ DEFAULT_POPULAR = ROOT / "composeApp" / "src" / "commonMain" / "composeResources
 POPULAR_NAMES = {
     "Cabernet Sauvignon", "Merlot", "Pinot Noir", "Syrah", "Grenache Noir", "Grenache",
     "Chardonnay", "Sauvignon Blanc", "Chenin Blanc", "Chenin", "Riesling", "Gamay", "Viognier",
-    "Carignan", "Mourvèdre", "Cinsault", "Sémillon", "Semillon", "Muscat Blanc à Petits Grains",
+    "Carignan", "MourvÃ¨dre", "Cinsault", "SÃ©millon", "Semillon", "Muscat Blanc Ã  Petits Grains",
     "Malbec", "Tempranillo", "Nebbiolo", "Sangiovese", "Vermentino", "Cabernet Franc",
 }
 
@@ -70,7 +70,7 @@ def main() -> None:
     parser.add_argument("--popular-out", type=Path, default=DEFAULT_POPULAR)
     args = parser.parse_args()
 
-    print("Fetching VIVC passport data…")
+    print("Fetching VIVC passport dataâ€¦")
     grapes = fetch_all()
     print(f"Fetched {len(grapes)} varieties")
 

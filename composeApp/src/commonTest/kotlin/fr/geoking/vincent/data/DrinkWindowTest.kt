@@ -20,7 +20,7 @@ class DrinkWindowTest {
     fun estimate_pauillacRed_longWindow() {
         val b = bottle(
             appellation = "Pauillac",
-            provenance = "Médoc, Bordeaux",
+            provenance = "MÃ©doc, Bordeaux",
             color = WineColor.RED,
             category = WineCategory.BORDEAUX,
             vintage = "2010",
@@ -57,7 +57,7 @@ class DrinkWindowTest {
             color = WineColor.WHITE,
             category = WineCategory.BORDEAUX,
             vintage = "2005",
-            grapes = listOf("Sémillon"),
+            grapes = listOf("SÃ©millon"),
         )
         val w = assertNotNull(b.drinkWindow())
         assertTrue(w.isEstimate)
@@ -68,7 +68,7 @@ class DrinkWindowTest {
     @Test
     fun estimate_provenceRose_veryShort() {
         val b = bottle(
-            appellation = "Côtes de Provence",
+            appellation = "CÃ´tes de Provence",
             provenance = "Provence",
             color = WineColor.ROSE,
             category = WineCategory.PROVENCE,
@@ -100,7 +100,7 @@ class DrinkWindowTest {
     fun estimate_champagneNm_noInventedYears() {
         val b = bottle(
             appellation = "Champagne",
-            provenance = "Épernay",
+            provenance = "Ã‰pernay",
             color = WineColor.SPARKLING,
             category = WineCategory.CHAMPAGNE,
             vintage = "NM",
@@ -321,7 +321,7 @@ class DrinkWindowTest {
         drinkTo: Int = 0,
         agingPotential: Int = 0,
         grapes: List<String> = emptyList(),
-        provenance: String = "—",
+        provenance: String = "â€”",
     ) = Bottle(
         id = id,
         domain = domain,
@@ -332,11 +332,11 @@ class DrinkWindowTest {
         price = 10,
         quantity = quantity,
         rating = 0.0,
-        cellarSpot = "—",
+        cellarSpot = "â€”",
         provenance = provenance,
-        merchant = "—",
-        purchaseDate = "—",
-        occasion = "—",
+        merchant = "â€”",
+        purchaseDate = "â€”",
+        occasion = "â€”",
         drinkFrom = drinkFrom,
         drinkTo = drinkTo,
         agingPotential = agingPotential,
