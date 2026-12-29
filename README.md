@@ -134,8 +134,14 @@ The app bundles simplified macro-region polygons (`france-macro-regions.geojson`
 > CameraX scan** (`LabelLiveScanScreen` + `OcrFrameMerger` / `LabelScanSession`) that
 > merges ML Kit OCR lines across frames (glare / curved bottle / cut edges), shows
 > live field readings (searching / to confirm / validated) with activity feedback
-> when frames are blurry or empty, and auto-finishes only when key fields agree across
-> distinct frames with coherent text (`LabelTextPlausibility`). Still-photo and gallery
+> when frames are blurry or empty, and highlights the label outline plus text zones
+> over the preview (Drive-like UX, without Google's Document Scanner). Mapping from
+> analysis → preview is pure (`ScanCoordinateMapper` + shared `ViewPort`); overlays
+> animate each display frame via `OverlaySmoother` (grace longer than OCR cadence,
+> then fade). Auto-capture fires only when key fields are validated
+> (`LabelTextPlausibility`) **and** the frame is sharp / geometrically steady /
+> low-glare (`AutoCaptureGate` + hold-still, `ImageCapture` capped ~2400 px, else
+> best analysed JPEG). Still-photo and gallery
 > fallbacks keep working (single shot → form with review flags). Still photos also get
 > a contrast-enhanced second OCR pass when the first is weak. A **group photo** (still /
 > gallery) can be split into several bottles via `BottleGrouper` + correction / batch

@@ -98,7 +98,12 @@ class LabelScanSession(
     }
 
     /** Snapshot for the optional on-device debug overlay (built only when requested). */
-    fun debugSnapshot(ocrMs: Long = -1L): ScanDebugSnapshot {
+    fun debugSnapshot(
+        ocrMs: Long = -1L,
+        outlineSource: OutlineSource = OutlineSource.NONE,
+        mappingDebug: String = "",
+        autoCaptureDecision: String = "",
+    ): ScanDebugSnapshot {
         val fieldDebug = StableField.entries.associateWith { field ->
             val byValue = evidence[field].orEmpty()
             val candidates = byValue.entries
@@ -141,6 +146,10 @@ class LabelScanSession(
             lastResetReason = lastResetReason,
             dictionaryLoaded = resolveDictionary() != null,
             bottleChangeStreak = bottleChangeStreak,
+            outlineSource = outlineSource,
+            mappingDebug = mappingDebug,
+            autoCaptureDecision = autoCaptureDecision,
+            validatedReady = validatedReady(),
         )
     }
 
@@ -150,6 +159,30 @@ class LabelScanSession(
         if (lastActivity == ScanActivity.IDLE || lastActivity == ScanActivity.SKIPPED_BLURRY) {
             lastActivity = ScanActivity.ANALYZING
         }
+        return progress()
+    }
+
+    /**
+     * Merge outline / capture hints into [ScanGuidance] without consuming an OCR frame.
+     * Called from the camera layer when the label hull is cut off or a hold-still capture runs.
+     */
+    fun noteOverlayHints(
+        cutOff: Boolean = false,
+        holdForCapture: Boolean = false,
+        nowMs: Long = 0L,
+    ): LabelScanProgress {
+        if (finished) return progress()
+        guidance.update(
+            FrameMetrics(
+                sharpness = lastSharpness,
+                brightness = lastBrightness,
+                glareRatio = lastGlare,
+                lineCount = lastOcrLines.size,
+            ),
+            nowMs = nowMs,
+            labelCutOff = cutOff,
+            holdForCapture = holdForCapture,
+        )
         return progress()
     }
 
@@ -163,6 +196,7 @@ class LabelScanSession(
         hint = guidance.hint(),
         fields = fields,
         finished = finished,
+        validatedReady = validatedReady(),
         reviewFields = reviewFields(),
         activity = lastActivity,
     )
@@ -250,11 +284,32 @@ class LabelScanSession(
             }
         }
 
-        if (shouldAutoFinish()) {
-            finished = true
-            fields = fields.withDisplayOverrides(displayRaw, validated)
-            fields = fieldsForForm()
+        // GK-53: do not open the form on validation alone — Android waits for a
+        // sharp/steady auto-capture (or the user taps "Use this" / still / gallery).
+        return progress()
+    }
+
+    /**
+     * Key fields validated under GK-52 rules. The camera layer may auto-capture
+     * only when this is true **and** [AutoCaptureGate] reports READY.
+     */
+    fun isValidatedReady(): Boolean = validatedReady()
+
+    /**
+     * Called after a successful auto-capture (or when falling back to the best
+     * analysed JPEG). Sets [finished], stores [jpeg] as the label photo when non-null,
+     * and freezes form fields from the live validated readings.
+     */
+    fun markCaptureComplete(jpeg: ByteArray? = null): LabelScanProgress {
+        if (jpeg != null) {
+            bestFrameJpeg = jpeg
+            bestFrameScore = Float.MAX_VALUE
+            bestFrameIndex = acceptedCount
         }
+        finished = true
+        fields = fields.withDisplayOverrides(displayRaw, validated)
+        fields = fieldsForForm()
+        lastActivity = ScanActivity.READING
         return progress()
     }
 
@@ -554,11 +609,12 @@ class LabelScanSession(
     }
 
     /**
-     * Auto-finish when estate + (appellation or grape) are validated, plus vintage
-     * when a vintage reading is visible; never while a key field is contradicted.
+     * Key fields ready for auto-capture: estate + (appellation or grape) validated,
+     * plus vintage when a vintage reading is visible; never while a key field is
+     * contradicted. Still / gallery paths skip this (they finish via [acceptStill]).
      */
-    private fun shouldAutoFinish(): Boolean {
-        if (stillShot) return false
+    private fun validatedReady(): Boolean {
+        if (stillShot || finished) return false
         if (acceptedCount < minFramesBeforeAutoFinish) return false
         val hasEstate = StableField.DOMAIN in validated
         val hasAppellation = StableField.APPELLATION in validated
@@ -867,6 +923,8 @@ data class LabelScanProgress(
     val hint: ScanHint = ScanHint.NONE,
     val fields: WineLabelFields = WineLabelFields(),
     val finished: Boolean = false,
+    /** Key fields validated — camera may auto-capture when quality is also good. */
+    val validatedReady: Boolean = false,
     val reviewFields: Set<String> = emptySet(),
     val activity: ScanActivity = ScanActivity.IDLE,
 ) {
@@ -914,6 +972,10 @@ data class ScanDebugSnapshot(
     val lastResetReason: String = "",
     val dictionaryLoaded: Boolean = false,
     val bottleChangeStreak: Int = 0,
+    val outlineSource: OutlineSource = OutlineSource.NONE,
+    val mappingDebug: String = "",
+    val autoCaptureDecision: String = "",
+    val validatedReady: Boolean = false,
 )
 
 /**

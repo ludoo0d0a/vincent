@@ -1,6 +1,14 @@
 package fr.geoking.vincent.ai
 
 /**
+ * Point in image pixel space (after EXIF / ML Kit rotation).
+ */
+data class OcrPoint(
+    val x: Float,
+    val y: Float,
+)
+
+/**
  * Axis-aligned box in image pixel space (after EXIF orientation).
  * Coordinates are inclusive of the origin at the top-left of the bitmap.
  */
@@ -22,12 +30,15 @@ data class OcrBox(
  * [relativeHeight] is the line height divided by the tallest line in the same result
  * (1f = tallest). Callers that lack geometry may leave [box] null and [relativeHeight] at 0.
  * [confidence] is 0..1 when the recogniser exposes it (else a neutral default).
+ * [corners] are ML Kit corner points when available (typically 4), so overlays can
+ * follow tilted or slightly curved text; fall back to [box] when null.
  */
 data class OcrLine(
     val text: String,
     val box: OcrBox? = null,
     val relativeHeight: Float = 0f,
     val confidence: Float = 0.5f,
+    val corners: List<OcrPoint>? = null,
 )
 
 /**

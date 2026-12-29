@@ -450,6 +450,8 @@
     <string name="add_live_hint_too_dark">Trop sombre — cherchez plus de lumière</string>
     <string name="add_live_hint_hold_steady">Tenez ferme un instant</string>
     <string name="add_live_hint_turn_slowly">Tournez la bouteille lentement</string>
+    <string name="add_live_hint_cut_off">Étiquette coupée — recentrez le contour</string>
+    <string name="add_live_hint_hold_for_capture">Tenez ferme — photo en cours</string>
     <string name="add_live_camera_denied">Caméra refusée — utilisez une photo ou la galerie</string>
     <string name="add_live_camera_error">Caméra indisponible — utilisez une photo ou la galerie</string>
     <string name="add_live_model_pending">Modèle OCR en cours de téléchargement — photo ou galerie en secours</string>

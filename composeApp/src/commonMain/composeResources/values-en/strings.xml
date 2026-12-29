@@ -437,6 +437,8 @@
     <string name="add_live_hint_too_dark">Too dark — find more light</string>
     <string name="add_live_hint_hold_steady">Hold steady for a moment</string>
     <string name="add_live_hint_turn_slowly">Turn the bottle slowly</string>
+    <string name="add_live_hint_cut_off">Label cut off — centre the outline</string>
+    <string name="add_live_hint_hold_for_capture">Hold still — taking the photo</string>
     <string name="add_live_camera_denied">Camera denied — use a photo or the gallery</string>
     <string name="add_live_camera_error">Camera unavailable — use a photo or the gallery</string>
     <string name="add_live_model_pending">OCR model still downloading — photo or gallery as fallback</string>

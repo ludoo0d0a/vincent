@@ -15,6 +15,10 @@ enum class ScanHint {
     TOO_DARK,
     HOLD_STEADY,
     TURN_SLOWLY,
+    /** Label outline touches the frame edge — move so the whole label is visible. */
+    CUT_OFF,
+    /** Validated and capturing: brief hold-still before the auto photo. */
+    HOLD_FOR_CAPTURE,
 }
 
 /**
@@ -65,9 +69,17 @@ class ScanGuidance(
     /**
      * Update from the latest metrics. Returns the (possibly unchanged) hint to show.
      * Pass [nowMs] from the platform clock; tests inject a fake clock via constructor.
+     *
+     * [labelCutOff] and [holdForCapture] come from the outline / auto-capture path so
+     * guidance can mention the outline without colour-only meaning.
      */
-    fun update(metrics: FrameMetrics, nowMs: Long = clock()): ScanHint {
-        val proposed = propose(metrics)
+    fun update(
+        metrics: FrameMetrics,
+        nowMs: Long = clock(),
+        labelCutOff: Boolean = false,
+        holdForCapture: Boolean = false,
+    ): ScanHint {
+        val proposed = propose(metrics, labelCutOff = labelCutOff, holdForCapture = holdForCapture)
         if (proposed == current) {
             if (proposed == ScanHint.TURN_SLOWLY) turnNudgeFrames++
             return current
@@ -80,8 +92,13 @@ class ScanGuidance(
         return current
     }
 
-    internal fun propose(m: FrameMetrics): ScanHint {
+    internal fun propose(
+        m: FrameMetrics,
+        labelCutOff: Boolean = false,
+        holdForCapture: Boolean = false,
+    ): ScanHint {
         // Priority: usability blockers first, then nudges. Do not rely on colour alone.
+        if (holdForCapture) return ScanHint.HOLD_FOR_CAPTURE
         if (m.brightness < FrameMetrics.DARK_THRESHOLD && m.lineCount < 2) {
             return ScanHint.TOO_DARK
         }
@@ -90,6 +107,9 @@ class ScanGuidance(
         }
         if (m.sharpness < FrameMetrics.BLUR_THRESHOLD && m.lineCount < 4) {
             return ScanHint.HOLD_STEADY
+        }
+        if (labelCutOff && m.lineCount >= 1) {
+            return ScanHint.CUT_OFF
         }
         if (m.textCoverage in 0.001f..FrameMetrics.TOO_FAR_COVERAGE && m.meanRelativeHeight < 0.35f) {
             return ScanHint.TOO_FAR

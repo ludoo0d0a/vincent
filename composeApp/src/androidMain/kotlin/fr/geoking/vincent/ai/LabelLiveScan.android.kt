@@ -3,14 +3,20 @@ package fr.geoking.vincent.ai
 import android.Manifest
 import android.content.pm.PackageManager
 import android.util.Log
+import android.util.Rational
 import android.util.Size
+import android.view.Surface
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCaseGroup
+import androidx.camera.core.ViewPort
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -31,8 +37,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -44,11 +52,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -57,6 +67,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,17 +76,18 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.common.InputImage
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.text.font.FontFamily
 import fr.geoking.vincent.data.Settings
 import fr.geoking.vincent.theme.VincentColors
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.stringResource
 import vincent.composeapp.generated.resources.Res
 import vincent.composeapp.generated.resources.add_live_activity_analyzing
@@ -87,7 +99,9 @@ import vincent.composeapp.generated.resources.add_live_camera_error
 import vincent.composeapp.generated.resources.add_live_close
 import vincent.composeapp.generated.resources.add_live_gallery
 import vincent.composeapp.generated.resources.add_live_gallery_error
+import vincent.composeapp.generated.resources.add_live_hint_cut_off
 import vincent.composeapp.generated.resources.add_live_hint_glare
+import vincent.composeapp.generated.resources.add_live_hint_hold_for_capture
 import vincent.composeapp.generated.resources.add_live_hint_hold_steady
 import vincent.composeapp.generated.resources.add_live_hint_too_close
 import vincent.composeapp.generated.resources.add_live_hint_too_dark
@@ -112,8 +126,10 @@ import java.util.concurrent.atomic.AtomicReference
 
 private const val TAG = "LabelLiveScan"
 private const val OCR_MIN_INTERVAL_MS = 350L
-/** Brief pause so the user sees the completed / validated panel before the form. */
-private const val AUTO_FINISH_HOLD_MS = 650L
+private const val FLASH_MS = 160L
+private const val CAPTURE_TIMEOUT_MS = 2500L
+/** ImageCapture long-side target (~label photo, not full sensor). */
+private const val CAPTURE_LONG_SIDE = 2400
 
 @Composable
 actual fun LabelLiveScanScreen(
@@ -133,15 +149,30 @@ actual fun LabelLiveScanScreen(
     var cameraError by remember { mutableStateOf<String?>(null) }
     var progress by remember { mutableStateOf(LabelScanProgress()) }
     var debugSnapshot by remember { mutableStateOf<ScanDebugSnapshot?>(null) }
+    var smoothedOverlay by remember { mutableStateOf(SmoothedOverlay()) }
+    var flashAlpha by remember { mutableFloatStateOf(0f) }
     val session = remember { LabelScanSession() }
+    val smoother = remember { OverlaySmoother(clock = { System.currentTimeMillis() }) }
+    val captureGate = remember { AutoCaptureGate.Tracker(clock = { System.currentTimeMillis() }) }
+    val holdController = remember { CaptureHoldController() }
+    val lastMotionSample = remember { AtomicReference<CaptureMotionSample?>(null) }
+    val lastMotion = remember { AtomicReference(MotionMeasure(0f, geometric = true)) }
     val analyzing = remember { AtomicBoolean(false) }
     val liveEnabled = remember { AtomicBoolean(true) }
     val emitted = remember { AtomicBoolean(false) }
+    val capturing = remember { AtomicBoolean(false) }
+    val holding = remember { AtomicBoolean(false) }
     val lastOcrAt = remember { AtomicLong(0L) }
     val lastOcrMs = remember { AtomicLong(-1L) }
     val mutex = remember { Mutex() }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val cameraProviderRef = remember { AtomicReference<ProcessCameraProvider?>(null) }
+    val imageCaptureRef = remember { AtomicReference<ImageCapture?>(null) }
+    val previewViewRef = remember { AtomicReference<PreviewView?>(null) }
+    val mappingRef = remember { AtomicReference<ScanViewMapping?>(null) }
+    val outlineSourceRef = remember { AtomicReference(OutlineSource.NONE) }
+    val captureDecisionRef = remember { AtomicReference(AutoCaptureDecision.WAIT_VALIDATION) }
+    val viewPortApplied = remember { AtomicBoolean(false) }
     var cameraBound by remember { mutableStateOf(false) }
     val showDebugOverlay = Settings.developerModeEnabled && Settings.debugScanOverlay
     val debugOverlayEnabled = remember { AtomicBoolean(false) }
@@ -162,12 +193,27 @@ actual fun LabelLiveScanScreen(
         }
     }
 
+    // Display-frame animation: ease outline / lines toward the latest detection.
+    LaunchedEffect(Unit) {
+        while (true) {
+            withFrameNanos {
+                if (!emitted.get()) {
+                    smoothedOverlay = smoother.animate(System.currentTimeMillis())
+                }
+            }
+        }
+    }
+
     fun stopLiveAnalysis() {
         liveEnabled.set(false)
     }
 
     fun resumeLiveAnalysis() {
-        if (!emitted.get()) {
+        if (!emitted.get() && !capturing.get()) {
+            holding.set(false)
+            holdController.reset()
+            smoother.setHoldVisible(false)
+            smoother.setCaptureProgress(0f)
             liveEnabled.set(true)
         }
     }
@@ -175,29 +221,150 @@ actual fun LabelLiveScanScreen(
     fun emitResult(usedFallback: Boolean = false, alreadyFinished: Boolean = false) {
         if (!emitted.compareAndSet(false, true)) return
         stopLiveAnalysis()
-        val p = if (alreadyFinished) session.progress() else session.forceFinish()
-        onResultState(
-            LabelLiveScanResult(
-                ocr = session.merged,
-                fields = p.fields,
-                bestJpeg = session.bestFrameJpeg,
-                usedFallback = usedFallback,
-                reviewFields = p.reviewFields.ifEmpty { session.reviewFields() },
-            ),
-        )
+        capturing.set(false)
+        holding.set(false)
+        holdController.reset()
+        scope.launch(Dispatchers.Main) {
+            val snapshot = mutex.withLock {
+                val p = if (alreadyFinished) session.progress() else session.forceFinish()
+                Triple(p, session.merged, session.bestFrameJpeg to p.reviewFields.ifEmpty { session.reviewFields() })
+            }
+            val p = snapshot.first
+            onResultState(
+                LabelLiveScanResult(
+                    ocr = snapshot.second,
+                    fields = p.fields,
+                    bestJpeg = snapshot.third.first,
+                    usedFallback = usedFallback,
+                    reviewFields = snapshot.third.second,
+                ),
+            )
+        }
     }
 
-    fun emitAfterAutoFinish(p: LabelScanProgress) {
-        if (emitted.get()) return
+    fun runFlashThenEmit() {
         scope.launch(Dispatchers.Main) {
-            progress = p
-            delay(AUTO_FINISH_HOLD_MS)
+            flashAlpha = 0.85f
+            delay(FLASH_MS)
+            flashAlpha = 0f
+            delay(80L)
             if (!emitted.get()) emitResult(usedFallback = false, alreadyFinished = true)
         }
     }
 
+    fun cancelHoldAndResume() {
+        holding.set(false)
+        holdController.reset()
+        smoother.setHoldVisible(false)
+        smoother.setCaptureProgress(0f)
+        resumeLiveAnalysis()
+    }
+
+    fun fireImageCapture() {
+        if (!capturing.compareAndSet(false, true)) return
+        stopLiveAnalysis()
+        holding.set(false)
+        holdController.reset()
+        scope.launch(Dispatchers.Main) {
+            val capture = imageCaptureRef.get()
+            val mainExecutor = ContextCompat.getMainExecutor(context)
+            suspend fun finishWith(jpeg: ByteArray?) {
+                mutex.withLock {
+                    session.markCaptureComplete(jpeg ?: session.bestFrameJpeg)
+                }
+                runFlashThenEmit()
+            }
+            if (capture != null) {
+                val deferred = CompletableDeferred<ByteArray?>()
+                capture.takePicture(
+                    mainExecutor,
+                    object : ImageCapture.OnImageCapturedCallback() {
+                        override fun onCaptureSuccess(image: ImageProxy) {
+                            val closed = AtomicBoolean(false)
+                            fun closeOnce() {
+                                if (closed.compareAndSet(false, true)) {
+                                    runCatching { image.close() }
+                                }
+                            }
+                            if (!scope.isActive) {
+                                closeOnce()
+                                deferred.complete(null)
+                                return
+                            }
+                            try {
+                                val job = scope.launch(Dispatchers.IO) {
+                                    try {
+                                        val jpeg = runCatching {
+                                            FrameMetricsAndroid.imageProxyToJpegCapped(
+                                                image,
+                                                quality = 85,
+                                                maxLongSide = CAPTURE_LONG_SIDE,
+                                            )
+                                        }.getOrNull()
+                                        deferred.complete(jpeg)
+                                    } finally {
+                                        closeOnce()
+                                    }
+                                }
+                                job.invokeOnCompletion { closeOnce() }
+                            } catch (_: Exception) {
+                                closeOnce()
+                                deferred.complete(null)
+                            }
+                        }
+
+                        override fun onError(exception: ImageCaptureException) {
+                            Log.w(TAG, "ImageCapture failed: ${exception.message}")
+                            deferred.complete(null)
+                        }
+                    },
+                )
+                val jpeg = withTimeoutOrNull(CAPTURE_TIMEOUT_MS) { deferred.await() }
+                if (jpeg == null && !deferred.isCompleted) {
+                    Log.w(TAG, "ImageCapture timed out — using best analysed frame")
+                }
+                finishWith(jpeg)
+            } else {
+                finishWith(null)
+            }
+        }
+    }
+
+    fun startHoldThenCapture() {
+        if (holding.get() || capturing.get() || emitted.get()) return
+        holding.set(true)
+        holdController.start(System.currentTimeMillis())
+        smoother.setHoldVisible(true)
+        scope.launch(Dispatchers.Main) {
+            while (holding.get() && !emitted.get()) {
+                val now = System.currentTimeMillis()
+                val moving = CaptureSteadiness.isMoving(lastMotion.get())
+                val decision = captureDecisionRef.get()
+                val steady = !moving &&
+                    decision != AutoCaptureDecision.BLOCKED_BLUR &&
+                    decision != AutoCaptureDecision.BLOCKED_GLARE &&
+                    decision != AutoCaptureDecision.BLOCKED_MOTION &&
+                    decision != AutoCaptureDecision.WAIT_VALIDATION
+                when (holdController.onCheck(steady, now)) {
+                    CaptureHoldEvent.CONTINUE -> {
+                        smoother.setCaptureProgress(holdController.progress(now))
+                        delay(32L)
+                    }
+                    CaptureHoldEvent.CANCEL -> {
+                        cancelHoldAndResume()
+                        return@launch
+                    }
+                    CaptureHoldEvent.FIRE -> {
+                        smoother.setCaptureProgress(1f)
+                        fireImageCapture()
+                        return@launch
+                    }
+                }
+            }
+        }
+    }
+
     fun handleStillJpeg(bytes: ByteArray) {
-        // Stop live frames first so they cannot merge into / auto-finish over the still.
         stopLiveAnalysis()
         if (emitted.get()) return
         scope.launch(Dispatchers.IO) {
@@ -207,8 +374,10 @@ actual fun LabelLiveScanScreen(
                 val ocr = labelOcr().recognizeWithEnhancement(bytes, first)
                 withContext(Dispatchers.Main) {
                     if (emitted.get()) return@withContext
-                    session.reset()
-                    session.acceptStill(ocr, bytes)
+                    mutex.withLock {
+                        session.reset()
+                        session.acceptStill(ocr, bytes)
+                    }
                     emitResult(usedFallback = true)
                 }
             } catch (e: Exception) {
@@ -261,9 +430,9 @@ actual fun LabelLiveScanScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            // Flip flags synchronously; unbind camera without blocking this thread on Future.get().
             stopLiveAnalysis()
             analyzing.set(true)
+            capturing.set(true)
             val mainExecutor = ContextCompat.getMainExecutor(context)
             val future = ProcessCameraProvider.getInstance(context)
             future.addListener(
@@ -275,8 +444,15 @@ actual fun LabelLiveScanScreen(
                         Log.w(TAG, "Camera unbind on dispose: ${e.message}")
                     } finally {
                         cameraProviderRef.set(null)
+                        imageCaptureRef.set(null)
                         analysisExecutor.shutdown()
-                        session.reset()
+                        runCatching {
+                            runBlocking { mutex.withLock { session.reset() } }
+                        }
+                        smoother.reset()
+                        captureGate.reset()
+                        holdController.reset()
+                        lastMotionSample.set(null)
                         cameraBound = false
                     }
                 },
@@ -302,10 +478,12 @@ actual fun LabelLiveScanScreen(
                     PreviewView(ctx).apply {
                         scaleType = PreviewView.ScaleType.FILL_CENTER
                         implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                        previewViewRef.set(this)
                     }
                 },
                 modifier = Modifier.fillMaxSize(),
                 update = { previewView ->
+                    previewViewRef.set(previewView)
                     if (cameraBound) return@AndroidView
                     val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
                     cameraProviderFuture.addListener(
@@ -335,15 +513,48 @@ actual fun LabelLiveScanScreen(
                                         session = session,
                                         analyzing = analyzing,
                                         liveEnabled = liveEnabled,
+                                        capturing = capturing,
                                         lastOcrAt = lastOcrAt,
                                         lastOcrMs = lastOcrMs,
                                         mutex = mutex,
                                         debugOverlayEnabled = debugOverlayEnabled,
-                                        onProgress = { p, snap ->
+                                        previewViewRef = previewViewRef,
+                                        mappingRef = mappingRef,
+                                        outlineSourceRef = outlineSourceRef,
+                                        lastMotionSample = lastMotionSample,
+                                        lastMotion = lastMotion,
+                                        onDetection = { detection ->
                                             scope.launch(Dispatchers.Main) {
-                                                progress = p
-                                                if (snap != null) debugSnapshot = snap
-                                                if (p.finished) emitAfterAutoFinish(p)
+                                                progress = detection.progress
+                                                val decision = captureGate.onFrame(
+                                                    detection.progress.validatedReady,
+                                                    detection.metrics,
+                                                    detection.motion,
+                                                    detection.deliveredAtMs,
+                                                )
+                                                captureDecisionRef.set(decision)
+                                                lastMotion.set(detection.motion)
+                                                if (detection.outline != null || detection.lines.isNotEmpty()) {
+                                                    smoother.submit(
+                                                        outline = detection.outline,
+                                                        lines = detection.lines,
+                                                        nowMs = detection.deliveredAtMs,
+                                                    )
+                                                }
+                                                val debug = detection.debug
+                                                if (debug != null) {
+                                                    debugSnapshot = debug.copy(
+                                                        autoCaptureDecision = decision.name,
+                                                    )
+                                                }
+                                                if (detection.progress.validatedReady &&
+                                                    decision == AutoCaptureDecision.READY &&
+                                                    !holding.get() &&
+                                                    !capturing.get() &&
+                                                    !emitted.get()
+                                                ) {
+                                                    startHoldThenCapture()
+                                                }
                                             }
                                         },
                                         onModelError = {
@@ -358,15 +569,116 @@ actual fun LabelLiveScanScreen(
                                         },
                                     )
                                 }
-                                cameraProvider.unbindAll()
-                                cameraProvider.bindToLifecycle(
-                                    lifecycleOwner,
-                                    CameraSelector.DEFAULT_BACK_CAMERA,
-                                    preview,
-                                    analysis,
-                                )
-                                cameraBound = true
-                                if (cameraError == "error") cameraError = null
+
+                                val rotation = previewView.display?.rotation ?: Surface.ROTATION_0
+                                fun bindWithCapture(includeCapture: Boolean): Boolean {
+                                    return try {
+                                        cameraProvider.unbindAll()
+                                        val captureResolution = ResolutionSelector.Builder()
+                                            .setResolutionStrategy(
+                                                ResolutionStrategy(
+                                                    Size(CAPTURE_LONG_SIDE, 1800),
+                                                    ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER,
+                                                ),
+                                            )
+                                            .build()
+                                        val imageCapture = if (includeCapture) {
+                                            ImageCapture.Builder()
+                                                .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                                                .setResolutionSelector(captureResolution)
+                                                .build()
+                                        } else {
+                                            null
+                                        }
+                                        val vw = previewView.width.coerceAtLeast(1)
+                                        val vh = previewView.height.coerceAtLeast(1)
+                                        val viewPort = ViewPort.Builder(Rational(vw, vh), rotation)
+                                            .setScaleType(ViewPort.FILL_CENTER)
+                                            .build()
+                                        val groupBuilder = UseCaseGroup.Builder()
+                                            .setViewPort(viewPort)
+                                            .addUseCase(preview)
+                                            .addUseCase(analysis)
+                                        if (imageCapture != null) groupBuilder.addUseCase(imageCapture)
+                                        cameraProvider.bindToLifecycle(
+                                            lifecycleOwner,
+                                            CameraSelector.DEFAULT_BACK_CAMERA,
+                                            groupBuilder.build(),
+                                        )
+                                        imageCaptureRef.set(imageCapture)
+                                        true
+                                    } catch (e: Exception) {
+                                        Log.w(TAG, "Bind includeCapture=$includeCapture failed: ${e.message}")
+                                        false
+                                    }
+                                }
+
+                                val bound = if (previewView.width > 0 && previewView.height > 0) {
+                                    bindWithCapture(true) || bindWithCapture(false)
+                                } else {
+                                    // View not laid out yet — bind without ViewPort first, rebind on layout.
+                                    try {
+                                        cameraProvider.unbindAll()
+                                        val imageCapture = ImageCapture.Builder()
+                                            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                                            .setResolutionSelector(
+                                                ResolutionSelector.Builder()
+                                                    .setResolutionStrategy(
+                                                        ResolutionStrategy(
+                                                            Size(CAPTURE_LONG_SIDE, 1800),
+                                                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER,
+                                                        ),
+                                                    )
+                                                    .build(),
+                                            )
+                                            .build()
+                                        try {
+                                            cameraProvider.bindToLifecycle(
+                                                lifecycleOwner,
+                                                CameraSelector.DEFAULT_BACK_CAMERA,
+                                                preview,
+                                                analysis,
+                                                imageCapture,
+                                            )
+                                            imageCaptureRef.set(imageCapture)
+                                            true
+                                        } catch (_: Exception) {
+                                            cameraProvider.unbindAll()
+                                            cameraProvider.bindToLifecycle(
+                                                lifecycleOwner,
+                                                CameraSelector.DEFAULT_BACK_CAMERA,
+                                                preview,
+                                                analysis,
+                                            )
+                                            imageCaptureRef.set(null)
+                                            true
+                                        }
+                                    } catch (e: Exception) {
+                                        Log.e(TAG, "Camera bind failed: ${e.message}")
+                                        false
+                                    }.also { ok ->
+                                        if (ok) {
+                                            previewView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                                                if (!viewPortApplied.get() &&
+                                                    previewView.width > 0 &&
+                                                    previewView.height > 0 &&
+                                                    viewPortApplied.compareAndSet(false, true)
+                                                ) {
+                                                    // Rebind once with shared ViewPort when size is known.
+                                                    bindWithCapture(imageCaptureRef.get() != null) ||
+                                                        bindWithCapture(false)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (bound) {
+                                    cameraBound = true
+                                    if (cameraError == "error") cameraError = null
+                                } else {
+                                    cameraError = "error"
+                                }
                             } catch (e: Exception) {
                                 Log.e(TAG, "Camera bind failed: ${e.message}")
                                 cameraError = "error"
@@ -375,6 +687,12 @@ actual fun LabelLiveScanScreen(
                         ContextCompat.getMainExecutor(context),
                     )
                 },
+            )
+
+            ScanOverlayCanvas(
+                overlay = smoothedOverlay,
+                flashAlpha = flashAlpha,
+                modifier = Modifier.fillMaxSize(),
             )
         } else {
             Box(Modifier.fillMaxSize().background(Color(0xFF1A1A20)))
@@ -469,10 +787,17 @@ actual fun LabelLiveScanScreen(
                 ScanHint.TOO_DARK -> stringResource(Res.string.add_live_hint_too_dark)
                 ScanHint.HOLD_STEADY -> stringResource(Res.string.add_live_hint_hold_steady)
                 ScanHint.TURN_SLOWLY -> stringResource(Res.string.add_live_hint_turn_slowly)
+                ScanHint.CUT_OFF -> stringResource(Res.string.add_live_hint_cut_off)
+                ScanHint.HOLD_FOR_CAPTURE -> stringResource(Res.string.add_live_hint_hold_for_capture)
                 ScanHint.NONE -> null
             }
             val activityText = when {
-                progress.finished -> stringResource(Res.string.add_live_activity_done)
+                progress.finished || capturing.get() || holding.get() ->
+                    if (holding.get() && !progress.finished) {
+                        stringResource(Res.string.add_live_hint_hold_for_capture)
+                    } else {
+                        stringResource(Res.string.add_live_activity_done)
+                    }
                 hintText != null -> null
                 progress.activity == ScanActivity.SKIPPED_BLURRY ->
                     stringResource(Res.string.add_live_activity_blurry)
@@ -530,7 +855,6 @@ actual fun LabelLiveScanScreen(
                 )
             }
 
-            // Compact bottom indicators stay in sync with the top lines.
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -699,6 +1023,13 @@ private fun DebugScanOverlay(snapshot: ScanDebugSnapshot?, modifier: Modifier = 
         )
         appendLine("dict=${if (snapshot.dictionaryLoaded) "loaded" else "missing"} reset=${snapshot.lastResetReason.ifBlank { "-" }}")
         appendLine("bottleStreak=${snapshot.bottleChangeStreak}")
+        appendLine("outline=${snapshot.outlineSource} ready=${snapshot.validatedReady}")
+        if (snapshot.autoCaptureDecision.isNotBlank()) {
+            appendLine("capture=${snapshot.autoCaptureDecision}")
+        }
+        if (snapshot.mappingDebug.isNotBlank()) {
+            appendLine(snapshot.mappingDebug)
+        }
         appendLine("-- ocr --")
         snapshot.lastOcrLines.take(8).forEach { (t, c) ->
             appendLine("${"%.2f".format(c)} $t")
@@ -751,22 +1082,39 @@ private fun FallbackButton(
     }
 }
 
+/** Detection payload posted from the analysis thread to Main. */
+private data class ScanDetection(
+    val progress: LabelScanProgress,
+    val debug: ScanDebugSnapshot?,
+    val metrics: FrameMetrics,
+    val motion: MotionMeasure,
+    val outline: LabelOutline?,
+    val lines: List<OverlayLineTarget>,
+    val deliveredAtMs: Long,
+)
+
 private fun analyzeFrame(
     proxy: ImageProxy,
     session: LabelScanSession,
     analyzing: AtomicBoolean,
     liveEnabled: AtomicBoolean,
+    capturing: AtomicBoolean,
     lastOcrAt: AtomicLong,
     lastOcrMs: AtomicLong = AtomicLong(-1L),
     mutex: Mutex,
     debugOverlayEnabled: AtomicBoolean = AtomicBoolean(false),
-    onProgress: (LabelScanProgress, ScanDebugSnapshot?) -> Unit,
+    previewViewRef: AtomicReference<PreviewView?>,
+    mappingRef: AtomicReference<ScanViewMapping?>,
+    outlineSourceRef: AtomicReference<OutlineSource>,
+    lastMotionSample: AtomicReference<CaptureMotionSample?>,
+    lastMotion: AtomicReference<MotionMeasure>,
+    onDetection: (ScanDetection) -> Unit,
     onModelError: () -> Unit,
     onOcrOk: () -> Unit,
 ) {
-    val now = System.currentTimeMillis()
-    if (!liveEnabled.get() || session.isFinished ||
-        now - lastOcrAt.get() < OCR_MIN_INTERVAL_MS || analyzing.get()
+    val startedAt = System.currentTimeMillis()
+    if (!liveEnabled.get() || session.isFinished || capturing.get() ||
+        startedAt - lastOcrAt.get() < OCR_MIN_INTERVAL_MS || analyzing.get()
     ) {
         proxy.close()
         return
@@ -775,7 +1123,7 @@ private fun analyzeFrame(
         proxy.close()
         return
     }
-    lastOcrAt.set(now)
+    lastOcrAt.set(startedAt)
 
     val yPair = FrameMetricsAndroid.yPlane(proxy)
     val earlySharpness = yPair?.let { (luma, size) ->
@@ -787,36 +1135,30 @@ private fun analyzeFrame(
             priorLineCount = session.merged.lines.size,
         )
     ) {
-        val (p, snap) = kotlinx.coroutines.runBlocking {
+        val delivered = System.currentTimeMillis()
+        val motion = MotionMeasure(CaptureSteadiness.MAX_GEO_MOTION + 0.05f, geometric = true)
+        lastMotion.set(motion)
+        val detection = kotlinx.coroutines.runBlocking {
             mutex.withLock {
-                val progress = session.noteBlurrySkip(nowMs = now)
-                val snapshot = if (debugOverlayEnabled.get()) {
-                    session.debugSnapshot(ocrMs = lastOcrMs.get())
+                val progress = session.noteBlurrySkip(nowMs = delivered)
+                val metrics = FrameMetrics(sharpness = earlySharpness)
+                val debug = if (debugOverlayEnabled.get()) {
+                    session.debugSnapshot(
+                        ocrMs = lastOcrMs.get(),
+                        outlineSource = outlineSourceRef.get(),
+                        mappingDebug = mappingRef.get()?.debugLine().orEmpty(),
+                    )
                 } else {
                     null
                 }
-                progress to snapshot
+                ScanDetection(progress, debug, metrics, motion, null, emptyList(), delivered)
             }
         }
-        onProgress(p, snap)
+        onDetection(detection)
         analyzing.set(false)
         proxy.close()
         return
     }
-
-    runCatching {
-        kotlinx.coroutines.runBlocking {
-            mutex.withLock {
-                val progress = session.noteAnalyzing()
-                val snapshot = if (debugOverlayEnabled.get()) {
-                    session.debugSnapshot(ocrMs = lastOcrMs.get())
-                } else {
-                    null
-                }
-                progress to snapshot
-            }
-        }
-    }.onSuccess { (progress, snap) -> onProgress(progress, snap) }
 
     val rotation = proxy.imageInfo.rotationDegrees
     val mediaImage = proxy.image
@@ -837,13 +1179,12 @@ private fun analyzeFrame(
 
     val w = if (rotation == 90 || rotation == 270) proxy.height else proxy.width
     val h = if (rotation == 90 || rotation == 270) proxy.width else proxy.height
+    val crop = proxy.cropRect
 
-    // Keep proxy open until OCR + optional best-frame JPEG encode finish.
     kotlinx.coroutines.runBlocking {
         try {
             mutex.withLock {
-                if (!liveEnabled.get() || session.isFinished) return@withLock
-                val ocrStarted = System.currentTimeMillis()
+                if (!liveEnabled.get() || session.isFinished || capturing.get()) return@withLock
                 val ocr = try {
                     MlKitLabelOcr.recognizeInputImage(input, w, h)
                 } catch (e: Exception) {
@@ -855,7 +1196,8 @@ private fun analyzeFrame(
                     }
                     OcrResult("")
                 }
-                lastOcrMs.set(System.currentTimeMillis() - ocrStarted)
+                val deliveredAt = System.currentTimeMillis()
+                lastOcrMs.set(deliveredAt - startedAt)
                 if (ocr.lines.isNotEmpty() || ocr.fullText.isNotBlank()) {
                     onOcrOk()
                 }
@@ -868,22 +1210,107 @@ private fun analyzeFrame(
                         if (it.isEmpty()) 0f else it.sum() / it.size
                     },
                 )
-                if (!liveEnabled.get() || session.isFinished) return@withLock
-                if (!shouldSkipBlurry(metrics, session.merged.lines.size) || ocr.lines.isNotEmpty()) {
-                    // Provider runs only inside acceptFrame when this frame wins best-photo score.
+                if (!liveEnabled.get() || session.isFinished || capturing.get()) return@withLock
+
+                val previewView = previewViewRef.get()
+                val viewW = (previewView?.width ?: 0).toFloat().coerceAtLeast(1f)
+                val viewH = (previewView?.height ?: 0).toFloat().coerceAtLeast(1f)
+                val mapping = ScanCoordinateMapper.compute(
+                    ScanMappingInput(
+                        bufferWidth = proxy.width,
+                        bufferHeight = proxy.height,
+                        rotationDegrees = rotation,
+                        cropLeft = crop.left,
+                        cropTop = crop.top,
+                        cropRight = crop.right,
+                        cropBottom = crop.bottom,
+                        viewWidth = viewW,
+                        viewHeight = viewH,
+                    ),
+                )
+                mappingRef.set(mapping)
+
+                val outlineUpright = if (ocr.lines.isNotEmpty()) {
+                    LabelOutlineDetector.detect(
+                        lines = ocr.lines,
+                        imageWidth = w,
+                        imageHeight = h,
+                        luma = yPair?.first,
+                        lumaWidth = yPair?.second?.first ?: 0,
+                        lumaHeight = yPair?.second?.second ?: 0,
+                        rotationDegrees = rotation,
+                        bufferWidth = proxy.width,
+                        bufferHeight = proxy.height,
+                    )
+                } else {
+                    LabelOutline()
+                }
+                outlineSourceRef.set(outlineUpright.source)
+
+                val sample = CaptureSteadiness.sample(outlineUpright, ocr.lines, ocr.fullText)
+                val motion = CaptureSteadiness.measure(lastMotionSample.get(), sample, w, h)
+                lastMotionSample.set(sample)
+                lastMotion.set(motion)
+
+                var p = if (!shouldSkipBlurry(metrics, session.merged.lines.size) || ocr.lines.isNotEmpty()) {
                     val jpegProvider: (() -> ByteArray?)? =
                         if (ocr.lines.size >= 2 && metrics.sharpness >= 0.25f) {
                             { FrameMetricsAndroid.imageProxyToJpeg(proxy, quality = 65) }
                         } else {
                             null
                         }
-                    val p = session.acceptFrame(ocr, metrics, jpegProvider, nowMs = now)
-                    val snap = if (debugOverlayEnabled.get()) {
-                        session.debugSnapshot(ocrMs = lastOcrMs.get())
-                    } else {
-                        null
-                    }
-                    if (liveEnabled.get()) onProgress(p, snap)
+                    session.acceptFrame(ocr, metrics, jpegProvider, nowMs = deliveredAt)
+                } else {
+                    session.progress()
+                }
+
+                val hold = p.validatedReady &&
+                    metrics.sharpness >= AutoCaptureGate.MIN_SHARPNESS * 0.85f &&
+                    !CaptureSteadiness.isMoving(motion)
+                p = session.noteOverlayHints(
+                    cutOff = outlineUpright.cutOff,
+                    holdForCapture = hold && p.validatedReady,
+                    nowMs = deliveredAt,
+                )
+
+                val styles = ScanOverlayLinker.link(
+                    ocr.lines,
+                    ScanOverlayLinker.readingsFromProgress(p),
+                )
+                val mappedOutline = if (!outlineUpright.isEmpty) {
+                    outlineUpright.copy(points = mapping.mapCorners(outlineUpright.points))
+                } else {
+                    null
+                }
+                val lineTargets = ocr.lines.mapIndexed { i, line ->
+                    OverlayLineTarget(
+                        corners = mapping.mapCorners(ocrLineCorners(line)),
+                        text = line.text,
+                        kind = styles.getOrElse(i) { OverlayLineStyle(OverlayLineKind.NEUTRAL) }.kind,
+                        field = styles.getOrNull(i)?.field,
+                    )
+                }
+                val debug = if (debugOverlayEnabled.get()) {
+                    session.debugSnapshot(
+                        ocrMs = lastOcrMs.get(),
+                        outlineSource = outlineUpright.source,
+                        mappingDebug = mapping.debugLine(),
+                    )
+                } else {
+                    null
+                }
+                if (liveEnabled.get() || !capturing.get()) {
+                    onDetection(
+                        ScanDetection(
+                            progress = p,
+                            debug = debug,
+                            metrics = metrics,
+                            motion = motion,
+                            outline = mappedOutline,
+                            lines = lineTargets,
+                            deliveredAtMs = deliveredAt,
+                        ),
+                    )
                 }
             }
         } finally {
