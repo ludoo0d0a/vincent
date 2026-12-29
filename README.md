@@ -134,7 +134,9 @@ The app bundles simplified macro-region polygons (`france-macro-regions.geojson`
 > CameraX scan** (`LabelLiveScanScreen` + `OcrFrameMerger` / `LabelScanSession`) that
 > merges ML Kit OCR lines across frames (glare / curved bottle / cut edges), with
 > still-photo and gallery fallbacks. Still photos also get a contrast-enhanced second
-> OCR pass when the first is weak. Local parse (`ai/WineLabelParser`) and optional
+> OCR pass when the first is weak. A **group photo** (still / gallery) can be split into
+> several bottles via `BottleGrouper` + correction / batch review (`GroupPhotoFlowScreen`);
+> live scan stays single-bottle. Local parse (`ai/WineLabelParser`) and optional
 > grapeminds `TEXT_SEARCH` follow. **Gemma** (MediaPipe `.task`, downloaded from Settings)
 > is the generative fallback. **Gemini** is optional BYOK (key stored encrypted in
 > Settings) — text/vision only when the user enables fallback. JPEGs are downscaled

@@ -48,6 +48,10 @@ import androidx.compose.runtime.setValue
 import fr.geoking.vincent.getCurrentYear
 import fr.geoking.vincent.FeatureFlags
 import fr.geoking.vincent.ai.AiUsage
+import fr.geoking.vincent.ai.BottleGrouper
+import fr.geoking.vincent.ai.GroupPhotoFlowScreen
+import fr.geoking.vincent.ai.GroupPhotoSession
+import fr.geoking.vincent.ai.GroupingDecision
 import fr.geoking.vincent.ai.LabelLiveScanScreen
 import fr.geoking.vincent.ai.PriceEstimate
 import fr.geoking.vincent.ai.WineLabelFields
@@ -57,6 +61,7 @@ import fr.geoking.vincent.ai.rememberBarcodeScanner
 import fr.geoking.vincent.ai.rememberDictation
 import fr.geoking.vincent.ai.rememberPhotoCapture
 import fr.geoking.vincent.ai.wineRecognizer
+import fr.geoking.vincent.ui.hasProAccess
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Warning
@@ -234,6 +239,9 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
     var pendingFrontFields by remember { mutableStateOf<WineLabelFields?>(null) }
     var labelFields by remember { mutableStateOf<WineLabelFields?>(null) }
     var showLiveScan by remember { mutableStateOf(false) }
+    var groupSession by remember { mutableStateOf<GroupPhotoSession?>(null) }
+    var pendingGroupPrompt by remember { mutableStateOf<GroupPhotoSession?>(null) }
+    val isProUser = hasProAccess()
     fun productSuggestions(outcome: fr.geoking.vincent.ai.RecognizeOutcome): List<WineSuggestion> =
         outcome.suggestions.map { p ->
             WineSuggestion(
@@ -278,7 +286,7 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
         busy = true
         aiError = null
         scope.launch {
-            val bottleId = aiBottle?.id ?: "new-${Cellar.references()}-${System.currentTimeMillis()}"
+            val bottleId = aiBottle?.id ?: fr.geoking.vincent.ai.AddBottleIds.next()
             val kind = captureKind
             val imagePath = labelSaver.save(bytes, bottleId, kind)
             if (kind == BottlePhotoKind.LABEL) capturedLabelUri = imagePath
@@ -371,12 +379,11 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
         showLiveScan = true
     }
 
-    fun applyLiveScanResult(result: fr.geoking.vincent.ai.LabelLiveScanResult) {
-        showLiveScan = false
+    fun applySingleLiveScanResult(result: fr.geoking.vincent.ai.LabelLiveScanResult) {
         busy = true
         aiError = null
         scope.launch {
-            val bottleId = aiBottle?.id ?: "new-${Cellar.references()}-${System.currentTimeMillis()}"
+            val bottleId = aiBottle?.id ?: fr.geoking.vincent.ai.AddBottleIds.next()
             val jpeg = result.bestJpeg
             if (jpeg != null) {
                 capturedLabelUri = labelSaver.save(jpeg, bottleId, BottlePhotoKind.LABEL)
@@ -448,6 +455,29 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
                 )
             }
         }
+    }
+
+    fun applyLiveScanResult(result: fr.geoking.vincent.ai.LabelLiveScanResult) {
+        showLiveScan = false
+        // Still photo / gallery may contain several bottles; live multi-frame stays single-bottle.
+        val jpeg = result.bestJpeg
+        if (result.usedFallback && jpeg != null && jpeg.isNotEmpty()) {
+            val grouping = BottleGrouper.group(result.ocr)
+            if (GroupPhotoSession.shouldEnterMultiFlow(grouping)) {
+                val session = GroupPhotoSession(
+                    sourceJpeg = jpeg,
+                    initialOcr = result.ocr,
+                    initialGrouping = grouping,
+                )
+                if (grouping.decision == GroupingDecision.SUGGEST_MULTI) {
+                    pendingGroupPrompt = session
+                } else {
+                    groupSession = session
+                }
+                return
+            }
+        }
+        applySingleLiveScanResult(result)
     }
     val captureBack: () -> Unit = {
         captureKind = BottlePhotoKind.BACK
@@ -564,6 +594,85 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
             }
         }
     }
+    groupSession?.let { session ->
+        GroupPhotoFlowScreen(
+            session = session,
+            currentBottleTotal = Cellar.totalBottles(),
+            isPro = isProUser,
+            onSaved = { flowResult ->
+                val units = flowResult.bottles.sumOf { it.quantity }
+                if (!allowAdding(units)) {
+                    // Keep the correction session so the user can reduce the selection.
+                    fr.geoking.vincent.ai.GroupPhotoSaveStatus.KEPT_OPEN
+                } else {
+                    val outcome = fr.geoking.vincent.ai.GroupPhotoCommit.commit(
+                        bottles = flowResult.bottles,
+                        cropJpegs = flowResult.cropJpegs,
+                        sourceJpeg = session.sourceJpeg,
+                        saver = labelSaver,
+                    )
+                    if (outcome.ok) {
+                        groupSession = null
+                        onClose()
+                        fr.geoking.vincent.ai.GroupPhotoSaveStatus.SAVED
+                    } else {
+                        fr.geoking.vincent.ai.GroupPhotoSaveStatus.FAILED
+                    }
+                }
+            },
+            onDismiss = { groupSession = null },
+        )
+        return
+    }
+
+    pendingGroupPrompt?.let { session ->
+        AlertDialog(
+            onDismissRequest = {
+                // Treat as single bottle when dismissed.
+                val jpeg = session.sourceJpeg
+                pendingGroupPrompt = null
+                applySingleLiveScanResult(
+                    fr.geoking.vincent.ai.LabelLiveScanResult(
+                        ocr = session.ocr,
+                        fields = session.drafts().firstOrNull()?.fields
+                            ?: WineLabelParser.parseLines(session.ocr.lines),
+                        bestJpeg = jpeg,
+                        usedFallback = true,
+                    ),
+                )
+            },
+            title = { Text(stringResource(Res.string.add_group_multi_prompt_title)) },
+            text = {
+                Text(stringResource(Res.string.add_group_multi_prompt_message, session.drafts().size))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        groupSession = session
+                        pendingGroupPrompt = null
+                    },
+                ) { Text(stringResource(Res.string.add_group_multi_prompt_yes)) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        val jpeg = session.sourceJpeg
+                        pendingGroupPrompt = null
+                        applySingleLiveScanResult(
+                            fr.geoking.vincent.ai.LabelLiveScanResult(
+                                ocr = session.ocr,
+                                fields = session.drafts().firstOrNull()?.fields
+                                    ?: WineLabelParser.parseLines(session.ocr.lines),
+                                bestJpeg = jpeg,
+                                usedFallback = true,
+                            ),
+                        )
+                    },
+                ) { Text(stringResource(Res.string.add_group_multi_prompt_no)) }
+            },
+        )
+    }
+
     if (showLiveScan) {
         LabelLiveScanScreen(
             onResult = { applyLiveScanResult(it) },
@@ -901,7 +1010,7 @@ private fun ManualPane(
     var userTouched by remember { mutableStateOf<Set<String>>(emptySet()) }
     // Rich detail (drink window, tasting notes, pairings) fetched when a catalogue suggestion is picked.
     var enrichment by remember(seed) { mutableStateOf<WineEnrichment?>(null) }
-    val draftId = remember { "new-${Cellar.references()}-${System.currentTimeMillis()}" }
+    val draftId = remember { fr.geoking.vincent.ai.AddBottleIds.next() }
     val labelSaver = rememberLabelImageSaver()
     val scope = rememberCoroutineScope()
     var pendingKind by remember { mutableStateOf<BottlePhotoKind?>(null) }

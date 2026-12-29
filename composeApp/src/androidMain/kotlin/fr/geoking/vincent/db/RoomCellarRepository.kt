@@ -10,6 +10,10 @@ class RoomCellarRepository(private val dao: BottleDao) : CellarRepository {
 
     override suspend fun upsert(bottle: Bottle) = dao.upsert(bottle.toEntity())
 
+    override suspend fun upsertAll(bottles: List<Bottle>) {
+        dao.upsertAll(bottles.map { it.toEntity() })
+    }
+
     override suspend fun delete(id: String) = dao.delete(id)
 
     override suspend fun deleteAll() = dao.deleteAll()

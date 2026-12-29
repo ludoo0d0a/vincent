@@ -2,6 +2,7 @@ package fr.geoking.vincent.db
 
 import androidx.room.Dao
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 
 @Dao
@@ -11,6 +12,10 @@ interface BottleDao {
 
     @Upsert
     suspend fun upsert(bottle: BottleEntity)
+
+    @Transaction
+    @Upsert
+    suspend fun upsertAll(bottles: List<BottleEntity>)
 
     @Query("DELETE FROM bottles WHERE id = :id")
     suspend fun delete(id: String)

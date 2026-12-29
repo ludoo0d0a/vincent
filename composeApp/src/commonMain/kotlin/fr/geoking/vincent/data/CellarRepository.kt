@@ -12,6 +12,15 @@ import fr.geoking.vincent.model.Bottle
 interface CellarRepository {
     suspend fun loadAll(): List<Bottle>
     suspend fun upsert(bottle: Bottle)
+
+    /**
+     * Insert or replace every bottle. Implementations should run as one transaction
+     * so a failure leaves the store unchanged.
+     */
+    suspend fun upsertAll(bottles: List<Bottle>) {
+        bottles.forEach { upsert(it) }
+    }
+
     suspend fun delete(id: String)
     suspend fun deleteAll()
     suspend fun count(): Int

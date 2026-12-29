@@ -73,6 +73,7 @@ import vincent.composeapp.generated.resources.add_live_camera_denied
 import vincent.composeapp.generated.resources.add_live_camera_error
 import vincent.composeapp.generated.resources.add_live_close
 import vincent.composeapp.generated.resources.add_live_gallery
+import vincent.composeapp.generated.resources.add_live_gallery_error
 import vincent.composeapp.generated.resources.add_live_hint_glare
 import vincent.composeapp.generated.resources.add_live_hint_hold_steady
 import vincent.composeapp.generated.resources.add_live_hint_too_close
@@ -85,6 +86,7 @@ import vincent.composeapp.generated.resources.add_live_progress_cuvee
 import vincent.composeapp.generated.resources.add_live_progress_domain
 import vincent.composeapp.generated.resources.add_live_progress_grape
 import vincent.composeapp.generated.resources.add_live_progress_vintage
+import vincent.composeapp.generated.resources.add_live_still_error
 import vincent.composeapp.generated.resources.add_live_still_photo
 import vincent.composeapp.generated.resources.add_live_use_this
 import java.util.concurrent.Executors
@@ -141,6 +143,12 @@ actual fun LabelLiveScanScreen(
         liveEnabled.set(false)
     }
 
+    fun resumeLiveAnalysis() {
+        if (!emitted.get()) {
+            liveEnabled.set(true)
+        }
+    }
+
     fun emitResult(usedFallback: Boolean = false) {
         if (!emitted.compareAndSet(false, true)) return
         stopLiveAnalysis()
@@ -160,14 +168,24 @@ actual fun LabelLiveScanScreen(
         stopLiveAnalysis()
         if (emitted.get()) return
         scope.launch(Dispatchers.IO) {
-            WineLabelDictionary.load()
-            val first = labelOcr().recognize(bytes)
-            val ocr = labelOcr().recognizeWithEnhancement(bytes, first)
-            withContext(Dispatchers.Main) {
-                if (emitted.get()) return@withContext
-                session.reset()
-                session.acceptStill(ocr, bytes)
-                emitResult(usedFallback = true)
+            try {
+                WineLabelDictionary.load()
+                val first = labelOcr().recognize(bytes)
+                val ocr = labelOcr().recognizeWithEnhancement(bytes, first)
+                withContext(Dispatchers.Main) {
+                    if (emitted.get()) return@withContext
+                    session.reset()
+                    session.acceptStill(ocr, bytes)
+                    emitResult(usedFallback = true)
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Still OCR failed: ${e.message}")
+                withContext(Dispatchers.Main) {
+                    if (!emitted.get()) {
+                        resumeLiveAnalysis()
+                        cameraError = "still"
+                    }
+                }
             }
         }
     }
@@ -181,10 +199,24 @@ actual fun LabelLiveScanScreen(
         scope.launch(Dispatchers.IO) {
             try {
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: return@launch
+                if (bytes == null) {
+                    withContext(Dispatchers.Main) {
+                        if (!emitted.get()) {
+                            resumeLiveAnalysis()
+                            cameraError = "gallery"
+                        }
+                    }
+                    return@launch
+                }
                 withContext(Dispatchers.Main) { handleStillJpeg(bytes) }
             } catch (e: Exception) {
                 Log.w(TAG, "Gallery read failed: ${e.message}")
+                withContext(Dispatchers.Main) {
+                    if (!emitted.get()) {
+                        resumeLiveAnalysis()
+                        cameraError = "gallery"
+                    }
+                }
             }
         }
     }
@@ -376,6 +408,18 @@ actual fun LabelLiveScanScreen(
                 "model" -> Text(
                     stringResource(Res.string.add_live_model_pending),
                     color = Color(0xFFFFE0A0),
+                    fontSize = 12.5.sp,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                "gallery" -> Text(
+                    stringResource(Res.string.add_live_gallery_error),
+                    color = Color(0xFFFFB4B4),
+                    fontSize = 12.5.sp,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                "still" -> Text(
+                    stringResource(Res.string.add_live_still_error),
+                    color = Color(0xFFFFB4B4),
                     fontSize = 12.5.sp,
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
