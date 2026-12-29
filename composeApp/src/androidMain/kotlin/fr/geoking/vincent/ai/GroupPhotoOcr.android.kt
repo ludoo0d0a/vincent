@@ -50,7 +50,7 @@ internal object AndroidGroupPhotoOcr : GroupPhotoOcr {
                 imageHeight = refH,
             )
 
-            // Scale frame from OCR image space ? upright full-res space.
+            // Scale frame from OCR image space to upright full-res space.
             val sx = uprightW.toFloat() / refW.coerceAtLeast(1)
             val sy = uprightH.toFloat() / refH.coerceAtLeast(1)
             val uprightRect = Rect(

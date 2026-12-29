@@ -20,6 +20,13 @@ actual fun rememberLabelImageSaver(): LabelImageSaver {
                 file.writeBytes(jpeg)
                 file.absolutePath
             }
+
+            override suspend fun delete(uri: String) {
+                withContext(Dispatchers.IO) {
+                    if (uri.isBlank()) return@withContext
+                    runCatching { File(uri).delete() }
+                }
+            }
         }
     }
 }

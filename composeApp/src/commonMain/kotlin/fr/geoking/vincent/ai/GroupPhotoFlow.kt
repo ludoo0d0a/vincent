@@ -55,6 +55,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -72,6 +73,8 @@ import vincent.composeapp.generated.resources.Res
 import vincent.composeapp.generated.resources.add_group_add_frame
 import vincent.composeapp.generated.resources.add_group_batch_title
 import vincent.composeapp.generated.resources.add_group_resize
+import vincent.composeapp.generated.resources.add_group_resize_hint
+import vincent.composeapp.generated.resources.add_group_save_error
 import vincent.composeapp.generated.resources.add_group_cap_message
 import vincent.composeapp.generated.resources.add_group_cap_title
 import vincent.composeapp.generated.resources.add_group_confirm_save
@@ -101,6 +104,9 @@ data class GroupPhotoFlowResult(
     val cropJpegs: List<ByteArray?> = emptyList(),
 )
 
+/** Outcome of [GroupPhotoFlowScreen] save: close, keep the session, or show a persist error. */
+enum class GroupPhotoSaveStatus { SAVED, KEPT_OPEN, FAILED }
+
 private enum class GroupFlowPhase { CORRECTION, BATCH, EDIT, CAP_SELECT }
 
 private val FramePalette = listOf(
@@ -113,15 +119,16 @@ private val FramePalette = listOf(
 )
 
 /**
- * Full-screen flow: correct bottle frames ? batch review ? free-tier selection ? save.
- * Nothing is persisted until [onSaved]; the caller writes to [fr.geoking.vincent.data.Cellar].
+ * Full-screen flow: correct bottle frames, batch review, free-tier selection, save.
+ * Nothing is persisted until [onSaved] reports [GroupPhotoSaveStatus.SAVED];
+ * the caller writes to [fr.geoking.vincent.data.Cellar].
  */
 @Composable
 fun GroupPhotoFlowScreen(
     session: GroupPhotoSession,
     currentBottleTotal: Int,
     isPro: Boolean,
-    onSaved: (GroupPhotoFlowResult) -> Unit,
+    onSaved: suspend (GroupPhotoFlowResult) -> GroupPhotoSaveStatus,
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -137,6 +144,20 @@ fun GroupPhotoFlowScreen(
     var drawingNew by remember { mutableStateOf(false) }
     var drawStart by remember { mutableStateOf<Offset?>(null) }
     var drawEnd by remember { mutableStateOf<Offset?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf(false) }
+    var liveResize by remember { mutableStateOf<Pair<String, OcrBox>?>(null) }
+
+    fun requestSave(result: GroupPhotoFlowResult) {
+        if (saving || result.bottles.isEmpty()) return
+        saving = true
+        saveError = false
+        scope.launch {
+            val status = onSaved(result)
+            saving = false
+            saveError = status == GroupPhotoSaveStatus.FAILED
+        }
+    }
 
     fun refresh() { draftsTick++ }
 
@@ -239,7 +260,7 @@ fun GroupPhotoFlowScreen(
             Spacer(Modifier.width(44.dp))
         }
 
-        if (busy) {
+        if (busy || saving) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -248,6 +269,14 @@ fun GroupPhotoFlowScreen(
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = VincentColors.Accent)
                 Text(stringResource(Res.string.add_ocr_partial_banner), fontSize = 12.sp, color = VincentColors.Muted)
             }
+        }
+        if (saveError) {
+            Text(
+                stringResource(Res.string.add_group_save_error),
+                fontSize = 12.sp,
+                color = VincentColors.Red,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
         }
 
         when (currentPhase) {
@@ -265,6 +294,14 @@ fun GroupPhotoFlowScreen(
                         stringResource(Res.string.add_group_cap_message, BottleGrouper.MAX_GROUPS),
                         fontSize = 12.sp,
                         color = VincentColors.Red,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
+                if (selectedIds.size == 1) {
+                    Text(
+                        stringResource(Res.string.add_group_resize_hint),
+                        fontSize = 12.sp,
+                        color = VincentColors.Muted,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     )
                 }
@@ -307,7 +344,7 @@ fun GroupPhotoFlowScreen(
                                             val topPx = min(a.y, b.y)
                                             val rightPx = max(a.x, b.x)
                                             val bottomPx = max(a.y, b.y)
-                                            // Map view ? image
+                                            // Map view to image
                                             val ox = (viewW.value - drawW) / 2f
                                             val oy = (viewH.value - drawH) / 2f
                                             val box = OcrBox(
@@ -333,12 +370,14 @@ fun GroupPhotoFlowScreen(
                             contentDescription = stringResource(Res.string.add_group_correction_title),
                             contentScale = ContentScale.FillBounds,
                         )
+                        val density = LocalDensity.current
                         drafts.forEachIndexed { index, d ->
                             val color = FramePalette[index % FramePalette.size]
-                            val left = offsetX + (d.frame.left * scale).dp
-                            val top = offsetY + (d.frame.top * scale).dp
-                            val w = (d.frame.width * scale).dp
-                            val h = (d.frame.height * scale).dp
+                            val frame = liveResize?.takeIf { it.first == d.id }?.second ?: d.frame
+                            val left = offsetX + (frame.left * scale).dp
+                            val top = offsetY + (frame.top * scale).dp
+                            val w = (frame.width * scale).dp
+                            val h = (frame.height * scale).dp
                             val selected = d.id in selectedIds || d.id == mergeFirstId
                             Box(
                                 Modifier
@@ -377,6 +416,24 @@ fun GroupPhotoFlowScreen(
                                         .padding(6.dp)
                                         .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
                                         .padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                            if (selectedIds.size == 1 && d.id in selectedIds && !drawingNew) {
+                                ResizeHandles(
+                                    frame = frame,
+                                    offsetXDp = offsetX.value,
+                                    offsetYDp = offsetY.value,
+                                    scale = scale,
+                                    density = density.density,
+                                    imageWidth = imgW,
+                                    imageHeight = imgH,
+                                    onLive = { next -> liveResize = d.id to next },
+                                    onCommit = { next ->
+                                        liveResize = null
+                                        session.resizeFrame(d.id, next)
+                                        refresh()
+                                        reOcrAffected(listOf(d.id))
+                                    },
                                 )
                             }
                         }
@@ -567,7 +624,7 @@ fun GroupPhotoFlowScreen(
                                     TextButton(onClick = {
                                         session.setQuantity(d.id, (d.quantity - 1).coerceAtLeast(1))
                                         refresh()
-                                    }) { Text("?", fontSize = 18.sp) }
+                                    }) { Text("-", fontSize = 18.sp) }
                                     Text("${d.quantity}", fontWeight = FontWeight.W700, fontSize = 16.sp)
                                     TextButton(onClick = {
                                         session.setQuantity(d.id, d.quantity + 1)
@@ -606,18 +663,16 @@ fun GroupPhotoFlowScreen(
                         } else {
                             val result = session.buildBottlesToSave(currentBottleTotal, isPro)
                             if (result.savedCount > 0) {
-                                onSaved(
+                                requestSave(
                                     GroupPhotoFlowResult(
                                         bottles = result.bottles,
-                                        cropJpegs = result.draftIds.map { id ->
-                                            session.draft(id)?.cropJpeg
-                                        },
+                                        cropJpegs = session.cropJpegsFor(result.draftIds),
                                     ),
                                 )
                             }
                         }
                     },
-                    enabled = session.includedDrafts().isNotEmpty() && !busy,
+                    enabled = session.includedDrafts().isNotEmpty() && !busy && !saving,
                     modifier = Modifier.fillMaxWidth().padding(16.dp).height(48.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = VincentColors.Accent, contentColor = Color.White),
@@ -707,17 +762,15 @@ fun GroupPhotoFlowScreen(
                             selectedIds = capSelected,
                         )
                         if (result.savedCount > 0) {
-                            onSaved(
+                            requestSave(
                                 GroupPhotoFlowResult(
                                     bottles = result.bottles,
-                                    cropJpegs = result.draftIds.map { id ->
-                                        session.draft(id)?.cropJpeg
-                                    },
+                                    cropJpegs = session.cropJpegsFor(result.draftIds),
                                 ),
                             )
                         }
                     },
-                    enabled = capSelected.isNotEmpty(),
+                    enabled = capSelected.isNotEmpty() && !saving,
                     modifier = Modifier.fillMaxWidth().padding(16.dp).height(48.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = VincentColors.Accent, contentColor = Color.White),
@@ -728,6 +781,112 @@ fun GroupPhotoFlowScreen(
             }
         }
     }
+}
+
+internal enum class ResizeHandle { TL, T, TR, R, BR, B, BL, L }
+
+@Composable
+private fun ResizeHandles(
+    frame: OcrBox,
+    offsetXDp: Float,
+    offsetYDp: Float,
+    scale: Float,
+    density: Float,
+    imageWidth: Float,
+    imageHeight: Float,
+    onLive: (OcrBox) -> Unit,
+    onCommit: (OcrBox) -> Unit,
+) {
+    val handle = 28.dp
+    val half = 14.dp
+    fun posX(imgX: Float) = (offsetXDp + imgX * scale).dp - half
+    fun posY(imgY: Float) = (offsetYDp + imgY * scale).dp - half
+    val spots = listOf(
+        ResizeHandle.TL to (frame.left to frame.top),
+        ResizeHandle.T to (frame.centerX to frame.top),
+        ResizeHandle.TR to (frame.right to frame.top),
+        ResizeHandle.R to (frame.right to frame.centerY),
+        ResizeHandle.BR to (frame.right to frame.bottom),
+        ResizeHandle.B to (frame.centerX to frame.bottom),
+        ResizeHandle.BL to (frame.left to frame.bottom),
+        ResizeHandle.L to (frame.left to frame.centerY),
+    )
+    var startFrame by remember { mutableStateOf(frame) }
+    var acc by remember { mutableStateOf(Offset.Zero) }
+    spots.forEach { (kind, xy) ->
+        Box(
+            Modifier
+                .padding(start = posX(xy.first), top = posY(xy.second))
+                .size(handle)
+                .background(VincentColors.Accent, CircleShape)
+                .border(2.dp, Color.White, CircleShape)
+                .semantics { contentDescription = "Resize ${kind.name}" }
+                .pointerInput(kind) {
+                    detectDragGestures(
+                        onDragStart = {
+                            startFrame = frame
+                            acc = Offset.Zero
+                        },
+                        onDrag = { change, drag ->
+                            change.consume()
+                            acc += drag
+                            val dx = acc.x / (scale * density).coerceAtLeast(0.01f)
+                            val dy = acc.y / (scale * density).coerceAtLeast(0.01f)
+                            onLive(resizeBox(startFrame, kind, dx, dy, imageWidth, imageHeight))
+                        },
+                        onDragEnd = {
+                            val dx = acc.x / (scale * density).coerceAtLeast(0.01f)
+                            val dy = acc.y / (scale * density).coerceAtLeast(0.01f)
+                            onCommit(resizeBox(startFrame, kind, dx, dy, imageWidth, imageHeight))
+                        },
+                    )
+                },
+        )
+    }
+}
+
+internal fun resizeBox(
+    box: OcrBox,
+    handle: ResizeHandle,
+    dx: Float,
+    dy: Float,
+    imageWidth: Float,
+    imageHeight: Float,
+    minSize: Float = 12f,
+): OcrBox {
+    var left = box.left
+    var top = box.top
+    var right = box.right
+    var bottom = box.bottom
+    when (handle) {
+        ResizeHandle.TL -> { left += dx; top += dy }
+        ResizeHandle.T -> top += dy
+        ResizeHandle.TR -> { right += dx; top += dy }
+        ResizeHandle.R -> right += dx
+        ResizeHandle.BR -> { right += dx; bottom += dy }
+        ResizeHandle.B -> bottom += dy
+        ResizeHandle.BL -> { left += dx; bottom += dy }
+        ResizeHandle.L -> left += dx
+    }
+    left = left.coerceIn(0f, imageWidth)
+    top = top.coerceIn(0f, imageHeight)
+    right = right.coerceIn(0f, imageWidth)
+    bottom = bottom.coerceIn(0f, imageHeight)
+    if (right - left < minSize) {
+        if (handle == ResizeHandle.L || handle == ResizeHandle.TL || handle == ResizeHandle.BL) {
+            left = (right - minSize).coerceAtLeast(0f)
+        } else {
+            right = (left + minSize).coerceAtMost(imageWidth)
+        }
+    }
+    if (bottom - top < minSize) {
+        if (handle == ResizeHandle.T || handle == ResizeHandle.TL || handle == ResizeHandle.TR) {
+            top = (bottom - minSize).coerceAtLeast(0f)
+        } else {
+            bottom = (top + minSize).coerceAtMost(imageHeight)
+        }
+    }
+    return OcrBox(left, top, right, bottom)
 }
 
 @Composable
@@ -783,7 +942,7 @@ private fun DraftEditForm(
         LabeledField("Millésime", vintage, "vintage" in review) { vintage = it }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(Res.string.add_group_qty), Modifier.weight(1f))
-            TextButton(onClick = { qty = (qty - 1).coerceAtLeast(1) }) { Text("?") }
+            TextButton(onClick = { qty = (qty - 1).coerceAtLeast(1) }) { Text("-") }
             Text("$qty", fontWeight = FontWeight.W700)
             TextButton(onClick = { qty += 1 }) { Text("+") }
         }

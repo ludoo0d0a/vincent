@@ -286,7 +286,7 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
         busy = true
         aiError = null
         scope.launch {
-            val bottleId = aiBottle?.id ?: "new-${Cellar.references()}-${System.currentTimeMillis()}"
+            val bottleId = aiBottle?.id ?: fr.geoking.vincent.ai.AddBottleIds.next()
             val kind = captureKind
             val imagePath = labelSaver.save(bytes, bottleId, kind)
             if (kind == BottlePhotoKind.LABEL) capturedLabelUri = imagePath
@@ -383,7 +383,7 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
         busy = true
         aiError = null
         scope.launch {
-            val bottleId = aiBottle?.id ?: "new-${Cellar.references()}-${System.currentTimeMillis()}"
+            val bottleId = aiBottle?.id ?: fr.geoking.vincent.ai.AddBottleIds.next()
             val jpeg = result.bestJpeg
             if (jpeg != null) {
                 capturedLabelUri = labelSaver.save(jpeg, bottleId, BottlePhotoKind.LABEL)
@@ -600,20 +600,24 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
             currentBottleTotal = Cellar.totalBottles(),
             isPro = isProUser,
             onSaved = { flowResult ->
-                scope.launch {
-                    val units = flowResult.bottles.sumOf { it.quantity }
-                    if (!allowAdding(units)) {
+                val units = flowResult.bottles.sumOf { it.quantity }
+                if (!allowAdding(units)) {
+                    // Keep the correction session so the user can reduce the selection.
+                    fr.geoking.vincent.ai.GroupPhotoSaveStatus.KEPT_OPEN
+                } else {
+                    val outcome = fr.geoking.vincent.ai.GroupPhotoCommit.commit(
+                        bottles = flowResult.bottles,
+                        cropJpegs = flowResult.cropJpegs,
+                        sourceJpeg = session.sourceJpeg,
+                        saver = labelSaver,
+                    )
+                    if (outcome.ok) {
                         groupSession = null
-                        return@launch
+                        onClose()
+                        fr.geoking.vincent.ai.GroupPhotoSaveStatus.SAVED
+                    } else {
+                        fr.geoking.vincent.ai.GroupPhotoSaveStatus.FAILED
                     }
-                    for ((index, bottle) in flowResult.bottles.withIndex()) {
-                        val crop = flowResult.cropJpegs.getOrNull(index)
-                            ?: session.sourceJpeg
-                        val uri = labelSaver.save(crop, bottle.id, BottlePhotoKind.LABEL)
-                        Cellar.addBottle(bottle.copy(photoLabel = uri, source = AddSource.PHOTO))
-                    }
-                    groupSession = null
-                    onClose()
                 }
             },
             onDismiss = { groupSession = null },
@@ -1006,7 +1010,7 @@ private fun ManualPane(
     var userTouched by remember { mutableStateOf<Set<String>>(emptySet()) }
     // Rich detail (drink window, tasting notes, pairings) fetched when a catalogue suggestion is picked.
     var enrichment by remember(seed) { mutableStateOf<WineEnrichment?>(null) }
-    val draftId = remember { "new-${Cellar.references()}-${System.currentTimeMillis()}" }
+    val draftId = remember { fr.geoking.vincent.ai.AddBottleIds.next() }
     val labelSaver = rememberLabelImageSaver()
     val scope = rememberCoroutineScope()
     var pendingKind by remember { mutableStateOf<BottlePhotoKind?>(null) }

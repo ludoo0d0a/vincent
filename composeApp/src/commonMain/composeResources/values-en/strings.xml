@@ -449,6 +449,8 @@
     <string name="add_group_multi_prompt_yes">Split</string>
     <string name="add_group_multi_prompt_no">Single bottle</string>
     <string name="add_group_too_many">Maximum %1$d bottles per photo — remove some before continuing</string>
+    <string name="add_group_resize_hint">Drag edges or corners to enlarge or shrink the frame</string>
+    <string name="add_group_save_error">Could not save — nothing was added. Try again.</string>
     <string name="add_barcode_scan">Barcode scan</string>
     <string name="add_method_barcode">Barcode</string>
     <string name="add_method_label">Label</string>

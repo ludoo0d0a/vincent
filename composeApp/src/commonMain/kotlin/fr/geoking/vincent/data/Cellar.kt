@@ -157,6 +157,35 @@ object Cellar {
         persist(updated)
     }
 
+    /**
+     * Persist every bottle in one repository transaction, then update in-memory state.
+     * Returns false and leaves memory + disk unchanged when persistence fails.
+     */
+    suspend fun addBottles(incoming: List<Bottle>): Boolean {
+        if (incoming.isEmpty()) return true
+        val now = fr.geoking.vincent.getCurrentTimeMillis()
+        val stamped = incoming.map { b ->
+            if (b.addedAt == 0L) b.copy(addedAt = now) else b
+        }
+        val r = repo
+        if (r != null) {
+            val gen = generation
+            try {
+                r.upsertAll(stamped)
+            } catch (_: Exception) {
+                return false
+            }
+            if (gen != generation) return false
+        }
+        for (b in stamped.asReversed()) {
+            bottles.add(0, b)
+            recent.add(0, b)
+            addedThisMonth += 1
+        }
+        stamped.forEach { cloudSyncPushBottle(it) }
+        return true
+    }
+
     fun updateBottle(updated: Bottle) {
         val i = bottles.indexOfFirst { it.id == updated.id }
         if (i >= 0) {

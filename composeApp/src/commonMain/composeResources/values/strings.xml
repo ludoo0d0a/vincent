@@ -462,6 +462,8 @@
     <string name="add_group_multi_prompt_yes">Séparer</string>
     <string name="add_group_multi_prompt_no">Une seule bouteille</string>
     <string name="add_group_too_many">Maximum %1$d bouteilles par photo — retirez-en avant de continuer</string>
+    <string name="add_group_resize_hint">Faites glisser les bords ou les coins pour agrandir ou réduire le cadre</string>
+    <string name="add_group_save_error">Enregistrement impossible — rien n'a été ajouté. Réessayez.</string>
     <string name="add_barcode_scan">Scanner le code-barres</string>
     <string name="add_method_barcode">Code-barres</string>
     <string name="add_method_label">Étiquette</string>

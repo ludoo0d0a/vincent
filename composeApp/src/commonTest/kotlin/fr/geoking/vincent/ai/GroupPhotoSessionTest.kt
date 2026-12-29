@@ -134,7 +134,7 @@ class GroupPhotoSessionTest {
     @Test
     fun freeTierCap_allOrNothing() {
         val s = session()
-        // Force both included with qty 1 each ? 2 units.
+        // Force both included with qty 1 each, so 2 units.
         assertEquals(2, s.includedDrafts().sumOf { it.quantity })
         val plan = s.planSave(currentTotal = 49, isPro = false)
         assertTrue(plan.exceedsCap)
@@ -179,5 +179,70 @@ class GroupPhotoSessionTest {
     @Test
     fun bottleLimitConstant() {
         assertEquals(50, FreeTier.BOTTLE_LIMIT)
+    }
+
+    @Test
+    fun twoSessionsSameContent_getDifferentBottleIds() {
+        val a = session().buildBottlesToSave(currentTotal = 0, isPro = true)
+        val b = session().buildBottlesToSave(currentTotal = 0, isPro = true)
+        assertEquals(2, a.savedCount)
+        assertEquals(2, b.savedCount)
+        val idsA = a.bottles.map { it.id }.toSet()
+        val idsB = b.bottles.map { it.id }.toSet()
+        assertTrue(idsA.intersect(idsB).isEmpty(), "later photo must not reuse ids: $idsA vs $idsB")
+        assertTrue(a.bottles.all { it.id.startsWith("new-") })
+    }
+
+    @Test
+    fun batchIds_areUniqueWithinOneSave() {
+        val result = session().buildBottlesToSave(currentTotal = 0, isPro = true)
+        val ids = result.bottles.map { it.id }
+        assertEquals(ids.size, ids.toSet().size)
+        assertEquals(result.bottles.size, result.draftIds.size)
+    }
+
+    @Test
+    fun cropPairing_staysAlignedAfterRemove() {
+        val s = session()
+        val first = s.drafts().minBy { it.frame.centerX }
+        val second = s.drafts().maxBy { it.frame.centerX }
+        s.applyCropOcr(first.id, s.draft(first.id)!!.ocr, byteArrayOf(11))
+        s.applyCropOcr(second.id, s.draft(second.id)!!.ocr, byteArrayOf(22))
+        s.removeDraft(first.id)
+        val result = s.buildBottlesToSave(currentTotal = 0, isPro = true)
+        assertEquals(1, result.savedCount)
+        assertEquals(listOf(second.id), result.draftIds)
+        val crops = s.cropJpegsFor(result.draftIds)
+        assertEquals(1, crops.size)
+        assertTrue(crops[0]!!.contentEquals(byteArrayOf(22)))
+    }
+
+    @Test
+    fun cropPairing_staysAlignedAfterDeselect() {
+        val s = session()
+        val first = s.drafts().minBy { it.frame.centerX }
+        val second = s.drafts().maxBy { it.frame.centerX }
+        s.applyCropOcr(first.id, s.draft(first.id)!!.ocr, byteArrayOf(11))
+        s.applyCropOcr(second.id, s.draft(second.id)!!.ocr, null)
+        s.setIncluded(first.id, false)
+        val result = s.buildBottlesToSave(currentTotal = 0, isPro = true)
+        assertEquals(listOf(second.id), result.draftIds)
+        val crops = s.cropJpegsFor(result.draftIds)
+        assertEquals(1, crops.size)
+        assertEquals(null, crops[0], "remaining bottle with no crop stays missing -- fallback is per index")
+    }
+
+    @Test
+    fun resizeBox_canShrinkAndEnlarge() {
+        val box = OcrBox(40f, 40f, 200f, 200f)
+        val bigger = resizeBox(box, ResizeHandle.BR, dx = 30f, dy = 20f, imageWidth = 400f, imageHeight = 400f)
+        assertTrue(bigger.width > box.width)
+        assertTrue(bigger.height > box.height)
+        val smaller = resizeBox(box, ResizeHandle.BR, dx = -40f, dy = -30f, imageWidth = 400f, imageHeight = 400f)
+        assertTrue(smaller.width < box.width)
+        assertTrue(smaller.height < box.height)
+        val fromLeft = resizeBox(box, ResizeHandle.L, dx = 20f, dy = 0f, imageWidth = 400f, imageHeight = 400f)
+        assertTrue(fromLeft.left > box.left)
+        assertTrue(fromLeft.width < box.width)
     }
 }

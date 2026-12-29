@@ -272,7 +272,7 @@ class GroupPhotoSession(
             return BatchSaveResult(savedCount = 0, bottles = emptyList(), draftIds = emptyList())
         }
         val bottles = candidates.map { d ->
-            d.toBottle(id = "group-${d.id}-${d.displayTitle().hashCode()}", source = AddSource.PHOTO)
+            d.toBottle(id = AddBottleIds.next(), source = AddSource.PHOTO)
         }
         return BatchSaveResult(
             savedCount = bottles.size,
@@ -280,6 +280,10 @@ class GroupPhotoSession(
             draftIds = candidates.map { it.id },
         )
     }
+
+    /** Crop JPEG for each draft id, in the same order -- null when that bottle has no crop. */
+    fun cropJpegsFor(draftIds: List<String>): List<ByteArray?> =
+        draftIds.map { id -> draft(id)?.cropJpeg }
 
     /**
      * Choose a prefix of drafts (by display order) that fits under the free-tier remaining slots.
