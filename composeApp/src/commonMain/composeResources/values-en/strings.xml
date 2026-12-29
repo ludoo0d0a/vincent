@@ -104,9 +104,12 @@
     <string name="detail_value">Value</string>
     <string name="detail_spot">Rack</string>
     <string name="detail_compare_prices">Quick buy &amp; comparators</string>
-    <string name="detail_compare_desc">Partner wine shops (Nicolas, Vinatis, Lavinia, Millésima, iDealwine) and comparators (Vivino, Wine-Searcher) — Vincent does not collect or store these prices.</string>
+    <string name="detail_compare_desc">Partner wine shops (V and B, 1jour1vin, Nicolas, Vinatis…) and comparators (Vivino, Wine-Searcher) — Vincent does not collect or store these prices.</string>
     <string name="detail_partners_label">Partner shops</string>
     <string name="detail_comparators_label">Comparators</string>
+    <string name="detail_partners_see_more">Show more</string>
+    <string name="detail_partners_see_less">Show less</string>
+    <string name="detail_affiliate_disclosure">Affiliate link</string>
     <string name="detail_restock_cta">Buy this bottle again</string>
     <string name="detail_restock_hint_empty">Out of stock — find it at a partner wine shop.</string>
     <string name="detail_restock_hint_last">Last bottle — restock ahead of time.</string>

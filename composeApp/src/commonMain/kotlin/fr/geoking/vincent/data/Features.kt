@@ -39,6 +39,9 @@ expect object Features {
     /** Optional Amazon Associates tag for comparator links (blank = none). */
     val affiliateAmazonTag: String
 
-    /** Optional per-retailer affiliate query params, `retailer:param=value;…` (blank = none). */
+    /**
+     * Optional per-retailer affiliate settings, `retailer:param=value;…` (blank = none).
+     * Special key `redirect` wraps the destination in an https tracking template with `{url}`.
+     */
     val affiliateComparatorParams: String
 }

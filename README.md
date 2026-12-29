@@ -181,7 +181,7 @@ Resolved by the `secret()` function in `composeApp/build.gradle.kts`, in order:
 | `MONETIZATION_ENABLED` | Free-tier cap + Pro paywall (V1.1); needs API key to activate | `true` |
 | `REVENUECAT_GOOGLE_API_KEY` | RevenueCat public Google API key | blank (unrestricted until set) |
 | `AFFILIATE_AMAZON_TAG` | Optional Amazon Associates tag for comparator links | blank |
-| `AFFILIATE_COMPARATOR_PARAMS` | Optional affiliate query params: `retailer:param=value;...` | blank |
+| `AFFILIATE_COMPARATOR_PARAMS` | Optional affiliate settings: `retailer:param=value;…`. Query params append to the destination URL. Special key `redirect` wraps the destination in an https-only tracking template containing `{url}` (percent-encoded), for Awin / Effinity / Affilae / Kwanko-style redirects — e.g. `vinatis:redirect=https://track.example.com/click?url={url}`. Empty = clean direct URLs; never invent or commit affiliate IDs. | blank |
 
 Keys present in `local.properties` but **not read by the app code** (used by CI/deploy or to integrate):
 `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `NETLIFY_TOKEN`.
@@ -235,10 +235,15 @@ Keys present in `local.properties` but **not read by the app code** (used by CI/
   and a valued CSV export. Products: `vincent_pro_monthly`, `vincent_pro_annual` and
   `vincent_pro_lifetime`, grouped in the current RevenueCat offering as the monthly,
   annual and lifetime packages. `PriceCompareUrlBuilder` only adds affiliate
-  parameters when they are configured (retailer keys: `nicolas`, `vinatis`,
-  `lavinia`, `millesima`, `idealwine`, `vivino`, `wine-searcher`, `amazon`,
-  `google`). Quick Buy partners appear on bottle detail; a restock CTA opens
-  when quantity is 0 or 1.
+  parameters or redirect wrappers when they are configured (retailer keys:
+  `vandb`, `1jour1vin`, `nicolas`, `vinatis`, `lavinia`, `millesima`,
+  `idealwine`, `avenue-des-vins`, `twil`, `vente-a-la-propriete`, `chateaunet`,
+  `le-petit-ballon`, `chais-doeuvre`, `vivino`, `wine-searcher`, `amazon`,
+  `google`). See `AFFILIATE_COMPARATOR_PARAMS` above for the `param=value` and
+  `redirect=https://…{url}` formats. Affiliated links show a discreet
+  « Lien affilié » disclosure in the UI; empty config keeps clean direct URLs.
+  Quick Buy partners appear on bottle detail (prioritized short list + « Voir
+  plus »); a restock CTA opens when quantity is 0 or 1.
 - **Barcode (wired, V1).** `ai/Barcode.kt` (expect) + `Barcode.android.kt`: **Google Code
   Scanner** (`play-services-code-scanner`, no camera permission, module preloaded via
   the manifest `mlkit.vision.DEPENDENCIES` meta-data) reads the EAN/UPC. `data/ProductLookup.kt`
