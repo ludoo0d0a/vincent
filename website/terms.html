@@ -45,75 +45,179 @@ footer a{color:var(--muted)}
 
 <header class="doc"><div class="wrap">
   <h1>Conditions d'utilisation & confidentialité</h1>
-  <div class="meta">Dernière mise à jour : 28 décembre 2026</div>
+  <div class="meta">Dernière mise à jour : 29 décembre 2026</div>
 </div></header>
 
 <main><div class="wrap">
 
-  <p>Vincent est une application de gestion de cave à vin éditée à titre personnel.
-  En installant ou en utilisant Vincent (« l'application »), vous acceptez les
-  présentes conditions. L'application est fournie gratuitement, « en l'état ».</p>
+  <p>Vincent est une application Android de gestion de cave à vin, éditée à titre
+  personnel. En installant ou en utilisant Vincent (« l'application »), vous
+  acceptez les présentes conditions, qui valent aussi de politique de
+  confidentialité. Elles sont liées depuis l'écran d'achat intégré et depuis la
+  fiche Google Play.</p>
 
   <h2>1. Utilisation</h2>
   <p>Vincent vous permet d'inventorier et d'organiser vos bouteilles. Vous êtes
   responsable de l'exactitude des données que vous saisissez et de l'usage que vous
-  faites de l'application. Vous vous engagez à ne pas l'utiliser à des fins illicites.</p>
+  faites de l'application. Vous vous engagez à ne pas l'utiliser à des fins illicites.
+  L'application s'adresse à un public adulte ; elle traite d'un contenu lié à l'alcool
+  sans en proposer la vente directe dans l'application.</p>
 
-  <h2>2. Données &amp; confidentialité (V1)</h2>
-  <p>La version V1 de Vincent privilégie le stockage <strong>local</strong> de vos
-  données sur votre appareil (base Room). Aucun traitement par intelligence artificielle
-  / LLM n'est activé dans cette version. Certaines fonctionnalités font appel à des
-  services tiers, uniquement lorsque vous les déclenchez :</p>
+  <h2>2. Offre gratuite et Vincent Pro</h2>
+  <p>Vincent propose un forfait gratuit et des achats intégrés « Vincent Pro »
+  gérés via Google Play Billing et RevenueCat :</p>
   <ul>
-    <li><strong>Stockage local</strong> — inventaire, casiers, dégustations et
-    métadonnées associées restent sur l'appareil (Room).</li>
-    <li><strong>Code-barres → Open Food Facts</strong> — si vous scannez un code-barres,
-    l'identifiant produit est envoyé à l'API publique Open Food Facts pour préremplir
-    le nom / la marque. Aucune image n'est envoyée pour cette recherche.</li>
-    <li><strong>Caméra</strong> — utilisée pour le scan de code-barres (module Google
-    Code Scanner) ou pour photographier une étiquette conservée localement ; l'autorisation
-    est demandée au moment de l'usage.</li>
-    <li><strong>Compte Google (optionnel)</strong> — Firebase Authentication, si vous
-    vous connectez, pour afficher votre nom/e-mail et, lorsque la synchronisation cloud
-    est activée, préparer la sauvegarde Firestore de vos métadonnées de cave.
-    Vincent ne revend ni ne partage vos données.</li>
-    <li><strong>Import / Export</strong> — les fichiers CSV / sauvegardes que vous
-    importez ou exportez restent sous votre contrôle (stockage de votre appareil).</li>
+    <li><strong>Forfait gratuit</strong> — jusqu'à 50 bouteilles au total (somme des
+    quantités). Vous pouvez consulter, modifier, boire ou supprimer vos bouteilles
+    existantes même au-delà de cette limite ; seuls les ajouts qui augmentent le
+    total sont bloqués.</li>
+    <li><strong>Vincent Pro</strong> — bouteilles illimitées, valorisation avancée
+    de la cave et export CSV valorisé. Formules proposées : abonnement mensuel,
+    abonnement annuel, ou achat à vie, selon l'offre active dans Google Play.</li>
   </ul>
-  <p class="muted">Les fonctionnalités d'IA (reconnaissance d'étiquette, estimation de
-  prix, accords mets-vin génératifs) et la réalité augmentée sont désactivées en V1
-  et pourront être proposées dans une version ultérieure, avec une mise à jour de
-  cette politique.</p>
+  <p>Le prix affiché dans l'application avant confirmation est celui fourni par
+  Google Play pour votre compte et votre pays. Aucun prix n'est garanti hors de
+  cet affichage. Vous pouvez restaurer un achat déjà effectué sur le même compte
+  Google Play depuis l'écran Vincent Pro ou les réglages.</p>
+  <p class="muted">Tant que les achats ne sont pas configurés côté application,
+  le forfait gratuit n'applique pas de plafond. Dès que Vincent Pro est activé
+  en production, les règles ci-dessus s'appliquent.</p>
 
-  <h2>3. Permissions Android</h2>
+  <h2>3. Paiement, renouvellement, résiliation et remboursements</h2>
+  <p>Le paiement, le renouvellement automatique des abonnements, la résiliation et
+  les remboursements sont gérés par Google Play, selon les conditions de Google et
+  de votre compte. Vincent ne traite pas vos moyens de paiement et ne peut pas
+  annuler un abonnement à votre place.</p>
   <ul>
-    <li><code>CAMERA</code> — photographier une étiquette ou utiliser le scan.</li>
-    <li><code>INTERNET</code> — recherche code-barres (Open Food Facts), connexion
-    Google / Firebase, mises à jour in-app.</li>
+    <li>Les abonnements se renouvellent automatiquement tant qu'ils ne sont pas
+    résiliés dans Google Play.</li>
+    <li>Après résiliation d'un abonnement, l'accès Pro reste actif jusqu'à la fin
+    de la période déjà payée ; ensuite l'application repasse au forfait gratuit
+    (plafond de 50 bouteilles pour les nouveaux ajouts). Vos données de cave
+    restent sur l'appareil.</li>
+    <li>L'achat à vie n'est pas un abonnement : il ne se renouvelle pas.</li>
+    <li>Pour un remboursement, adressez-vous à Google Play selon les règles
+    applicables à votre achat.</li>
+  </ul>
+
+  <h2>4. Données &amp; confidentialité</h2>
+  <p>La cave (bouteilles, casiers, dégustations, photos locales, etc.) est stockée
+  en priorité sur votre appareil, dans une base Room. Aucun traitement par
+  intelligence artificielle / LLM n'est activé dans la version actuellement
+  proposée. Certaines fonctions font appel à des services tiers, uniquement
+  lorsque vous les déclenchez ou lorsque le système Android / Google les exige :</p>
+
+  <h3>Stockage local</h3>
+  <p>Inventaire, casiers, dégustations, photos d'étiquettes et métadonnées
+  associées restent sur l'appareil. Vous pouvez exporter ou importer un CSV /
+  une sauvegarde Vincent ; ces fichiers restent sous votre contrôle.</p>
+
+  <h3>Sauvegarde Android</h3>
+  <p>Le manifeste autorise la sauvegarde automatique Android
+  (<code>allowBackup="true"</code>), sans règles d'exclusion particulières.
+  Selon les réglages de votre appareil et de votre compte Google, une partie
+  des données de l'application (base locale, préférences, fichiers internes)
+  peut donc être sauvegardée vers le compte Google de l'appareil, comme pour
+  la plupart des applications Android. Ce n'est pas une synchronisation cloud
+  gérée par Vincent.</p>
+
+  <h3>Compte Google (optionnel)</h3>
+  <p>Si vous vous connectez, Vincent utilise Firebase Authentication (connexion
+  Google) pour afficher votre nom et votre adresse e-mail, et pour associer un
+  identifiant technique à votre session (y compris pour les achats). La
+  synchronisation cloud Firestore de la cave est prévue dans le code mais
+  <strong>désactivée</strong> dans la configuration V1 actuelle : sans activation
+  explicite, vos métadonnées de cave ne sont pas envoyées vers Firestore.</p>
+
+  <h3>Achats intégrés</h3>
+  <p>Lorsque Vincent Pro est configuré, RevenueCat et Google Play reçoivent les
+  informations nécessaires à la gestion de l'abonnement ou de l'achat (historique
+  d'achat, identifiant utilisateur RevenueCat — anonyme ou, si vous êtes
+  connecté, l'identifiant Firebase). Vincent ne reçoit pas votre numéro de carte
+  bancaire.</p>
+
+  <h3>Scan de code-barres</h3>
+  <p>Le module Google Code Scanner lit le code sur l'appareil. L'identifiant
+  produit (EAN) est alors envoyé à l'API publique Open Food Facts pour préremplir
+  le nom / la marque. Aucune image n'est envoyée pour cette recherche. Une image
+  produit proposée par Open Food Facts peut ensuite être téléchargée pour
+  affichage si elle est disponible.</p>
+
+  <h3>Scan d'étiquette (OCR)</h3>
+  <p>La reconnaissance de texte sur étiquette utilise ML Kit Text Recognition
+  de Google, entièrement sur l'appareil : les images analysées ne sont pas
+  envoyées à Vincent ni à un serveur Vincent. Selon la documentation Google,
+  le SDK ML Kit peut transmettre à Google des données techniques de diagnostic
+  et d'usage (pas le contenu de vos photos).</p>
+
+  <h3>Caméra</h3>
+  <p>Utilisée pour photographier une étiquette (conservée localement) ou pour
+  le scan guidé. L'autorisation est demandée au moment de l'usage.</p>
+
+  <h3>Carte des origines</h3>
+  <p>Si vous ouvrez la carte, des tuiles cartographiques OpenStreetMap (via
+  osmdroid / Mapnik) sont téléchargées depuis Internet. Aucune position GPS
+  précise n'est collectée par Vincent pour cette fonction.</p>
+
+  <h3>Liens cavistes et comparateurs</h3>
+  <p>Depuis une fiche bouteille, vous pouvez ouvrir un navigateur vers des
+  sites partenaires ou comparateurs. Vincent n'effectue pas l'achat. Si un
+  lien d'affiliation est configuré, l'application l'indique (« Lien affilié ») ;
+  sinon l'URL reste directe.</p>
+
+  <h3>Mises à jour</h3>
+  <p>L'application peut vérifier auprès de Google Play si une mise à jour est
+  disponible et afficher une notification (Android 13+).</p>
+
+  <h3>App Check / Play Integrity</h3>
+  <p>Firebase App Check (Play Integrity en version release) est initialisé pour
+  protéger d'éventuels appels vers des services backend Vincent. Dans la
+  configuration V1 actuelle, les catalogues en ligne et l'IA qui s'en servent
+  restent désactivés.</p>
+
+  <p class="muted">Les fonctionnalités d'IA (reconnaissance d'étiquette par LLM,
+  estimation de prix, accords génératifs, dictée vocale) et la réalité augmentée
+  sont désactivées et pourront être proposées plus tard, avec une mise à jour
+  de cette politique.</p>
+
+  <h2>5. Permissions Android</h2>
+  <ul>
+    <li><code>CAMERA</code> — photographier une étiquette ou utiliser le scan guidé.</li>
+    <li><code>INTERNET</code> — Open Food Facts, tuiles de carte, connexion Google /
+    Firebase, achats, mises à jour in-app, liens externes.</li>
     <li><code>POST_NOTIFICATIONS</code> — notification de mise à jour disponible
     (Android 13+).</li>
   </ul>
-  <p class="muted"><code>RECORD_AUDIO</code> peut apparaître dans le manifeste pour
-  une dictée vocale future ; la dictée IA n'est pas proposée en V1.</p>
+  <p class="muted"><code>RECORD_AUDIO</code> figure dans le manifeste pour une
+  dictée vocale future ; la dictée n'est pas proposée tant que l'IA reste
+  désactivée. Les bibliothèques d'achat Google Play peuvent ajouter la
+  permission de facturation Play.</p>
 
-  <h2>4. Limitation de responsabilité</h2>
-  <p>L'application est fournie sans garantie d'aucune sorte. L'éditeur ne saurait
-  être tenu responsable d'une perte de données ou de tout dommage résultant de
-  l'utilisation de l'application. Pensez à exporter régulièrement votre cave (CSV
-  ou sauvegarde Vincent) pour conserver une copie.</p>
+  <h2>6. Limitation de responsabilité</h2>
+  <p>L'application est fournie « en l'état », sans garantie d'aucune sorte.
+  L'éditeur ne saurait être tenu responsable d'une perte de données, d'une
+  interruption de service tiers (Google Play, Open Food Facts, cartes, etc.)
+  ou de tout dommage résultant de l'utilisation de l'application. Exportez
+  régulièrement votre cave (CSV ou sauvegarde Vincent) pour conserver une copie.</p>
 
-  <h2>5. Propriété</h2>
+  <h2>7. Propriété</h2>
   <p>Les marques et noms de domaines, d'appellations ou de producteurs cités
   appartiennent à leurs détenteurs respectifs et ne sont utilisés qu'à des fins
-  d'identification. Open Food Facts est un projet collaboratif sous licence ODbL.</p>
+  d'identification. Open Food Facts est un projet collaboratif sous licence ODbL.
+  Les données cartographiques OpenStreetMap sont soumises à leurs licences
+  respectives.</p>
 
-  <h2>6. Modifications</h2>
+  <h2>8. Modifications</h2>
   <p>Ces conditions peuvent évoluer avec l'application ; la date de mise à jour
-  ci-dessus fait foi.</p>
+  ci-dessus fait foi. L'usage continu de l'application après une mise à jour
+  vaut acceptation des nouvelles conditions.</p>
 
-  <h2>7. Contact</h2>
-  <p>Pour toute question : via le dépôt du projet sur
-  <a href="https://github.com/ludoo0d0a/vincent" target="_blank" rel="noopener">GitHub</a>.</p>
+  <h2>9. Contact</h2>
+  <p>Pour toute question, demande relative à la confidentialité ou demande de
+  suppression de données :
+  <a href="mailto:scora.app@gmail.com">scora.app@gmail.com</a>.</p>
+  <p class="muted">Contact secondaire :
+  <a href="https://github.com/ludoo0d0a/vincent" target="_blank" rel="noopener">dépôt GitHub</a>.</p>
 
 </div></main>
 

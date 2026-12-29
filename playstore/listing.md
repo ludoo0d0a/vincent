@@ -2,6 +2,8 @@
 
 Application : **Vincent** · package `fr.geoking.vincent` · langue par défaut **Français (France)**.
 
+Aligné avec `website/terms.html` et `playstore/data-safety.md` (29 décembre 2026).
+
 ---
 
 ## Nom de l'application  *(max 30 caractères)*
@@ -23,13 +25,13 @@ Vincent range votre cave à vin — simplement.
 Inventoriez vos bouteilles en quelques secondes, retrouvez-les d'un coup d'œil et ne servez plus jamais un grand cru trop tôt. Vincent reprend le meilleur de PLOC et de Vivino dans une interface claire et épurée.
 
 ▸ AJOUT EXPRESS
-Scannez un code-barres (Open Food Facts) ou saisissez manuellement domaine, millésime et couleur. Tout reste éditable.
+Scannez un code-barres (Open Food Facts) ou une étiquette (reconnaissance de texte sur l'appareil), ou saisissez manuellement domaine, millésime et couleur. Tout reste éditable.
 
 ▸ PLAN DES CASIERS « TYPE BLOCK »
 Visualisez votre cave comme une grille de casiers, colorée par type de vin. Basculez l'affichage entre couleur, prix, millésime ou catégorie, et filtrez par tranche d'années ou de prix.
 
 ▸ FICHE VIN RICHE
-Note, fenêtre de garde (apogée), notes de dégustation, provenance, caviste, date d'achat et occasion.
+Note, fenêtre de garde (apogée), notes de dégustation, provenance, caviste, date d'achat et occasion. Liens vers cavistes et comparateurs (ouverts dans le navigateur).
 
 ▸ RECHERCHE FINE
 Filtrez par couleur, prix, goût/arômes (fruité, sec, minéral…), cépage, provenance, caviste ou occasion. Les critères les plus courants sont à portée de main, le reste dans un sélecteur complet.
@@ -40,22 +42,25 @@ Reprenez votre cave existante : importez un CSV de PLOC, Vivino ou d'un tableur 
 ▸ TABLEAU DE BORD
 Valeur estimée de la cave, nombre de bouteilles, répartition par couleur, vins prêts à boire et derniers ajouts.
 
-▸ COMPTE & FAVORIS
-Connexion Google optionnelle et favoris — vos données restent d'abord locales sur l'appareil.
+▸ COMPTE (OPTIONNEL)
+Connexion Google optionnelle. Vos données de cave restent d'abord locales sur l'appareil (export CSV / sauvegarde Vincent disponibles).
+
+▸ OFFRE
+Vincent est utilisable gratuitement jusqu'à 50 bouteilles. Vincent Pro (achats intégrés Google Play) débloque les bouteilles illimitées, la valorisation avancée et l'export CSV valorisé — abonnement mensuel, annuel, ou achat à vie. Le prix est affiché dans l'application avant confirmation. Paiement, renouvellement et résiliation via Google Play.
 
 Couleurs prises en charge : rouge, blanc, rosé, pétillant.
 
-Vincent V1 est gratuit. Les fonctions d'IA (reconnaissance d'étiquette, estimation de prix) et la réalité augmentée ne sont pas incluses dans cette version.
+Les fonctions d'IA générative (LLM) et la réalité augmentée ne sont pas incluses dans cette version.
 ```
-`~1450 / 4000`
+`~1750 / 4000`
 
 ---
 
 ## Classification & coordonnées
 - **Catégorie** : Style de vie (ou Maison & Loisirs)
 - **Public visé** : adultes — cocher la déclaration **contenu lié à l'alcool** dans le questionnaire de classification.
-- **Publicités** : non · **Achats intégrés** : non
-- **E-mail développeur** : *(à renseigner)*
+- **Publicités** : non · **Achats intégrés** : **oui** (Vincent Pro via Google Play Billing / RevenueCat)
+- **E-mail développeur** : `scora.app@gmail.com`
 - **Site web** : `https://vincent.geoking.fr`
 - **Politique de confidentialité** : `https://vincent.geoking.fr/terms.html`
 
