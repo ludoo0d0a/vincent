@@ -233,7 +233,7 @@ object WineLabelParser {
             bottlingProducerRe.find(line)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.length in 3..80 }
         }
 
-        val producer = pickProducer(usable, selected, textLines, bottlingHint)
+        val producer = pickProducer(usable, selected, textLines, bottlingHint, dict, appellation.value)
         val cuvee = pickCuvee(usable, selected, producer.value, appellation.value, grapes)
 
         // Offer swap when both present and sizes suggest possible inversion.
@@ -407,6 +407,8 @@ object WineLabelParser {
         ocrLines: List<OcrLine>,
         allTextLines: List<String>,
         bottlingHint: String?,
+        dictionary: WineLabelDictionary,
+        appellation: String,
     ): ParsedField {
         // Join multi-line producer: "DOMAINE DE" + "PECOULAS".
         // "Estate Bottled" starts with the word Estate — never treat bottling lines as producers.
@@ -414,7 +416,7 @@ object WineLabelParser {
             hasDomainPrefix(t) && !isBottlingOrLegal(t)
         }
         if (prefixIdx >= 0) {
-            val joined = joinProducerLines(usable, prefixIdx)
+            val joined = joinProducerLines(usable, prefixIdx, dictionary, appellation)
             if (joined.isNotBlank() && !isBottlingOrLegal(joined)) {
                 return ParsedField(cleanName(joined), FieldConfidence.HIGH)
             }
@@ -470,7 +472,12 @@ object WineLabelParser {
         return ParsedField()
     }
 
-    private fun joinProducerLines(usable: List<Pair<Int, String>>, start: Int): String {
+    private fun joinProducerLines(
+        usable: List<Pair<Int, String>>,
+        start: Int,
+        dictionary: WineLabelDictionary,
+        appellation: String,
+    ): String {
         val first = usable[start].second
         // If the prefix line is already long enough ("Domaine Tempier"), keep it.
         val words = first.trim().split(Regex("""\s+"""))
@@ -479,6 +486,7 @@ object WineLabelParser {
         // ("LA" then "LOUVIÈRE" on a curved bottle).
         val parts = mutableListOf(first)
         var i = start + 1
+        val appFold = WineLabelNormalizer.fold(appellation)
         while (i < usable.size && parts.size < 4) {
             val next = usable[i].second
             if (isNoiseLine(next) || isMostlyNumeric(next) || isBottlingOrLegal(next)) break
@@ -488,13 +496,36 @@ object WineLabelParser {
             if (nextFold in setOf("rouge", "blanc", "rose", "red", "white")) break
             // Stop before appellation / "Grand Vin" style lines once we have a name.
             if (parts.size >= 2 && next.length > 18 && nextFold.contains("vin")) break
+            if (parts.size >= 2 && looksLikeAppellationLine(next, dictionary, appFold)) break
             parts += next
             i++
             // Enough estate name after prefix (e.g. Château + La Louvière).
             val joined = parts.joinToString(" ")
             if (WineLabelNormalizer.foldWords(joined).size >= 3 && joined.length >= 14) break
+            // Château + one name token ("LOUVIERE") is enough; do not swallow the next line.
+            if (parts.size >= 2 && WineLabelNormalizer.foldWords(joined).size >= 2 &&
+                joined.length >= 12
+            ) {
+                break
+            }
         }
         return parts.joinToString(" ")
+    }
+
+    private fun looksLikeAppellationLine(
+        text: String,
+        dictionary: WineLabelDictionary,
+        appellationFold: String,
+    ): Boolean {
+        val f = WineLabelNormalizer.fold(text)
+        if (f.isBlank()) return false
+        if (appellationFold.isNotBlank() && (f == appellationFold || appellationFold.contains(f) && f.length >= 5)) {
+            return true
+        }
+        return dictionary.appellations.any {
+            val n = WineLabelNormalizer.fold(it.name)
+            n == f || (f.length >= 6 && n.contains(f)) || (n.length >= 6 && f.contains(n))
+        }
     }
 
     private fun pickCuvee(
@@ -546,6 +577,11 @@ object WineLabelParser {
         // a cuvée from arbitrary plain text / voice noise.
         val ranked = ocrLines
             .filter { isCandidate(it.text) }
+            .filter { line ->
+                // Background fridge / paper lines are small and low-confidence.
+                if (!hasGeometry) return@filter true
+                line.relativeHeight <= 0f || line.relativeHeight >= 0.30f || line.confidence >= 0.85f
+            }
             .sortedByDescending {
                 val h = if (it.relativeHeight > 0f) it.relativeHeight * 100 else it.text.length.toFloat()
                 h

@@ -185,7 +185,8 @@ class OcrUprightNormalizerTest {
                 repeat(5) { p = session.acceptFrame(reading, metrics) }
                 val domain = WineLabelNormalizer.fold(p.domain.value.ifBlank { p.fields.domain.value })
                 assertTrue(
-                    domain.contains("chateau") && domain.contains("louviere"),
+                    domain.contains("chateau") && domain.contains("louviere") &&
+                        !domain.contains("pessac"),
                     "tilt=$tilt scale=$scale domain=$domain lines=${reading.lines.map { it.text }}",
                 )
                 assertTrue(
@@ -237,6 +238,7 @@ class OcrUprightNormalizerTest {
         }
         val domain = WineLabelNormalizer.fold(p.domain.value.ifBlank { p.fields.domain.value })
         assertTrue(domain.contains("chateau") && domain.contains("louviere"), "domain=$domain")
+        assertFalse(domain.contains("pessac"), "appellation must not glue into estate: $domain")
         assertTrue(
             WineLabelNormalizer.fold(p.appellation.value.ifBlank { p.fields.appellation.value })
                 .contains("pessac"),
@@ -246,6 +248,42 @@ class OcrUprightNormalizerTest {
         assertTrue(p.appellation.isValidated, p.appellation.toString())
         assertTrue(p.vintage.isValidated, p.vintage.toString())
         assertFalse(WineLabelNormalizer.fold(p.cuvee.value).contains("louvi"), p.cuvee.value)
+        assertFalse(WineLabelNormalizer.fold(p.cuvee.value).contains("milk"), p.cuvee.value)
+    }
+
+    @Test
+    fun exactOwnerBoxes_thirtyNoisyFrames_validateEstateWithoutAppellationGlue() {
+        val clean = ownerUprightBoxes()
+        val reading = OcrUprightNormalizer.forReading(clean)
+        assertEquals(
+            listOf("2024", "CHATEAU", "LOUVIERE", "PESSAC-LEOGNAN"),
+            reading.lines.map { it.text },
+        )
+        val session = LabelScanSession(dictionary = dict, minStableHits = 3, minFramesBeforeAutoFinish = 4)
+        var p = LabelScanProgress()
+        repeat(30) { i ->
+            val frame = when (i % 5) {
+                0 -> clean
+                1 -> clean.copy(lines = clean.lines.filterNot { WineLabelNormalizer.fold(it.text).contains("pessac") })
+                2 -> clean.copy(
+                    lines = clean.lines + OcrLine("MILK 2%", OcrBox(40f, 1600f, 180f, 1640f), 0.2f, 0.4f),
+                )
+                3 -> clean.copy(
+                    lines = clean.lines.map { if (it.text == "LOUVIERE") it.copy(text = "LOUVIER") else it },
+                )
+                else -> clean.copy(lines = clean.lines.shuffled())
+            }
+            p = session.acceptFrame(OcrUprightNormalizer.forReading(frame), metrics)
+        }
+        val domain = WineLabelNormalizer.fold(p.domain.value.ifBlank { p.fields.domain.value })
+        assertTrue(domain.contains("chateau") && domain.contains("louvi"), "domain=$domain")
+        assertFalse(domain.contains("pessac"), "domain=$domain")
+        assertTrue(
+            WineLabelNormalizer.fold(p.appellation.value.ifBlank { p.fields.appellation.value })
+                .contains("pessac"),
+        )
+        assertEquals("2024", p.vintage.value.ifBlank { p.fields.vintage.value })
+        assertFalse(WineLabelNormalizer.fold(p.cuvee.value).contains("milk"), p.cuvee.value)
     }
 
     @Test
