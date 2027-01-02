@@ -112,26 +112,14 @@ jobs:
           script: |
             set -uo pipefail
             export GK_TOOLS="${GITHUB_WORKSPACE}/geoking-tools"
-            # Production uses unbundled play-services-mlkit-text-recognition; google_apis
-            # image provides Play Services so ModuleInstall can download the OCR model.
-            # The test harness falls back to bundled Latin OCR only if that download fails
-            # (see e2e-scan-report.json ocrEngineFallbackUsed).
+            # Prefer production unbundled OCR. Retry with bundled only if warm-up/ModuleInstall fails.
+            # Keep gradle args on one line — android-emulator-runner mangles backslash continuations.
             set +e
-            # Prefer production unbundled OCR (play-services-mlkit-text-recognition).
-            # Rebuild once with bundled Latin OCR only when warm-up / ModuleInstall fails.
-            ./gradlew :composeApp:connectedDebugAndroidTest \
-              -Pandroid.testInstrumentationRunnerArguments.class=fr.geoking.vincent.ai.e2e.LabelScanE2eTest \
-              --no-daemon --stacktrace
+            ./gradlew :composeApp:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=fr.geoking.vincent.ai.e2e.LabelScanE2eTest --no-daemon --stacktrace
             test_rc=$?
-            if [[ "$test_rc" -ne 0 ]] && \
-               grep -R -q -E 'Unbundled OCR warm-up|ModuleInstall failed|ModuleInstall timed out|bundledOcr=true' \
-                 composeApp/build/reports/androidTests composeApp/build/outputs/androidTest-results 2>/dev/null; then
+            if [ "$test_rc" -ne 0 ] && grep -R -q -E 'Unbundled OCR warm-up|ModuleInstall failed|ModuleInstall timed out|bundledOcr=true' composeApp/build/reports/androidTests composeApp/build/outputs/androidTest-results 2>/dev/null; then
               echo "::warning::Unbundled OCR unavailable on emulator; retrying TEST with -Pvincent.e2e.bundledOcr=true (production dependency unchanged)"
-              ./gradlew :composeApp:connectedDebugAndroidTest \
-                -Pvincent.e2e.bundledOcr=true \
-                -Pandroid.testInstrumentationRunnerArguments.class=fr.geoking.vincent.ai.e2e.LabelScanE2eTest \
-                -Pandroid.testInstrumentationRunnerArguments.bundled_ocr=true \
-                --no-daemon --stacktrace
+              ./gradlew :composeApp:connectedDebugAndroidTest -Pvincent.e2e.bundledOcr=true -Pandroid.testInstrumentationRunnerArguments.class=fr.geoking.vincent.ai.e2e.LabelScanE2eTest -Pandroid.testInstrumentationRunnerArguments.bundled_ocr=true --no-daemon --stacktrace
               test_rc=$?
             fi
             set -e
