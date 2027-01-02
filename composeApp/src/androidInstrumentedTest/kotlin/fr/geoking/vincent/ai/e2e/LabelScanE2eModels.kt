@@ -62,6 +62,17 @@ data class FieldCheck(
     val inventedNull: Boolean = false,
     val allowlisted: Boolean = false,
     val status: String,
+    /** Parser confidence for the classified field, when available. */
+    val confidence: String? = null,
+)
+
+/** Explicit misclassification / negative-field assert (domain vs producer vs appellation…). */
+@Serializable
+data class ClassificationCheck(
+    val rule: String,
+    val ok: Boolean,
+    val detail: String,
+    val allowlisted: Boolean = false,
 )
 
 @Serializable
@@ -71,7 +82,10 @@ data class ImageVariantReport(
     val ocrEngine: String,
     val rawOcrLines: List<String>,
     val found: Map<String, String?>,
+    /** Human-readable “OCR → classified field” summary for the report. */
+    val fieldClassification: Map<String, String> = emptyMap(),
     val fieldChecks: List<FieldCheck>,
+    val classificationChecks: List<ClassificationCheck> = emptyList(),
     val requiredPassed: Int,
     val requiredFailed: Int,
     val requiredAllowlisted: Int,
@@ -100,10 +114,12 @@ data class SequenceReport(
     val name: String,
     val frames: List<String>,
     val fieldChecks: List<FieldCheck>,
+    val classificationChecks: List<ClassificationCheck> = emptyList(),
     val requiredPassed: Int,
     val requiredFailed: Int,
     val requiredAllowlisted: Int,
     val found: Map<String, String?>,
+    val fieldClassification: Map<String, String> = emptyMap(),
     val notes: List<String> = emptyList(),
 )
 

@@ -125,22 +125,6 @@ class LabelScanE2eTest {
         }
         if (expected.negative) notes += "negative fixture (no label fields expected)"
         if (!expected.notes.isNullOrBlank()) notes += expected.notes
-        if (!expected.producer.isNullOrBlank()) {
-            if (LabelScanE2eMatcher.producerMistakenAsDomain(expected.producer, fields)) {
-                val key = "producer_as_domain"
-                val allowlisted = key in allow || "producer" in allow
-                notes += "producer '${expected.producer}' was parsed as domain/cuvee " +
-                    "(domain=${fields.domain.value.ifBlank { "—" }})"
-                if (!allowlisted) {
-                    hardFailures += "$fileName producer_as_domain expected_not=${expected.producer} " +
-                        "found_domain=${fields.domain.value}"
-                } else {
-                    notes += "allowlisted producer_as_domain"
-                }
-            } else {
-                notes += "producer '${expected.producer}' not mistaken as domain (ok)"
-            }
-        }
 
         val baseline = toVariantReport(
             variant = "baseline",
@@ -218,29 +202,30 @@ class LabelScanE2eTest {
         }
         session.forceFinish()
         val fields = session.fields
-        val expected = LabelScanE2eMatcher.combinedAsLabel(seq.combined)
+        val expected = LabelScanE2eMatcher.combinedAsLabel(seq.combined).copy(producer = seq.producer)
         val checks = LabelScanE2eMatcher.compare(expected, fields, allow)
         recordHardFailures("sequence:$name", null, checks, hardFailures)
-        if (!seq.producer.isNullOrBlank()) {
-            if (LabelScanE2eMatcher.producerMistakenAsDomain(seq.producer, fields)) {
-                val allowlisted = "producer_as_domain" in allow || "producer" in allow
-                notes += "producer '${seq.producer}' mistaken as domain in merged session"
-                if (!allowlisted) {
-                    hardFailures += "sequence:$name producer_as_domain found_domain=${fields.domain.value}"
-                }
-            } else {
-                notes += "producer '${seq.producer}' not mistaken as domain (ok)"
-            }
+        val classChecks = LabelScanE2eMatcher.classificationChecks(
+            label = expected,
+            fields = fields,
+            allowlisted = allow,
+            extraProducer = seq.producer,
+        )
+        recordClassificationFailures("sequence:$name", classChecks, hardFailures)
+        notes += classChecks.map { c ->
+            if (c.ok) c.detail else if (c.allowlisted) "allowlisted ${c.rule}: ${c.detail}" else c.detail
         }
         notes += "fed ${seq.images.size} frames in rotation order into LabelScanSession"
         return SequenceReport(
             name = name,
             frames = seq.images,
             fieldChecks = checks,
+            classificationChecks = classChecks,
             requiredPassed = checks.count { it.required && it.match },
             requiredFailed = checks.count { it.required && !it.match && !it.allowlisted },
             requiredAllowlisted = checks.count { it.allowlisted },
             found = LabelScanE2eMatcher.foundMap(fields),
+            fieldClassification = LabelScanE2eMatcher.fieldClassification(fields),
             notes = notes + allLines.take(12),
         )
     }
@@ -276,57 +261,52 @@ class LabelScanE2eTest {
                 .maxByOrNull { LabelScanE2eMatcher.scoreOverlap(expected, it.fields) }
             if (best == null || LabelScanE2eMatcher.scoreOverlap(expected, best.fields) <= 0) {
                 val fallbackFields = LabelScanE2eHarness.parseViaSession(ocr, jpeg)
-                val checks = LabelScanE2eMatcher.compare(expected, fallbackFields, bottleAllow)
-                recordHardFailures(fileName, expected.bottle, checks, hardFailures)
                 bottleReports += GroupBottleReport(
                     expectedBottle = expected.bottle,
                     matchedBy = "unmatched_group_fallback_whole_image",
-                    baseline = ImageVariantReport(
+                    baseline = toVariantReport(
                         variant = "baseline",
-                        required = true,
-                        ocrEngine = LabelScanE2eHarness.engineState.active,
-                        rawOcrLines = ocr.lines.map { it.text },
-                        found = LabelScanE2eMatcher.foundMap(fallbackFields),
-                        fieldChecks = checks,
-                        requiredPassed = checks.count { it.required && it.match },
-                        requiredFailed = checks.count { it.required && !it.match && !it.allowlisted },
-                        requiredAllowlisted = checks.count { it.allowlisted },
-                        optionalReported = checks.count { it.optional },
-                        notes = notes + "No BottleGrouper draft matched bottle ${expected.bottle}",
+                        requiredVariant = true,
+                        ocrLines = ocr.lines.map { it.text },
+                        fields = fallbackFields,
+                        expected = expected,
+                        allow = bottleAllow,
+                        imageKey = fileName,
+                        hardFailures = hardFailures,
+                        extraNotes = notes + "No BottleGrouper draft matched bottle ${expected.bottle}",
                     ),
                 )
                 continue
             }
             usedDraftIds += best.id
-            val checks = LabelScanE2eMatcher.compare(expected, best.fields, bottleAllow)
-            recordHardFailures(fileName, expected.bottle, checks, hardFailures)
             bottleReports += GroupBottleReport(
                 expectedBottle = expected.bottle,
                 matchedBy = "draft:${best.id}",
-                baseline = ImageVariantReport(
+                baseline = toVariantReport(
                     variant = "baseline",
-                    required = true,
-                    ocrEngine = LabelScanE2eHarness.engineState.active,
-                    rawOcrLines = best.ocr.lines.map { it.text },
-                    found = LabelScanE2eMatcher.foundMap(best.fields),
-                    fieldChecks = checks,
-                    requiredPassed = checks.count { it.required && it.match },
-                    requiredFailed = checks.count { it.required && !it.match && !it.allowlisted },
-                    requiredAllowlisted = checks.count { it.allowlisted },
-                    optionalReported = checks.count { it.optional },
-                    notes = notes,
+                    requiredVariant = true,
+                    ocrLines = best.ocr.lines.map { it.text },
+                    fields = best.fields,
+                    expected = expected,
+                    allow = bottleAllow,
+                    imageKey = fileName,
+                    hardFailures = hardFailures,
+                    extraNotes = notes,
                 ),
             )
         }
 
         val allChecks = bottleReports.flatMap { it.baseline.fieldChecks }
+        val allClass = bottleReports.flatMap { it.baseline.classificationChecks }
         val aggregate = ImageVariantReport(
             variant = "baseline",
             required = true,
             ocrEngine = LabelScanE2eHarness.engineState.active,
             rawOcrLines = ocr.lines.map { it.text },
             found = emptyMap(),
+            fieldClassification = emptyMap(),
             fieldChecks = allChecks,
+            classificationChecks = allClass,
             requiredPassed = allChecks.count { it.required && it.match },
             requiredFailed = allChecks.count { it.required && !it.match && !it.allowlisted },
             requiredAllowlisted = allChecks.count { it.allowlisted },
@@ -390,8 +370,17 @@ class LabelScanE2eTest {
         extraNotes: List<String> = emptyList(),
     ): ImageVariantReport {
         val checks = LabelScanE2eMatcher.compare(expected, fields, allow)
+        val classChecks = LabelScanE2eMatcher.classificationChecks(expected, fields, allow)
         if (requiredVariant && hardFailures != null) {
             recordHardFailures(imageKey, expected.bottle, checks, hardFailures)
+            recordClassificationFailures(imageKey, classChecks, hardFailures)
+        }
+        val classNotes = classChecks.map { c ->
+            when {
+                c.ok -> c.detail
+                c.allowlisted -> "allowlisted ${c.rule}: ${c.detail}"
+                else -> "FAIL ${c.rule}: ${c.detail}"
+            }
         }
         return ImageVariantReport(
             variant = variant,
@@ -399,13 +388,27 @@ class LabelScanE2eTest {
             ocrEngine = LabelScanE2eHarness.engineState.active,
             rawOcrLines = ocrLines,
             found = LabelScanE2eMatcher.foundMap(fields),
+            fieldClassification = LabelScanE2eMatcher.fieldClassification(fields),
             fieldChecks = checks,
+            classificationChecks = classChecks,
             requiredPassed = checks.count { it.required && it.match },
             requiredFailed = checks.count { it.required && !it.match && !it.allowlisted },
             requiredAllowlisted = checks.count { it.allowlisted },
             optionalReported = checks.count { it.optional },
-            notes = extraNotes,
+            notes = extraNotes + classNotes,
         )
+    }
+
+    private fun recordClassificationFailures(
+        image: String,
+        checks: List<ClassificationCheck>,
+        hardFailures: MutableList<String>,
+    ) {
+        for (c in checks) {
+            if (!c.ok && !c.allowlisted) {
+                hardFailures += "$image classification ${c.rule}: ${c.detail}"
+            }
+        }
     }
 
     /** Allowlist entries may be `field` or `bottle:field` (e.g. `3:domain`). */
@@ -550,6 +553,18 @@ class LabelScanE2eTest {
                     "| `${s.name}` | ${s.frames.size} | ${s.requiredPassed} | " +
                         "${s.requiredFailed} | ${s.requiredAllowlisted} | $found |",
                 )
+                if (s.fieldClassification.isNotEmpty()) {
+                    appendLine()
+                    appendLine("Classification for `${s.name}`: " +
+                        s.fieldClassification.values.joinToString("; "))
+                }
+                if (s.classificationChecks.isNotEmpty()) {
+                    for (c in s.classificationChecks) {
+                        appendLine(
+                            "- `${c.rule}` ok=${c.ok} allowlisted=${c.allowlisted}: ${c.detail}",
+                        )
+                    }
+                }
             }
         }
         appendLine()
@@ -563,20 +578,45 @@ class LabelScanE2eTest {
             } else {
                 img.baseline.fieldChecks.map { null to it }
             }
-            appendLine("| Bottle | Field | Expected | Found | Status |")
-            appendLine("|---|---|---|---|---|")
+            appendLine("| Bottle | Field | Expected | Found (classified) | Confidence | Status |")
+            appendLine("|---|---|---|---|---|---|")
             for ((bottle, c) in checks) {
                 appendLine(
                     "| ${bottle ?: "—"} | ${c.field} | ${c.expected ?: "null"} | " +
-                        "${c.found ?: "—"} | `${c.status}` |",
+                        "${c.found ?: "—"} | ${c.confidence ?: "—"} | `${c.status}` |",
                 )
+            }
+            if (img.baseline.fieldClassification.isNotEmpty()) {
+                appendLine()
+                appendLine("Field classification (parser assignment):")
+                appendLine()
+                for ((k, v) in img.baseline.fieldClassification) {
+                    appendLine("- $v")
+                }
+            }
+            val classChecks = if (img.kind.contains("group")) {
+                img.groupBottles.flatMap { it.baseline.classificationChecks }
+            } else {
+                img.baseline.classificationChecks
+            }
+            if (classChecks.isNotEmpty()) {
+                appendLine()
+                appendLine("Classification / negative asserts:")
+                appendLine()
+                appendLine("| Rule | OK | Allowlisted | Detail |")
+                appendLine("|---|---|---|---|")
+                for (c in classChecks) {
+                    appendLine(
+                        "| `${c.rule}` | ${c.ok} | ${c.allowlisted} | ${c.detail} |",
+                    )
+                }
             }
             if (img.baseline.notes.isNotEmpty()) {
                 appendLine()
                 appendLine("Notes: " + img.baseline.notes.joinToString("; "))
             }
             appendLine()
-            appendLine("Raw OCR lines (baseline):")
+            appendLine("Raw OCR lines (baseline) — what ML Kit read:")
             appendLine()
             appendLine("```")
             if (img.baseline.rawOcrLines.isEmpty()) appendLine("(none)")

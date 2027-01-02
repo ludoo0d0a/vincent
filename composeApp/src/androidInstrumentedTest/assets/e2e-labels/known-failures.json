@@ -14,8 +14,9 @@
     "domain"
   ],
   "bottle07-alma-cersius-eclatant.jpg": [
-    "domain",
     "appellation",
+    "appellation_as_domain",
+    "domain",
     "grape"
   ],
   "bottle08-ravasqueira-reserva.jpg": [
@@ -23,8 +24,9 @@
     "appellation"
   ],
   "bottle09-chateau-la-louviere.jpg": [
-    "domain",
-    "appellation"
+    "appellation",
+    "appellation_as_domain",
+    "domain"
   ],
   "group01-pecoulas-lablachere.jpg": [
     "2:grape"
@@ -44,24 +46,27 @@
     "vintage"
   ],
   "lestage-v07-close-front.jpg": [
-    "domain",
-    "appellation"
+    "appellation",
+    "appellation_as_domain",
+    "domain"
   ],
   "lestage-v13-close-front.jpg": [
     "appellation"
   ],
   "lestage-v14-far-front.jpg": [
-    "producer_as_domain",
+    "appellation",
+    "appellation_as_domain",
     "domain",
-    "appellation"
+    "producer_as_domain"
   ],
   "lestage-v15-top-down-capsule.jpg": [
     "domain",
     "cuvee"
   ],
   "louviere-v02-front.jpg": [
-    "domain",
-    "appellation"
+    "appellation",
+    "appellation_as_domain",
+    "domain"
   ],
   "louviere-v05-back-left.jpg": [
     "domain",
@@ -71,17 +76,20 @@
     "domain"
   ],
   "louviere-v10-front.jpg": [
-    "domain",
-    "appellation"
+    "appellation",
+    "appellation_as_domain",
+    "domain"
   ],
   "sequence:lestage-close": [
+    "appellation_as_domain",
     "domain"
   ],
   "sequence:lestage-far": [
     "appellation"
   ],
   "sequence:louviere": [
-    "domain",
-    "appellation"
+    "appellation",
+    "appellation_as_domain",
+    "domain"
   ]
 }

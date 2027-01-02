@@ -1,11 +1,32 @@
 package fr.geoking.vincent.ai.e2e
 
+import fr.geoking.vincent.ai.FieldConfidence
 import fr.geoking.vincent.ai.WineLabelFields
 import fr.geoking.vincent.ai.WineLabelNormalizer
+import java.util.Calendar
 
 object LabelScanE2eMatcher {
 
     private val FIELD_KEYS = listOf("domain", "cuvee", "appellation", "grape", "vintage")
+
+    /** Marketing line that must never be classified as domain or cuvée. */
+    private val GRAND_VIN_DE_BORDEAUX = "Grand Vin de Bordeaux"
+
+    /** Appellation names that must never land in domain. */
+    private val APPELLATIONS_NEVER_DOMAIN = listOf(
+        "Pessac-Léognan",
+        "Montagne-Saint-Émilion",
+    )
+
+    /**
+     * Four-digit tokens that look like years but are volume / alcohol / capsule founding /
+     * barcode debris — never a vintage.
+     */
+    private val IMPLAUSIBLE_VINTAGE_YEARS = setOf(
+        750, 7500, // volume “750 ml”
+        1300, 1400, 1314, 1414, // alcohol % debris
+        1588, // capsule founding-style year on some Bordeaux bottles
+    )
 
     fun foundMap(fields: WineLabelFields): Map<String, String?> = mapOf(
         "domain" to fields.domain.value.trim().ifBlank { null },
@@ -15,6 +36,31 @@ object LabelScanE2eMatcher {
         "vintage" to fields.vintage.value.trim()
             .takeIf { it.isNotBlank() && it != "NM" },
     )
+
+    /** Per-field value + confidence for the report (“what OCR was classified as”). */
+    fun fieldClassification(fields: WineLabelFields): Map<String, String> {
+        fun fmt(name: String, value: String, conf: FieldConfidence): String {
+            val v = value.trim().ifBlank { "—" }
+            return "$name=`$v` ($conf)"
+        }
+        return linkedMapOf(
+            "domain" to fmt("domain", fields.domain.value, fields.domain.confidence),
+            "cuvee" to fmt("cuvee", fields.cuvee.value, fields.cuvee.confidence),
+            "appellation" to fmt(
+                "appellation",
+                fields.appellation.value,
+                fields.appellation.confidence,
+            ),
+            "grape" to fmt(
+                "grape",
+                fields.grapes.joinToString(", "),
+                fields.grapesConfidence,
+            ),
+            "vintage" to fmt("vintage", fields.vintage.value, fields.vintage.confidence),
+            "region" to fmt("region", fields.region.value, fields.region.confidence),
+            "alcohol" to "alcohol=${fields.alcohol.takeIf { it > 0.0 } ?: "—"}",
+        )
+    }
 
     fun expectedValue(label: ExpectedLabel, field: String): String? = when (field) {
         "domain" -> label.domain
@@ -106,6 +152,14 @@ object LabelScanE2eMatcher {
                 optional -> "optional_miss"
                 else -> "miss"
             }
+            val confidence = when (field) {
+                "domain" -> fields.domain.confidence.name
+                "cuvee" -> fields.cuvee.confidence.name
+                "appellation" -> fields.appellation.confidence.name
+                "grape" -> fields.grapesConfidence.name
+                "vintage" -> fields.vintage.confidence.name
+                else -> null
+            }
             FieldCheck(
                 field = field,
                 expected = expected,
@@ -116,8 +170,131 @@ object LabelScanE2eMatcher {
                 inventedNull = inventedNull,
                 allowlisted = allowlisted,
                 status = status,
+                confidence = confidence,
             )
         }
+    }
+
+    /**
+     * Explicit negative / misclassification asserts stressed by the owner:
+     * producer ≠ domain, Grand Vin de Bordeaux ≠ domain/cuvée, appellation ≠ domain,
+     * implausible 4-digit numbers ≠ vintage.
+     */
+    fun classificationChecks(
+        label: ExpectedLabel,
+        fields: WineLabelFields,
+        allowlisted: Set<String>,
+        extraProducer: String? = null,
+    ): List<ClassificationCheck> {
+        val out = mutableListOf<ClassificationCheck>()
+        val domain = fields.domain.value.trim()
+        val cuvee = fields.cuvee.value.trim()
+        val appellation = fields.appellation.value.trim()
+        val vintage = fields.vintage.value.trim().takeIf { it.isNotBlank() && it != "NM" }
+
+        val producer = label.producer?.takeIf { it.isNotBlank() } ?: extraProducer
+        if (!producer.isNullOrBlank()) {
+            val bad = producerMistakenAsDomain(producer, fields)
+            val key = "producer_as_domain"
+            out += ClassificationCheck(
+                rule = key,
+                ok = !bad,
+                detail = if (bad) {
+                    "'$producer' classified as domain=`${domain.ifBlank { "—" }}` " +
+                        "and/or cuvee=`${cuvee.ifBlank { "—" }}` (must not)"
+                } else {
+                    "'$producer' not mistaken as domain/cuvee (ok)"
+                },
+                allowlisted = bad && (key in allowlisted || "producer" in allowlisted),
+            )
+        }
+
+        // Grand Vin de Bordeaux must never be domain or cuvée.
+        for ((fieldName, value) in listOf("domain" to domain, "cuvee" to cuvee)) {
+            if (value.isBlank()) continue
+            val hit = valuesMatch(GRAND_VIN_DE_BORDEAUX, value, "domain") ||
+                WineLabelNormalizer.containsWords(value, GRAND_VIN_DE_BORDEAUX) ||
+                WineLabelNormalizer.fold(value).contains("grand vin de bordeaux")
+            val key = "grand_vin_as_$fieldName"
+            out += ClassificationCheck(
+                rule = key,
+                ok = !hit,
+                detail = if (hit) {
+                    "'$GRAND_VIN_DE_BORDEAUX' classified as $fieldName=`$value` (must not)"
+                } else {
+                    "'$GRAND_VIN_DE_BORDEAUX' not used as $fieldName (ok)"
+                },
+                allowlisted = hit && key in allowlisted,
+            )
+        }
+
+        // Known appellations (plus the fixture's own) must go to appellation, never domain.
+        val apps = (APPELLATIONS_NEVER_DOMAIN + listOfNotNull(label.appellation))
+            .distinctBy { WineLabelNormalizer.fold(it) }
+        for (app in apps) {
+            if (domain.isBlank()) {
+                out += ClassificationCheck(
+                    rule = "appellation_as_domain",
+                    ok = true,
+                    detail = "appellation '$app' not present in domain (ok)",
+                )
+                continue
+            }
+            // Only fail when domain is essentially the appellation (not when domain merely
+            // co-occurs with a longer estate name that contains the appellation region).
+            val domainIsApp = valuesMatch(app, domain, "appellation") ||
+                WineLabelNormalizer.fold(domain) == WineLabelNormalizer.fold(app)
+            val domainIsExpectedEstate = !label.domain.isNullOrBlank() &&
+                valuesMatch(label.domain, domain, "domain")
+            val bad = domainIsApp && !domainIsExpectedEstate
+            val key = "appellation_as_domain"
+            out += ClassificationCheck(
+                rule = key,
+                ok = !bad,
+                detail = if (bad) {
+                    "appellation '$app' classified as domain=`$domain` " +
+                        "(must stay in appellation=`${appellation.ifBlank { "—" }}`)"
+                } else {
+                    "appellation '$app' not used as domain (ok)"
+                },
+                allowlisted = bad && key in allowlisted,
+            )
+        }
+
+        // Implausible 4-digit “vintages” (750 ml, 13/14% vol, 1588 capsule, barcode debris).
+        if (vintage != null) {
+            val year = vintage.filter { it.isDigit() }.toIntOrNull()
+            val maxYear = Calendar.getInstance().get(Calendar.YEAR) + 1
+            val implausible = when {
+                year == null -> false
+                year in IMPLAUSIBLE_VINTAGE_YEARS -> true
+                year == 1588 -> true
+                year in 700..799 -> true // 750 ml neighbourhood
+                year in 10..99 -> true // alcohol % debris
+                year !in 1900..maxYear -> true // barcode / founding debris
+                else -> false
+            }
+            val key = "implausible_vintage"
+            out += ClassificationCheck(
+                rule = key,
+                ok = !implausible,
+                detail = if (implausible) {
+                    "vintage=`$vintage` is not a plausible wine year " +
+                        "(reject 750 ml / alc% / 1588 / barcode-like numbers)"
+                } else {
+                    "vintage=`$vintage` looks like a plausible year (ok)"
+                },
+                allowlisted = implausible && key in allowlisted,
+            )
+        } else {
+            out += ClassificationCheck(
+                rule = "implausible_vintage",
+                ok = true,
+                detail = "no vintage classified (ok for implausible-year gate)",
+            )
+        }
+
+        return out
     }
 
     /** True when [producer] was wrongly taken as the domain (or cuvée). */
