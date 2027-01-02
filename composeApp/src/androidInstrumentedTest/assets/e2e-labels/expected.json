@@ -1,0 +1,326 @@
+{
+  "bottle01-pecoulas-viognier.jpg": {
+    "bottle": 1,
+    "domain": "Domaine de Pécoulas",
+    "cuvee": null,
+    "appellation": "Coteaux de l'Ardèche",
+    "grape": "Viognier",
+    "vintage": null,
+    "optional": [],
+    "reliable": [
+      "domain",
+      "appellation",
+      "grape"
+    ],
+    "width": 937,
+    "height": 988
+  },
+  "bottle02-pecoulas-chardonnay.jpg": {
+    "bottle": 2,
+    "domain": "Domaine de Pecoulas",
+    "cuvee": null,
+    "appellation": "Coteaux de l'Ardèche",
+    "grape": "Chardonnay",
+    "vintage": null,
+    "optional": [],
+    "reliable": [
+      "domain",
+      "appellation",
+      "grape"
+    ],
+    "width": 1002,
+    "height": 1071
+  },
+  "bottle03-lablachere-trias-cevenol.jpg": {
+    "bottle": 3,
+    "domain": "Cave de Lablachère",
+    "cuvee": "Trias Cévenol",
+    "appellation": "Ardèche",
+    "grape": "Viognier",
+    "vintage": null,
+    "optional": [
+      "cuvee"
+    ],
+    "reliable": [
+      "domain",
+      "appellation",
+      "grape"
+    ],
+    "width": 805,
+    "height": 850,
+    "optionalReasons": {
+      "cuvee": "Thin, low-contrast script."
+    }
+  },
+  "bottle04-sieur-darques-chardo.jpg": {
+    "bottle": 4,
+    "domain": "Sieur d'Arques",
+    "cuvee": "Chardo",
+    "appellation": "Pays d'Oc",
+    "grape": "Chardonnay",
+    "vintage": null,
+    "optional": [
+      "domain"
+    ],
+    "reliable": [
+      "cuvee",
+      "appellation",
+      "grape"
+    ],
+    "width": 829,
+    "height": 903,
+    "optionalReasons": {
+      "domain": "Embossed, low-contrast lettering on the right half."
+    }
+  },
+  "bottle05-la-javeline-touraine.jpg": {
+    "bottle": 5,
+    "domain": null,
+    "cuvee": "La Javeline",
+    "appellation": "Touraine",
+    "grape": "Sauvignon",
+    "vintage": "2024",
+    "optional": [
+      "cuvee",
+      "vintage"
+    ],
+    "reliable": [
+      "appellation",
+      "grape"
+    ],
+    "width": 579,
+    "height": 770,
+    "optionalReasons": {
+      "cuvee": "Blurred script over a printed drawing.",
+      "vintage": "Blurred; appears to read 2024."
+    }
+  },
+  "bottle06-rebmann-pinot-gris.jpg": {
+    "bottle": 6,
+    "domain": "Rebmann",
+    "cuvee": null,
+    "appellation": "Alsace",
+    "grape": "Pinot Gris",
+    "vintage": "2024",
+    "optional": [],
+    "reliable": [
+      "domain",
+      "appellation",
+      "grape",
+      "vintage"
+    ],
+    "width": 1089,
+    "height": 1385
+  },
+  "bottle07-alma-cersius-eclatant.jpg": {
+    "bottle": 7,
+    "domain": "Alma Cersius",
+    "cuvee": "EclaTant",
+    "appellation": "Coteaux de Béziers",
+    "grape": "Syrah, Grenache, Alicante",
+    "vintage": "2015",
+    "optional": [],
+    "reliable": [
+      "domain",
+      "cuvee",
+      "appellation",
+      "grape",
+      "vintage"
+    ],
+    "width": 682,
+    "height": 767
+  },
+  "bottle08-ravasqueira-reserva.jpg": {
+    "bottle": 8,
+    "domain": "Ravasqueira",
+    "cuvee": "Reserva da Família",
+    "appellation": "Vinho Regional Alentejano",
+    "grape": null,
+    "vintage": "2021",
+    "optional": [
+      "cuvee"
+    ],
+    "reliable": [
+      "domain",
+      "appellation",
+      "vintage"
+    ],
+    "width": 1028,
+    "height": 1600,
+    "optionalReasons": {
+      "cuvee": "Lower-contrast lettering."
+    }
+  },
+  "bottle09-chateau-la-louviere.jpg": {
+    "bottle": 9,
+    "domain": "Château La Louvière",
+    "cuvee": null,
+    "appellation": "Pessac-Léognan",
+    "grape": null,
+    "vintage": "2024",
+    "optional": [],
+    "reliable": [
+      "domain",
+      "appellation",
+      "vintage"
+    ],
+    "width": 809,
+    "height": 1337
+  },
+  "group01-pecoulas-lablachere.jpg": {
+    "width": 1600,
+    "height": 588,
+    "labels": [
+      {
+        "bottle": 1,
+        "domain": "Domaine de Pécoulas",
+        "cuvee": null,
+        "appellation": "Coteaux de l'Ardèche",
+        "grape": "Viognier",
+        "vintage": null,
+        "optional": [],
+        "reliable": [
+          "domain",
+          "appellation",
+          "grape"
+        ],
+        "file": "bottle01-pecoulas-viognier.jpg",
+        "box": [
+          0.0196,
+          0.0916,
+          0.3057,
+          0.9147
+        ]
+      },
+      {
+        "bottle": 2,
+        "domain": "Domaine de Pecoulas",
+        "cuvee": null,
+        "appellation": "Coteaux de l'Ardèche",
+        "grape": "Chardonnay",
+        "vintage": null,
+        "optional": [],
+        "reliable": [
+          "domain",
+          "appellation",
+          "grape"
+        ],
+        "file": "bottle02-pecoulas-chardonnay.jpg",
+        "box": [
+          0.3805,
+          0.0533,
+          0.6865,
+          0.9467
+        ]
+      },
+      {
+        "bottle": 3,
+        "domain": "Cave de Lablachère",
+        "cuvee": "Trias Cévenol",
+        "appellation": "Ardèche",
+        "grape": "Viognier",
+        "vintage": null,
+        "optional": [
+          "domain",
+          "cuvee"
+        ],
+        "reliable": [
+          "appellation",
+          "grape"
+        ],
+        "file": "bottle03-lablachere-trias-cevenol.jpg",
+        "box": [
+          0.7457,
+          0.056,
+          0.9974,
+          0.7636
+        ],
+        "optionalReasons": {
+          "cuvee": "Thin, low-contrast script.",
+          "domain": "Small, thin script in the downscaled group image."
+        }
+      }
+    ]
+  },
+  "group02-sieur-darques-javeline-rebmann.jpg": {
+    "width": 1600,
+    "height": 866,
+    "labels": [
+      {
+        "bottle": 4,
+        "domain": "Sieur d'Arques",
+        "cuvee": "Chardo",
+        "appellation": "Pays d'Oc",
+        "grape": "Chardonnay",
+        "vintage": null,
+        "optional": [
+          "domain"
+        ],
+        "reliable": [
+          "cuvee",
+          "appellation",
+          "grape"
+        ],
+        "file": "bottle04-sieur-darques-chardo.jpg",
+        "box": [
+          0.0191,
+          0.0444,
+          0.2931,
+          0.5993
+        ],
+        "optionalReasons": {
+          "domain": "Embossed, low-contrast lettering on the right half."
+        }
+      },
+      {
+        "bottle": 5,
+        "domain": null,
+        "cuvee": "La Javeline",
+        "appellation": "Touraine",
+        "grape": "Sauvignon",
+        "vintage": "2024",
+        "optional": [
+          "cuvee",
+          "vintage"
+        ],
+        "reliable": [
+          "appellation",
+          "grape"
+        ],
+        "file": "bottle05-la-javeline-touraine.jpg",
+        "box": [
+          0.3791,
+          0.0353,
+          0.5704,
+          0.5137
+        ],
+        "optionalReasons": {
+          "cuvee": "Blurred script over a printed drawing.",
+          "vintage": "Blurred; appears to read 2024."
+        }
+      },
+      {
+        "bottle": 6,
+        "domain": "Rebmann",
+        "cuvee": null,
+        "appellation": "Alsace",
+        "grape": "Pinot Gris",
+        "vintage": "2024",
+        "optional": [],
+        "reliable": [
+          "domain",
+          "appellation",
+          "grape",
+          "vintage"
+        ],
+        "file": "bottle06-rebmann-pinot-gris.jpg",
+        "box": [
+          0.6213,
+          0.1065,
+          0.9809,
+          0.9647
+        ]
+      }
+    ]
+  }
+}

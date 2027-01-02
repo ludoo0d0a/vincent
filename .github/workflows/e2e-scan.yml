@@ -1,0 +1,150 @@
+name: E2E label scan (ML Kit)
+
+# Real-photo OCR + LabelScanSession on an Android emulator.
+# Does NOT trigger Play Store release (separate from release-play.yml).
+
+on:
+  pull_request:
+    paths:
+      - 'composeApp/**'
+      - '.github/workflows/e2e-scan.yml'
+      - 'gradle/**'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-scan-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+  WEB_CLIENT_ID: ${{ secrets.WEB_CLIENT_ID }}
+  GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+  AI_PROXY_URL: ${{ secrets.AI_PROXY_URL }}
+  AI_ENABLED: ${{ secrets.AI_ENABLED }}
+  AR_ENABLED: ${{ secrets.AR_ENABLED }}
+  ORIGINS_MAP_ENABLED: ${{ secrets.ORIGINS_MAP_ENABLED }}
+  REFERENCE_CATALOGS_ENABLED: ${{ secrets.REFERENCE_CATALOGS_ENABLED }}
+  CLOUD_SYNC: ${{ secrets.CLOUD_SYNC }}
+  GRAPEMINDS_API_KEY: ${{ secrets.GRAPEMINDS_API_KEY }}
+  GEMMA_MODEL_URL: ${{ secrets.GEMMA_MODEL_URL }}
+  MONETIZATION_ENABLED: ${{ secrets.MONETIZATION_ENABLED }}
+  REVENUECAT_GOOGLE_API_KEY: ${{ secrets.REVENUECAT_GOOGLE_API_KEY }}
+  AFFILIATE_AMAZON_TAG: ${{ secrets.AFFILIATE_AMAZON_TAG }}
+  AFFILIATE_COMPARATOR_PARAMS: ${{ secrets.AFFILIATE_COMPARATOR_PARAMS }}
+
+jobs:
+  e2e-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout geoking-ci
+        uses: actions/checkout@v4
+        with:
+          repository: ludoo0d0a/geoking-ci
+          path: geoking-ci
+
+      - name: Checkout geoking-tools
+        uses: actions/checkout@v4
+        with:
+          repository: ludoo0d0a/geoking-tools
+          path: geoking-tools
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Setup Gradle
+        uses: ./geoking-ci/actions/gk-setup-gradle
+        with:
+          gradle-version: wrapper
+          java-version: '21'
+
+      - name: Write google-services.json (optional on fork PRs)
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "GOOGLE_SERVICES_JSON not set; assemble without Firebase."
+            exit 0
+          fi
+          bash geoking-ci/scripts/write-google-services.sh composeApp/google-services.json
+
+      - name: UTF-8 encoding check
+        run: bash scripts/check-utf8.sh
+
+      - name: AVD cache
+        uses: actions/cache@v4
+        id: avd-cache
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-api30-google-apis-x86_64-v1
+
+      - name: Create AVD snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "Generated AVD snapshot for caching."
+
+      - name: Run label-scan e2e instrumented tests
+        id: e2e
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            set -uo pipefail
+            export GK_TOOLS="${GITHUB_WORKSPACE}/geoking-tools"
+            # Production uses unbundled play-services-mlkit-text-recognition; google_apis
+            # image provides Play Services so ModuleInstall can download the OCR model.
+            # The test harness falls back to bundled Latin OCR only if that download fails
+            # (see e2e-scan-report.json ocrEngineFallbackUsed).
+            set +e
+            # Prefer production unbundled OCR (play-services-mlkit-text-recognition).
+            # Rebuild once with bundled Latin OCR only when warm-up / ModuleInstall fails.
+            ./gradlew :composeApp:connectedDebugAndroidTest \
+              -Pandroid.testInstrumentationRunnerArguments.class=fr.geoking.vincent.ai.e2e.LabelScanE2eTest \
+              --no-daemon --stacktrace
+            test_rc=$?
+            if [[ "$test_rc" -ne 0 ]] && \
+               grep -R -q -E 'Unbundled OCR warm-up|ModuleInstall failed|ModuleInstall timed out|bundledOcr=true' \
+                 composeApp/build/reports/androidTests composeApp/build/outputs/androidTest-results 2>/dev/null; then
+              echo "::warning::Unbundled OCR unavailable on emulator; retrying TEST with -Pvincent.e2e.bundledOcr=true (production dependency unchanged)"
+              ./gradlew :composeApp:connectedDebugAndroidTest \
+                -Pvincent.e2e.bundledOcr=true \
+                -Pandroid.testInstrumentationRunnerArguments.class=fr.geoking.vincent.ai.e2e.LabelScanE2eTest \
+                -Pandroid.testInstrumentationRunnerArguments.bundled_ocr=true \
+                --no-daemon --stacktrace
+              test_rc=$?
+            fi
+            set -e
+            bash scripts/pull-e2e-scan-report.sh || true
+            exit "$test_rc"
+
+      - name: Upload e2e scan report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vincent-e2e-scan-report
+          path: |
+            artifacts/e2e-scan/
+            composeApp/build/outputs/androidTest-results/
+            composeApp/build/reports/androidTests/
+          if-no-files-found: warn

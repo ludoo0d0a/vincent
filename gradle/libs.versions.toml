@@ -26,6 +26,11 @@ securityCrypto = "1.1.0-alpha06"
 osmdroid = "6.1.20"
 revenuecat = "11.11.2"
 camerax = "1.5.2"
+androidx-test-runner = "1.6.2"
+androidx-test-rules = "1.6.1"
+androidx-test-ext-junit = "1.2.1"
+# Bundled Latin OCR — instrumented e2e fallback only when Play Services model cannot download on CI.
+mlkitTextRecognitionBundled = "16.0.1"
 android-compileSdk = "37"
 android-minSdk = "26"
 android-targetSdk = "36"
@@ -77,6 +82,11 @@ androidx-camera-core = { module = "androidx.camera:camera-core", version.ref = "
 androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
 androidx-camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
+androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidx-test-runner" }
+androidx-test-rules = { module = "androidx.test:rules", version.ref = "androidx-test-rules" }
+androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "androidx-test-ext-junit" }
+# Bundled model for e2e tests when unbundled Play Services OCR cannot download on CI emulators.
+google-mlkit-text-recognition-bundled = { module = "com.google.mlkit:text-recognition", version.ref = "mlkitTextRecognitionBundled" }
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }
