@@ -55,8 +55,10 @@ class LabelScanE2eTest {
         try {
             val expectedRoot = loadExpectedRoot()
             val sequencesElement = expectedRoot["sequence"]
+            val rawElement = expectedRoot["raw"]
             for ((fileName, element) in expectedRoot) {
-                if (fileName == "sequence") continue // not an image
+                // Non-image metadata keys — not crop fixtures.
+                if (fileName in NON_IMAGE_KEYS) continue
                 val allow = knownFailures[fileName].orEmpty().toSet()
                 if (element is JsonObject && element.containsKey("labels")) {
                     val group = json.decodeFromJsonElement<ExpectedGroup>(element)
@@ -70,6 +72,30 @@ class LabelScanE2eTest {
                 val sequences = json.decodeFromJsonElement<Map<String, ExpectedSequence>>(sequencesElement)
                 for ((name, seq) in sequences) {
                     sequenceReports += evaluateSequence(name, seq, hardFailures)
+                }
+            }
+            if (rawElement is JsonObject) {
+                for ((rawName, element) in rawElement) {
+                    val allow = knownFailures[rawName].orEmpty().toSet()
+                    if (element is JsonObject && element.containsKey("labels")) {
+                        val group = json.decodeFromJsonElement<ExpectedGroup>(element)
+                        imageReports += evaluateGroup(
+                            fileName = rawName,
+                            group = group,
+                            allow = allow,
+                            hardFailures = hardFailures,
+                            kindOverride = "raw-group",
+                        )
+                    } else {
+                        val label = json.decodeFromJsonElement<ExpectedLabel>(element)
+                        imageReports += evaluateSingle(
+                            fileName = rawName,
+                            expected = label,
+                            allow = allow,
+                            hardFailures = hardFailures,
+                            kindOverride = if (label.negative) "raw-negative" else "raw",
+                        )
+                    }
                 }
             }
         } finally {
@@ -89,11 +115,16 @@ class LabelScanE2eTest {
         expected: ExpectedLabel,
         allow: Set<String>,
         hardFailures: MutableList<String>,
+        kindOverride: String? = null,
     ): ImageReport {
         val jpeg = LabelScanE2eHarness.jpegFromAssets(assetContext, fileName)
         val (ocr, fields) = LabelScanE2eHarness.runSingleLabel(jpeg)
         val notes = mutableListOf<String>()
+        if (fileName.startsWith("raw/")) {
+            notes += "raw full-scene photo (unmasked); small labels — most fields optional"
+        }
         if (expected.negative) notes += "negative fixture (no label fields expected)"
+        if (!expected.notes.isNullOrBlank()) notes += expected.notes
         if (!expected.producer.isNullOrBlank()) {
             if (LabelScanE2eMatcher.producerMistakenAsDomain(expected.producer, fields)) {
                 val key = "producer_as_domain"
@@ -123,7 +154,7 @@ class LabelScanE2eTest {
             extraNotes = notes,
         )
 
-        // Robustness only on the original bottle/group set to keep emulator time bounded.
+        // Robustness only on the original bottle/group crop set to keep emulator time bounded.
         val robustness = if (shouldRunRobustness(fileName)) {
             listOf(
                 "rotate_7deg" to LabelScanE2eHarness.rotateJpeg(jpeg, 7f),
@@ -148,7 +179,7 @@ class LabelScanE2eTest {
 
         return ImageReport(
             image = fileName,
-            kind = when {
+            kind = kindOverride ?: when {
                 expected.negative -> "negative"
                 else -> "single"
             },
@@ -219,11 +250,15 @@ class LabelScanE2eTest {
         group: ExpectedGroup,
         allow: Set<String>,
         hardFailures: MutableList<String>,
+        kindOverride: String? = null,
     ): ImageReport {
         val jpeg = LabelScanE2eHarness.jpegFromAssets(assetContext, fileName)
         val (ocr, session) = LabelScanE2eHarness.runGroup(jpeg)
         val drafts = session.drafts()
         val notes = mutableListOf<String>()
+        if (fileName.startsWith("raw/")) {
+            notes += "raw full-scene group photo (unmasked)"
+        }
         if (drafts.isEmpty()) {
             notes += "GroupPhotoSession produced 0 bottle drafts from BottleGrouper"
         }
@@ -332,7 +367,7 @@ class LabelScanE2eTest {
 
         return ImageReport(
             image = fileName,
-            kind = "group",
+            kind = kindOverride ?: "group",
             baseline = aggregate,
             robustness = robustness,
             groupBottles = bottleReports,
@@ -340,7 +375,8 @@ class LabelScanE2eTest {
     }
 
     private fun shouldRunRobustness(fileName: String): Boolean =
-        fileName.startsWith("bottle") || fileName.startsWith("group")
+        !fileName.startsWith("raw/") &&
+            (fileName.startsWith("bottle") || fileName.startsWith("group"))
 
     private fun toVariantReport(
         variant: String,
@@ -466,24 +502,41 @@ class LabelScanE2eTest {
         if (report.ocrFallbackReason != null) {
             appendLine("- Fallback reason: ${report.ocrFallbackReason}")
         }
+        val cropImages = report.images.filter { !it.image.startsWith("raw/") }
+        val rawImages = report.images.filter { it.image.startsWith("raw/") }
         appendLine(
             "- Summary: required ${report.summary.requiredPassed}/" +
                 "${report.summary.requiredChecks} passed; " +
                 "hard fails ${report.summary.requiredFailedHard}; " +
                 "allowlisted ${report.summary.requiredAllowlisted}; " +
-                "sequences ${report.summary.sequences}",
+                "sequences ${report.summary.sequences}; " +
+                "raw photos ${rawImages.size}",
         )
         appendLine()
-        appendLine("## Per-image required fields")
+        appendLine("## Crop fixtures")
         appendLine()
         appendLine("| Image | Kind | Required pass | Required fail | Allowlisted | Notes |")
         appendLine("|---|---|---:|---:|---:|---|")
-        for (img in report.images) {
+        for (img in cropImages) {
             val notes = img.baseline.notes.joinToString("; ").ifBlank { "—" }
             appendLine(
                 "| `${img.image}` | ${img.kind} | ${img.baseline.requiredPassed} | " +
                     "${img.baseline.requiredFailed} | ${img.baseline.requiredAllowlisted} | $notes |",
             )
+        }
+        if (rawImages.isNotEmpty()) {
+            appendLine()
+            appendLine("## Raw full-scene photos")
+            appendLine()
+            appendLine("| Image | Kind | Required pass | Required fail | Allowlisted | Notes |")
+            appendLine("|---|---|---:|---:|---:|---|")
+            for (img in rawImages) {
+                val notes = img.baseline.notes.joinToString("; ").ifBlank { "—" }
+                appendLine(
+                    "| `${img.image}` | ${img.kind} | ${img.baseline.requiredPassed} | " +
+                        "${img.baseline.requiredFailed} | ${img.baseline.requiredAllowlisted} | $notes |",
+                )
+            }
         }
         if (report.sequences.isNotEmpty()) {
             appendLine()
@@ -565,5 +618,6 @@ class LabelScanE2eTest {
 
     companion object {
         private const val TAG = "LabelScanE2e"
+        private val NON_IMAGE_KEYS = setOf("sequence", "raw")
     }
 }
