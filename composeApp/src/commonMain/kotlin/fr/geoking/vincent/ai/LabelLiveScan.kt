@@ -18,6 +18,12 @@ data class LabelLiveScanResult(
      * still / gallery / "Use this" with unvalidated readings keep them.
      */
     val reviewFields: Set<String> = emptySet(),
+    /** Stable EAN/UPC frozen during the live scan, when one was read. */
+    val ean: String? = null,
+    /** Top bag-of-words / barcode catalog candidates for the user to confirm. */
+    val matchCandidates: List<CatalogMatchCandidate> = emptyList(),
+    /** True when [fields] came from a barcode/catalog hit rather than the line parser. */
+    val matchedFromCatalog: Boolean = false,
 )
 
 /**

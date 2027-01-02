@@ -51,6 +51,8 @@ data class BottleEntity(
     val photoBottleUri: String = "",
     val photoBackUri: String = "",
     val addedAt: Long = 0,
+    /** Canonical retail barcode (EAN-13 / EAN-8 / UPC) when known. */
+    val ean: String = "",
 )
 
 private const val SEP = "" // unit separator — won't appear in labels
@@ -91,6 +93,7 @@ fun BottleEntity.toBottle(): Bottle = Bottle(
     photoLabel = imageUri.takeIf { it.isNotBlank() },
     photoBack = photoBackUri.takeIf { it.isNotBlank() },
     addedAt = addedAt,
+    ean = ean,
 )
 
 fun Bottle.toEntity(): BottleEntity = BottleEntity(
@@ -129,6 +132,7 @@ fun Bottle.toEntity(): BottleEntity = BottleEntity(
     photoBottleUri = photoBottle.orEmpty(),
     photoBackUri = photoBack.orEmpty(),
     addedAt = addedAt,
+    ean = ean,
 )
 
 /** FlavorProfile ↔ a compact "s,a,t,al,b,f" string (empty when absent). */

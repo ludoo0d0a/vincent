@@ -113,6 +113,7 @@ import vincent.composeapp.generated.resources.add_live_model_pending
 import vincent.composeapp.generated.resources.add_live_progress_appellation
 import vincent.composeapp.generated.resources.add_live_progress_cuvee
 import vincent.composeapp.generated.resources.add_live_progress_domain
+import vincent.composeapp.generated.resources.add_live_progress_ean
 import vincent.composeapp.generated.resources.add_live_progress_grape
 import vincent.composeapp.generated.resources.add_live_progress_vintage
 import vincent.composeapp.generated.resources.add_live_status_searching
@@ -195,6 +196,10 @@ actual fun LabelLiveScanScreen(
         }
     }
 
+    DisposableEffect(Unit) {
+        onDispose { LiveBarcodeScan.close() }
+    }
+
     fun stopLiveAnalysis() {
         liveEnabled.set(false)
     }
@@ -221,13 +226,30 @@ actual fun LabelLiveScanScreen(
                 Triple(p, session.merged, session.bestFrameJpeg to p.reviewFields.ifEmpty { session.reviewFields() })
             }
             val p = snapshot.first
+            val ean = p.ean ?: session.stableEan
+            val identity = withContext(Dispatchers.Default) {
+                ScanIdentityMatcher.match(
+                    ocrText = snapshot.second.fullText,
+                    ean = ean,
+                    index = WineCatalog.indexFromCellar(),
+                    parserFallback = p.fields,
+                )
+            }
+            val fields = when {
+                identity.matchedByBarcode && identity.candidates.isNotEmpty() ->
+                    ScanIdentityMatcher.fieldsFromEntry(identity.candidates.first().entry)
+                else -> p.fields
+            }
             onResultState(
                 LabelLiveScanResult(
                     ocr = snapshot.second,
-                    fields = p.fields,
+                    fields = fields,
                     bestJpeg = snapshot.third.first,
                     usedFallback = usedFallback,
-                    reviewFields = snapshot.third.second,
+                    reviewFields = if (identity.matchedByBarcode) emptySet() else snapshot.third.second,
+                    ean = identity.ean ?: ean,
+                    matchCandidates = identity.candidates,
+                    matchedFromCatalog = identity.matchedByBarcode,
                 ),
             )
         }
@@ -710,6 +732,7 @@ actual fun LabelLiveScanScreen(
         val vintageLabel = stringResource(Res.string.add_live_progress_vintage)
         val cuveeLabel = stringResource(Res.string.add_live_progress_cuvee)
         val grapeLabel = stringResource(Res.string.add_live_progress_grape)
+        val eanLabel = stringResource(Res.string.add_live_progress_ean)
 
         Column(
             Modifier
@@ -745,7 +768,7 @@ actual fun LabelLiveScanScreen(
                 grapeLabel to progress.grape,
             ).filter { it.second.hasValue }
 
-            if (topRows.isNotEmpty()) {
+            if (topRows.isNotEmpty() || !progress.ean.isNullOrBlank()) {
                 Spacer(Modifier.height(6.dp))
                 Column(
                     Modifier
@@ -758,6 +781,18 @@ actual fun LabelLiveScanScreen(
                         TopFieldLine(
                             label = label,
                             reading = reading,
+                            searchingCd = searchingCd,
+                            confirmCd = confirmCd,
+                            validatedCd = validatedCd,
+                        )
+                    }
+                    progress.ean?.takeIf { it.isNotBlank() }?.let { code ->
+                        TopFieldLine(
+                            label = eanLabel,
+                            reading = FieldReading(
+                                status = FieldReadingStatus.VALIDATED,
+                                value = code,
+                            ),
                             searchingCd = searchingCd,
                             confirmCd = confirmCd,
                             validatedCd = validatedCd,
@@ -1242,6 +1277,11 @@ private fun analyzeFrame(
                     if (uprightBitmap != null) {
                         ocrInputW = uprightBitmap.width
                         ocrInputH = uprightBitmap.height
+                        // Offline bundled barcode pass (EAN/UPC) before OCR recycle.
+                        if (session.stableEan == null) {
+                            val rawEan = LiveBarcodeScan.scanBitmap(uprightBitmap)
+                            session.acceptBarcode(rawEan)
+                        }
                         MlKitLabelOcr.recognizeBitmap(uprightBitmap)
                     } else {
                         OcrResult("")

@@ -118,6 +118,8 @@ data class Bottle(
     val photoLabel: String? = null,
     val photoBack: String? = null,
     val addedAt: Long = 0,
+    /** Canonical retail barcode (EAN-13 / EAN-8 / UPC) when known — enables instant re-scan match. */
+    val ean: String = "",
 )
 
 fun Bottle.photo(kind: BottlePhotoKind): String? = when (kind) {

@@ -406,6 +406,7 @@ private fun fr.geoking.vincent.db.BottleEntity.toCloudMap(updatedAt: Long): Map<
     "maturity" to maturity,
     "source" to source,
     "addedLabel" to addedLabel,
+    "ean" to ean,
     FIELD_UPDATED_AT to updatedAt,
 )
 
@@ -489,6 +490,7 @@ private fun DocumentSnapshot.toCloudBottle(): CloudDoc<Bottle>? {
         maturity = getString("maturity").orEmpty(),
         source = getString("source").orEmpty(),
         addedLabel = getString("addedLabel").orEmpty(),
+        ean = getString("ean").orEmpty(),
     )
     return CloudDoc(entity.toBottle(), updatedAt)
 }

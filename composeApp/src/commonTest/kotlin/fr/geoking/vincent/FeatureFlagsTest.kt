@@ -3,6 +3,7 @@ package fr.geoking.vincent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * Feature flag defaults: AI, AR, and reference catalogues stay off unless
@@ -15,6 +16,7 @@ class FeatureFlagsTest {
         assertFalse(FeatureFlags.AI_ENABLED, "AI_ENABLED should default to false for V1")
         assertFalse(FeatureFlags.AR_ENABLED, "AR_ENABLED should default to false for V1")
         assertFalse(FeatureFlags.REFERENCE_CATALOGS_ENABLED, "REFERENCE_CATALOGS_ENABLED should default to false for V1")
+        assertTrue(FeatureFlags.LIVE_SCAN_OFF_LOOKUP, "OFF lookup during live scan is optional and on by default")
         assertEquals(
             originsMapExpectedFromEnv(),
             FeatureFlags.ORIGINS_MAP_ENABLED,

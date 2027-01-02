@@ -433,6 +433,10 @@
     <string name="add_live_progress_vintage">Millésime</string>
     <string name="add_live_progress_cuvee">Cuvée</string>
     <string name="add_live_progress_grape">Cépage</string>
+    <string name="add_live_progress_ean">Code-barres</string>
+    <string name="add_scan_match_candidates">Correspondances possibles</string>
+    <string name="add_scan_match_pick">Utiliser cette fiche</string>
+    <string name="add_scan_match_score">Score %1$s</string>
     <string name="add_live_status_searching">Recherche…</string>
     <string name="add_live_status_to_confirm">À confirmer</string>
     <string name="add_live_status_validated">Validé</string>

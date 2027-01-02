@@ -239,23 +239,50 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
                 val info = WineDataSource.byBarcode(code)
                 busy = false
                 val placement = preservePlacementAfterScan(previous = currentPlacementSeed())
-                manualSeed = if (info != null) {
-                    scanMsg = if (info.imageUrl != null) ScanMessage.OffSuccessPhoto else ScanMessage.OffSuccess
-                    ManualSeed(
-                        domain = info.brand.ifBlank { info.name },
-                        appellation = if (info.brand.isNotBlank()) info.name else "",
-                        spot = placement.spot,
-                        placeRack = placement.placeRack,
-                        placeCell = placement.placeCell,
-                        imageUrl = info.imageUrl,
-                    )
-                } else {
-                    scanMsg = ScanMessage.NotFound(code)
-                    ManualSeed(
-                        spot = placement.spot,
-                        placeRack = placement.placeRack,
-                        placeCell = placement.placeCell,
-                    )
+                val normalizedEan = fr.geoking.vincent.ai.EanCodes.normalize(code).orEmpty()
+                // Prefer an existing cellar bottle with this EAN for instant re-scan.
+                val cellarHit = normalizedEan.takeIf { it.isNotBlank() }?.let { ean ->
+                    Cellar.bottles.firstOrNull { fr.geoking.vincent.ai.EanCodes.normalize(it.ean) == ean }
+                }
+                manualSeed = when {
+                    cellarHit != null -> {
+                        scanMsg = ScanMessage.OffSuccess
+                        ManualSeed(
+                            domain = cellarHit.domain,
+                            appellation = cellarHit.appellation,
+                            cuvee = cellarHit.cuvee,
+                            color = cellarHit.color,
+                            category = cellarHit.category,
+                            vintage = cellarHit.vintage.takeUnless { it == "NM" }.orEmpty(),
+                            grapes = cellarHit.grapes,
+                            spot = placement.spot,
+                            placeRack = placement.placeRack,
+                            placeCell = placement.placeCell,
+                            photos = BottlePhotoKind.entries.associateWith { cellarHit.photo(it) },
+                            ean = cellarHit.ean.ifBlank { normalizedEan },
+                        )
+                    }
+                    info != null -> {
+                        scanMsg = if (info.imageUrl != null) ScanMessage.OffSuccessPhoto else ScanMessage.OffSuccess
+                        ManualSeed(
+                            domain = info.brand.ifBlank { info.name },
+                            appellation = if (info.brand.isNotBlank()) info.name else "",
+                            spot = placement.spot,
+                            placeRack = placement.placeRack,
+                            placeCell = placement.placeCell,
+                            imageUrl = info.imageUrl,
+                            ean = normalizedEan,
+                        )
+                    }
+                    else -> {
+                        scanMsg = ScanMessage.NotFound(code)
+                        ManualSeed(
+                            spot = placement.spot,
+                            placeRack = placement.placeRack,
+                            placeCell = placement.placeCell,
+                            ean = normalizedEan,
+                        )
+                    }
                 }
                 mode = AddMode.MANUAL
             }
@@ -328,8 +355,26 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
             cuveeAlternatives = fields?.cuvee?.alternatives.orEmpty(),
             colorDeduced = fields?.colorHint?.deduced == true,
             ocrEmptyMessage = emptyOcr,
+            ean = b.ean,
         )
         mode = AddMode.MANUAL
+    }
+
+    fun matchCandidatesToSuggestions(
+        candidates: List<fr.geoking.vincent.ai.CatalogMatchCandidate>,
+    ): List<WineSuggestion> = candidates.map { c ->
+        val e = c.entry
+        WineSuggestion(
+            domain = e.domain,
+            appellation = e.appellation,
+            vintage = e.vintage.takeUnless { it.equals("NM", true) }.orEmpty(),
+            bottle = Cellar.bottles.firstOrNull { it.id == e.id },
+            source = when (e.source) {
+                "cellar" -> "Cave"
+                else -> "Catalogue"
+            },
+            grape = e.grapes.firstOrNull(),
+        )
     }
     // Label / back capture: OCR + local parse first; no automatic price estimate.
     val startCapture = rememberPhotoCapture { bytes ->
@@ -444,9 +489,11 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
             if (!aiEnabled) {
                 pendingFrontOcr = result.ocr.fullText
                 pendingFrontFields = fields
-                catalogueSuggestions = emptyList()
+                catalogueSuggestions = matchCandidatesToSuggestions(result.matchCandidates)
                 labelFields = fields
-                val emptyOcr = !fields.hasAnySignal && result.ocr.fullText.isBlank()
+                val emptyOcr = !fields.hasAnySignal && result.ocr.fullText.isBlank() &&
+                    result.matchCandidates.isEmpty()
+                val ean = result.ean.orEmpty()
                 aiBottle = Bottle(
                     id = bottleId,
                     domain = fields.domain.value,
@@ -469,6 +516,7 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
                     alcoholLevel = fields.alcohol,
                     source = AddSource.SCAN,
                     photoLabel = capturedLabelUri,
+                    ean = ean,
                 )
                 aiPrice = null
                 aiError = null
@@ -479,6 +527,25 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
                     emptyOcr = emptyOcr,
                     reviewFieldsOverride = result.reviewFields.ifEmpty { null },
                 )
+                // Optional Open Food Facts by EAN — never blocks the form.
+                if (ean.isNotBlank() &&
+                    !result.matchedFromCatalog &&
+                    FeatureFlags.LIVE_SCAN_OFF_LOOKUP
+                ) {
+                    scope.launch {
+                        val info = runCatching { WineDataSource.byBarcode(ean) }.getOrNull() ?: return@launch
+                        val extra = WineSuggestion(
+                            domain = info.brand.ifBlank { info.name },
+                            appellation = if (info.brand.isNotBlank()) info.name else info.region.orEmpty(),
+                            vintage = info.vintage.orEmpty(),
+                            source = info.source ?: "Open Food Facts",
+                            grape = info.grape,
+                            region = info.region,
+                        )
+                        catalogueSuggestions =
+                            (listOf(extra) + catalogueSuggestions).distinctBy { it.domain to it.appellation to it.vintage }
+                    }
+                }
                 return@launch
             }
             // Prefer offline merge+parse already computed; fromText only for catalogue suggestions.
@@ -487,6 +554,7 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
             } else {
                 fr.geoking.vincent.ai.RecognizeOutcome(labelFields = fields, ocr = result.ocr, rawText = result.ocr.fullText)
             }
+            val ean = result.ean.orEmpty()
             val outcome = fromText.copy(
                 labelFields = fields,
                 ocr = result.ocr,
@@ -502,17 +570,20 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
                     alcoholLevel = if (fields.alcohol > 0) fields.alcohol else (fromText.bottle?.alcoholLevel ?: 0.0),
                     source = AddSource.SCAN,
                     photoLabel = capturedLabelUri,
+                    ean = ean,
                 ),
             )
             pendingFrontOcr = outcome.rawText
             pendingFrontFields = outcome.labelFields
-            catalogueSuggestions = productSuggestions(outcome)
+            catalogueSuggestions = matchCandidatesToSuggestions(result.matchCandidates)
+                .ifEmpty { productSuggestions(outcome) }
             labelFields = outcome.labelFields
             val emptyOcr = outcome.bottle == null && outcome.rawText.isNullOrBlank() && !fields.hasAnySignal
             aiBottle = outcome.bottle?.copy(
                 id = bottleId,
                 photoLabel = capturedLabelUri ?: outcome.bottle?.photoLabel,
                 source = AddSource.SCAN,
+                ean = ean.ifBlank { outcome.bottle?.ean.orEmpty() },
             ) ?: if (emptyOcr || fields.hasAnySignal || outcome.error != null) {
                 Bottle(
                     id = bottleId,
@@ -534,6 +605,7 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
                     alcoholLevel = fields.alcohol,
                     source = AddSource.SCAN,
                     photoLabel = capturedLabelUri,
+                    ean = ean,
                 )
             } else null
             aiPrice = null
@@ -645,6 +717,11 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
     val onPickCatalogue: (WineSuggestion) -> Unit = { s ->
         if (s.bottle != null) {
             cellarPick = s
+            // Preserve / adopt the cellar bottle's EAN when confirming a match.
+            s.bottle.ean.takeIf { it.isNotBlank() }?.let { code ->
+                aiBottle = (aiBottle ?: s.bottle).copy(ean = code)
+                manualSeed = manualSeed?.copy(ean = code) ?: ManualSeed(ean = code)
+            }
         } else {
             scope.launch {
                 val base = aiBottle
@@ -655,6 +732,7 @@ fun AddScreen(onClose: () -> Unit, initialPlacement: RackPlacement? = null, edit
                         vintage = s.vintage.ifBlank { base.vintage },
                         grapes = s.grape?.let { listOf(it) }?.takeIf { base.grapes.isEmpty() } ?: base.grapes,
                         provenance = s.region?.takeIf { base.provenance.isBlank() || base.provenance == "—" } ?: base.provenance,
+                        ean = s.bottle?.ean?.takeIf { it.isNotBlank() } ?: base.ean,
                     )
                 } else {
                     null
@@ -1109,6 +1187,8 @@ private data class ManualSeed(
     val cuveeAlternatives: List<String> = emptyList(),
     val colorDeduced: Boolean = false,
     val ocrEmptyMessage: Boolean = false,
+    /** Retail barcode frozen during scan / barcode lookup — saved on the bottle. */
+    val ean: String = "",
 )
 
 /** Manual entry — search cellar + form; emits a Bottle (or null while the name is empty). */
@@ -1147,6 +1227,7 @@ private fun ManualPane(
     var cuveeAlts by remember { mutableStateOf<List<String>>(emptyList()) }
     var colorDeduced by remember { mutableStateOf(false) }
     var ocrEmpty by remember { mutableStateOf(false) }
+    var ean by remember { mutableStateOf("") }
     // Track which fields the user already edited so back-label merges don't fight them.
     var userTouched by remember { mutableStateOf<Set<String>>(emptySet()) }
     // Rich detail (drink window, tasting notes, pairings) fetched when a catalogue suggestion is picked.
@@ -1181,6 +1262,7 @@ private fun ManualPane(
             agingPotential = if (b.agingPotential > 0) b.agingPotential.toString() else ""
             alcohol = if (b.alcoholLevel > 0.0) b.alcoholLevel.toString() else ""
             sugar = b.sugarLevel
+            if (b.ean.isNotBlank()) ean = b.ean
         }
         // Catalogue pick: pull drink window + tasting notes in the background (best-effort).
         val extId = s.externalId
@@ -1229,6 +1311,7 @@ private fun ManualPane(
             cuveeAlts = it.cuveeAlternatives
             colorDeduced = it.colorDeduced
             ocrEmpty = it.ocrEmptyMessage
+            if (it.ean.isNotBlank()) ean = it.ean
             photos = mergeManualPhotos(photos, it.photos, it.imageUrl)
             if (it.spot.isNotBlank()) spot = it.spot
             if (it.placeRack != null && it.placeCell != null) {
@@ -1266,7 +1349,7 @@ private fun ManualPane(
         }
     }
 
-    LaunchedEffect(domain, appellation, cuvee, color, category, vintage, price, agingPotential, alcohol, sugar, grapes, qty, spot, placeRack, placeCell, photos, enrichment, defaultDomain, todayLabel, justNowLabel, categoryFallback) {
+    LaunchedEffect(domain, appellation, cuvee, color, category, vintage, price, agingPotential, alcohol, sugar, grapes, qty, spot, placeRack, placeCell, photos, enrichment, ean, defaultDomain, todayLabel, justNowLabel, categoryFallback) {
         val placement = placeRack?.let { r -> placeCell?.let { c -> r to c } }
         // grapeminds enrichment: resolve drink window (API may return offsets or absolute years).
         val vintageYear = vintage.trim().toIntOrNull()
@@ -1307,6 +1390,7 @@ private fun ManualPane(
                 photoBottle = photos[BottlePhotoKind.BOTTLE],
                 photoLabel = photos[BottlePhotoKind.LABEL],
                 photoBack = photos[BottlePhotoKind.BACK],
+                ean = ean,
             ),
             placement,
         )
