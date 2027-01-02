@@ -120,6 +120,8 @@ data class SequenceReport(
     val requiredAllowlisted: Int,
     val found: Map<String, String?>,
     val fieldClassification: Map<String, String> = emptyMap(),
+    /** Distinct merged OCR lines across sequence frames (for ML Kit score packs). */
+    val rawOcrLines: List<String> = emptyList(),
     val catalogTopId: String? = null,
     val catalogTopScore: Float? = null,
     val catalogExpectedId: String? = null,

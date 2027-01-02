@@ -109,28 +109,9 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: |
-            set -uo pipefail
-            export GK_TOOLS="${GITHUB_WORKSPACE}/geoking-tools"
-            # Production androidMain stays on play-services-mlkit-text-recognition (unbundled).
-            # On API 30 google_apis emulators, ModuleInstall.API is unavailable
-            # (ConnectionResult API_UNAVAILABLE), so the unbundled OCR model cannot download.
-            # This TEST job therefore builds with -Pvincent.e2e.bundledOcr=true (bundled Latin
-            # model) so ML Kit still runs on-device. Same LabelOcr / parser path; only the
-            # shipped model packaging differs for CI.
-            echo "::notice::E2E uses bundled ML Kit OCR on emulator (ModuleInstall unavailable); production dependency unchanged"
-            set +e
-            ./gradlew :composeApp:connectedDebugAndroidTest -Pvincent.e2e.bundledOcr=true -Pandroid.testInstrumentationRunnerArguments.class=fr.geoking.vincent.ai.e2e.LabelScanE2eTest -Pandroid.testInstrumentationRunnerArguments.bundled_ocr=true --no-daemon --stacktrace
-            test_rc=$?
-            set -e
-            bash scripts/pull-e2e-scan-report.sh || true
-            mkdir -p artifacts/e2e-scan
-            extra="$(find composeApp/build/outputs/connected_android_test_additional_output -name 'e2e-scan-report.json' 2>/dev/null | head -1 || true)"
-            if [[ -n "$extra" ]]; then
-              cp -f "$(dirname "$extra")"/e2e-scan-report.* artifacts/e2e-scan/ || true
-              echo "Copied AGP additional test output from $(dirname "$extra")"
-            fi
-            exit "$test_rc"
+          # One bash process: emulator-runner invokes each YAML line as its own `sh -c`,
+          # so inline `set +e` never covers Gradle and the report pull was skipped on failure.
+          script: bash scripts/run-e2e-scan-ci.sh
 
       - name: Upload e2e scan report
         if: always()

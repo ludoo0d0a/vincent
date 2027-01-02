@@ -256,6 +256,11 @@ class LabelScanE2eTest {
             notes += "allowlisted catalog_top1"
         }
 
+        val mergedOcrLines = frameOcrTexts
+            .flatMap { it.lines() }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
         return SequenceReport(
             name = name,
             frames = seq.images,
@@ -266,6 +271,7 @@ class LabelScanE2eTest {
             requiredAllowlisted = checks.count { it.allowlisted },
             found = LabelScanE2eMatcher.foundMap(fields),
             fieldClassification = LabelScanE2eMatcher.fieldClassification(fields),
+            rawOcrLines = mergedOcrLines,
             catalogTopId = top?.entry?.id,
             catalogTopScore = top?.score,
             catalogExpectedId = expectedCatalogId,
@@ -573,7 +579,7 @@ class LabelScanE2eTest {
             File(ext, "e2e-scan-report.md").writeText(mdText)
             Log.i(TAG, "Wrote e2e reports to ${ext.absolutePath}")
         }
-        // AGP copies this directory off the device after the run (survives uninstall).
+        // Device path passed via testInstrumentationRunnerArguments (pulled by CI script).
         runCatching {
             val extra = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
             if (!extra.isNullOrBlank()) {
@@ -595,7 +601,29 @@ class LabelScanE2eTest {
         }.onFailure {
             Log.w(TAG, "Could not mirror e2e reports to /sdcard/Download: ${it.message}")
         }
+        // Logcat mirror so CI can recover the report even when adb pull misses.
+        dumpReportToLogcat(jsonText)
         Log.i(TAG, "Wrote e2e reports to ${internal.absolutePath}")
+    }
+
+    private fun dumpReportToLogcat(jsonText: String) {
+        val marker = "E2E_SCAN_REPORT_B64"
+        val encoded = android.util.Base64.encodeToString(
+            jsonText.toByteArray(Charsets.UTF_8),
+            android.util.Base64.NO_WRAP,
+        )
+        val chunk = 3000
+        val total = (encoded.length + chunk - 1) / chunk
+        Log.i(TAG, "$marker BEGIN chunks=$total bytes=${jsonText.length}")
+        var i = 0
+        var part = 0
+        while (i < encoded.length) {
+            val end = minOf(i + chunk, encoded.length)
+            Log.i(TAG, "$marker $part/$total ${encoded.substring(i, end)}")
+            i = end
+            part++
+        }
+        Log.i(TAG, "$marker END chunks=$total")
     }
 
     private fun renderMarkdown(report: E2eScanReport): String = buildString {
