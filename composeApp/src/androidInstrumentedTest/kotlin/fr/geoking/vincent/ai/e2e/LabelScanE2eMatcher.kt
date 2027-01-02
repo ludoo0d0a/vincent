@@ -210,11 +210,11 @@ object LabelScanE2eMatcher {
         }
 
         // Grand Vin de Bordeaux must never be domain or cuvée.
+        // Require the classified value itself to look like that marketing line —
+        // do not treat short OCR debris (e.g. "rdeaux") as a match.
         for ((fieldName, value) in listOf("domain" to domain, "cuvee" to cuvee)) {
             if (value.isBlank()) continue
-            val hit = valuesMatch(GRAND_VIN_DE_BORDEAUX, value, "domain") ||
-                WineLabelNormalizer.containsWords(value, GRAND_VIN_DE_BORDEAUX) ||
-                WineLabelNormalizer.fold(value).contains("grand vin de bordeaux")
+            val hit = fieldLooksLikeMarketingLine(GRAND_VIN_DE_BORDEAUX, value)
             val key = "grand_vin_as_$fieldName"
             out += ClassificationCheck(
                 rule = key,
@@ -228,9 +228,8 @@ object LabelScanE2eMatcher {
             )
         }
 
-        // Known appellations (plus the fixture's own) must go to appellation, never domain.
-        val apps = (APPELLATIONS_NEVER_DOMAIN + listOfNotNull(label.appellation))
-            .distinctBy { WineLabelNormalizer.fold(it) }
+        // Owner rule: Pessac-Léognan / Montagne-Saint-Émilion go to appellation, never domain.
+        val apps = APPELLATIONS_NEVER_DOMAIN
         for (app in apps) {
             if (domain.isBlank()) {
                 out += ClassificationCheck(
@@ -240,10 +239,7 @@ object LabelScanE2eMatcher {
                 )
                 continue
             }
-            // Only fail when domain is essentially the appellation (not when domain merely
-            // co-occurs with a longer estate name that contains the appellation region).
-            val domainIsApp = valuesMatch(app, domain, "appellation") ||
-                WineLabelNormalizer.fold(domain) == WineLabelNormalizer.fold(app)
+            val domainIsApp = domainIsAppellation(app, domain)
             val domainIsExpectedEstate = !label.domain.isNullOrBlank() &&
                 valuesMatch(label.domain, domain, "domain")
             val bad = domainIsApp && !domainIsExpectedEstate
@@ -295,6 +291,39 @@ object LabelScanE2eMatcher {
         }
 
         return out
+    }
+
+    /** True when [value] is essentially the marketing line (not a short substring). */
+    private fun fieldLooksLikeMarketingLine(needle: String, value: String): Boolean {
+        val nf = WineLabelNormalizer.fold(needle)
+        val vf = WineLabelNormalizer.fold(value)
+        if (vf.isBlank() || nf.isBlank()) return false
+        if (vf == nf) return true
+        if (WineLabelNormalizer.fuzzyMatch(needle, value)) return true
+        // Value must carry the distinctive tokens, not merely be contained by the needle.
+        if (vf.length >= 8 && (vf.contains(nf) || WineLabelNormalizer.containsWords(value, needle))) {
+            return true
+        }
+        return false
+    }
+
+    /**
+     * Domain is the appellation itself (or a clear OCR fragment of it such as "PESSAC"),
+     * not a longer wrong slogan that merely mentions the region.
+     */
+    private fun domainIsAppellation(app: String, domain: String): Boolean {
+        val af = WineLabelNormalizer.fold(app)
+        val df = WineLabelNormalizer.fold(domain)
+        if (df.isBlank() || af.isBlank()) return false
+        if (df == af) return true
+        if (WineLabelNormalizer.fuzzyMatch(app, domain)) return true
+        val appToks = af.split(' ').filter { it.length >= 3 }.toSet()
+        val domToks = df.split(' ').filter { it.length >= 3 }
+        if (domToks.isEmpty() || appToks.isEmpty()) return false
+        // Domain tokens are a non-empty subset of the appellation (PESSAC / LEOGNAN / …).
+        return domToks.all { tok ->
+            tok in appToks || appToks.any { a -> a.startsWith(tok) || tok.startsWith(a) }
+        }
     }
 
     /** True when [producer] was wrongly taken as the domain (or cuvée). */

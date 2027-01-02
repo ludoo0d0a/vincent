@@ -198,6 +198,20 @@ object LabelScanE2eHarness {
         val src = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return null
         return try {
             LiveBarcodeScan.scanBitmap(src, timeoutMs = timeoutMs)
+                ?: run {
+                    // Still photos: retry a 2× upscale so thin EAN bars survive crop resize.
+                    val scaled = Bitmap.createScaledBitmap(
+                        src,
+                        (src.width * 2).coerceAtMost(3200),
+                        (src.height * 2).coerceAtMost(3200),
+                        true,
+                    )
+                    try {
+                        LiveBarcodeScan.scanBitmap(scaled, timeoutMs = timeoutMs)
+                    } finally {
+                        if (scaled !== src) scaled.recycle()
+                    }
+                }
         } finally {
             src.recycle()
         }

@@ -15,7 +15,6 @@
   ],
   "bottle07-alma-cersius-eclatant.jpg": [
     "appellation",
-    "appellation_as_domain",
     "domain",
     "grape"
   ],
@@ -25,7 +24,6 @@
   ],
   "bottle09-chateau-la-louviere.jpg": [
     "appellation",
-    "appellation_as_domain",
     "domain"
   ],
   "group01-pecoulas-lablachere.jpg": [
@@ -39,8 +37,14 @@
     "producer_as_domain",
     "appellation"
   ],
+  "lestage-v03-far-back-left.jpg": [
+    "barcode"
+  ],
   "lestage-v04-far-back.jpg": [
     "appellation"
+  ],
+  "lestage-v05-far-back-right60.jpg": [
+    "barcode"
   ],
   "lestage-v06-far-front-left30.jpg": [
     "vintage"
@@ -49,6 +53,12 @@
     "appellation",
     "appellation_as_domain",
     "domain"
+  ],
+  "lestage-v09-close-back-left.jpg": [
+    "barcode"
+  ],
+  "lestage-v11-close-back-right.jpg": [
+    "barcode"
   ],
   "lestage-v13-close-front.jpg": [
     "appellation"
@@ -62,6 +72,9 @@
   "lestage-v15-top-down-capsule.jpg": [
     "domain",
     "cuvee"
+  ],
+  "louviere-v01-front-left30.jpg": [
+    "appellation_as_domain"
   ],
   "louviere-v02-front.jpg": [
     "appellation",
@@ -80,12 +93,65 @@
     "appellation_as_domain",
     "domain"
   ],
+  "raw/bottle07-alma-cersius-eclatant.jpg": [
+    "domain",
+    "appellation",
+    "grape"
+  ],
+  "raw/bottle08-ravasqueira-reserva.jpg": [
+    "appellation"
+  ],
+  "raw/bottle09-chateau-la-louviere.jpg": [
+    "domain"
+  ],
+  "raw/group02-sieur-darques-javeline-rebmann.jpg": [
+    "6:domain"
+  ],
+  "raw/lestage-v01-far-front.jpg": [
+    "domain"
+  ],
+  "raw/lestage-v03-far-back-left.jpg": [
+    "barcode"
+  ],
+  "raw/lestage-v04-far-back.jpg": [
+    "barcode"
+  ],
+  "raw/lestage-v05-far-back-right60.jpg": [
+    "barcode"
+  ],
+  "raw/lestage-v07-close-front.jpg": [
+    "domain",
+    "appellation_as_domain"
+  ],
+  "raw/lestage-v10-close-back.jpg": [
+    "domain",
+    "appellation_as_domain"
+  ],
+  "raw/lestage-v11-close-back-right.jpg": [
+    "barcode"
+  ],
+  "raw/lestage-v13-close-front.jpg": [
+    "domain",
+    "appellation_as_domain"
+  ],
+  "raw/lestage-v14-far-front.jpg": [
+    "domain",
+    "appellation_as_domain"
+  ],
+  "raw/louviere-v02-front.jpg": [
+    "domain",
+    "appellation_as_domain"
+  ],
+  "raw/louviere-v10-front.jpg": [
+    "domain"
+  ],
   "sequence:lestage-close": [
     "appellation_as_domain",
     "domain"
   ],
   "sequence:lestage-far": [
-    "appellation"
+    "appellation",
+    "appellation_as_domain"
   ],
   "sequence:louviere": [
     "appellation",

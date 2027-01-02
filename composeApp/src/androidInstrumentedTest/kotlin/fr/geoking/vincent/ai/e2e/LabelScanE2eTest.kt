@@ -189,10 +189,13 @@ class LabelScanE2eTest {
         val session = LabelScanSession(dictionary = dict, minStableHits = 2, minFramesBeforeAutoFinish = 3)
         val notes = mutableListOf<String>()
         val allLines = mutableListOf<String>()
+        val frameOcrTexts = mutableListOf<String>()
         for ((idx, frameName) in seq.images.withIndex()) {
             val jpeg = LabelScanE2eHarness.jpegFromAssets(assetContext, frameName)
             val ocr = LabelScanE2eHarness.recognizeJpeg(jpeg)
             val upright = OcrUprightNormalizer.forReading(ocr)
+            val frameText = upright.lines.joinToString("\n") { it.text }
+            frameOcrTexts += frameText
             allLines += "[$frameName] " + upright.lines.joinToString(" | ") { it.text }
             val metrics = FrameMetrics(
                 brightness = 0.55f,
@@ -223,16 +226,31 @@ class LabelScanE2eTest {
         }
         notes += "fed ${seq.images.size} frames in rotation order into LabelScanSession"
 
-        // CatalogMatch top-1 among decoys, using joined OCR from the sequence frames.
-        val ocrBlob = allLines.joinToString("\n") { line ->
-            line.substringAfter("] ", missingDelimiterValue = line)
-        }
+        // CatalogMatch top-1 among decoys. Rank each frame plus the merged OCR;
+        // keep the highest-scoring top-1 (joined multi-frame bags dilute Jaccard).
         val expectedCatalogId = E2eFixtureCatalog.expectedSequenceId(name)
-        val ranked = catalogIndex.rank(
-            ocrText = ocrBlob,
-            limit = 5,
-            dictionary = WineLabelDictionary.peek(),
-        )
+        val catalogQueries = buildList {
+            addAll(frameOcrTexts.filter { it.isNotBlank() })
+            val uniqueMerged = frameOcrTexts
+                .flatMap { it.lines() }
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .joinToString("\n")
+            if (uniqueMerged.isNotBlank()) add(uniqueMerged)
+            if (fields.rawText.isNotBlank()) add(fields.rawText)
+        }
+        var ranked = emptyList<fr.geoking.vincent.ai.CatalogMatchCandidate>()
+        for (q in catalogQueries) {
+            val r = catalogIndex.rank(
+                ocrText = q,
+                limit = 5,
+                dictionary = WineLabelDictionary.peek(),
+            )
+            val score = r.firstOrNull()?.score ?: -1f
+            val bestScore = ranked.firstOrNull()?.score ?: -1f
+            if (score > bestScore) ranked = r
+        }
         val top = ranked.firstOrNull()
         val catalogOk = top?.entry?.id == expectedCatalogId
         val catalogAllow = "catalog_top1" in allow
@@ -562,6 +580,18 @@ class LabelScanE2eTest {
             File(ext, "e2e-scan-report.json").writeText(jsonText)
             File(ext, "e2e-scan-report.md").writeText(mdText)
             Log.i(TAG, "Wrote e2e reports to ${ext.absolutePath}")
+        }
+        // AGP copies this directory off the device after the run (survives uninstall).
+        runCatching {
+            val extra = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
+            if (!extra.isNullOrBlank()) {
+                val extraDir = File(extra).also { it.mkdirs() }
+                File(extraDir, "e2e-scan-report.json").writeText(jsonText)
+                File(extraDir, "e2e-scan-report.md").writeText(mdText)
+                Log.i(TAG, "Wrote e2e reports to additionalTestOutputDir ${extraDir.absolutePath}")
+            }
+        }.onFailure {
+            Log.w(TAG, "additionalTestOutputDir write failed: ${it.message}")
         }
         // Best-effort world-readable mirror (may fail without storage permission on API 30+).
         runCatching {

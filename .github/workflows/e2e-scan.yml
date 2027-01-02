@@ -124,6 +124,12 @@ jobs:
             test_rc=$?
             set -e
             bash scripts/pull-e2e-scan-report.sh || true
+            mkdir -p artifacts/e2e-scan
+            extra="$(find composeApp/build/outputs/connected_android_test_additional_output -name 'e2e-scan-report.json' 2>/dev/null | head -1 || true)"
+            if [[ -n "$extra" ]]; then
+              cp -f "$(dirname "$extra")"/e2e-scan-report.* artifacts/e2e-scan/ || true
+              echo "Copied AGP additional test output from $(dirname "$extra")"
+            fi
             exit "$test_rc"
 
       - name: Upload e2e scan report
@@ -134,5 +140,6 @@ jobs:
           path: |
             artifacts/e2e-scan/
             composeApp/build/outputs/androidTest-results/
+            composeApp/build/outputs/connected_android_test_additional_output/
             composeApp/build/reports/androidTests/
           if-no-files-found: warn

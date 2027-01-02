@@ -191,6 +191,8 @@ android {
             (findProperty("vincent.e2e.bundledOcr")?.toString() == "true").toString(),
         )
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunnerArguments["additionalTestOutputDir"] =
+            "/sdcard/Android/data/fr.geoking.vincent/files/e2e-out"
     }
 
     testOptions {
