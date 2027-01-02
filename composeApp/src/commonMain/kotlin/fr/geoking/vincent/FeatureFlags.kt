@@ -41,4 +41,10 @@ object FeatureFlags {
      * [fr.geoking.vincent.data.BillingManager.isMonetizationActive].
      */
     val MONETIZATION_ENABLED: Boolean get() = Features.monetizationEnabled
+
+    /**
+     * Optional Open Food Facts lookup by EAN after a live scan freezes a barcode.
+     * Online-only, never blocks the form; cellar / local catalog matches win first.
+     */
+    const val LIVE_SCAN_OFF_LOOKUP: Boolean = true
 }

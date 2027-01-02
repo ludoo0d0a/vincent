@@ -69,6 +69,7 @@ class LabelScanSession(
     private var plateauStreak: Int = 0
     /** Frames with no new evidence before [validatedReady] may fire on a plateau. */
     private val plateauFramesNeeded: Int = 3
+    private val barcodeStabilizer = BarcodeStabilizer(minStableHits = minStableHits)
 
     var merged: OcrResult = OcrResult("")
         private set
@@ -86,6 +87,14 @@ class LabelScanSession(
     val isFinished: Boolean get() = finished
     val currentBestScore: Float get() = bestFrameScore
     val activity: ScanActivity get() = lastActivity
+    /** Frozen EAN/UPC once the same valid code is seen on enough frames. */
+    val stableEan: String? get() = barcodeStabilizer.stableEan
+
+    /** Feed a raw barcode reading from the current camera frame (may be null). */
+    fun acceptBarcode(raw: String?): String? {
+        if (finished) return barcodeStabilizer.stableEan
+        return barcodeStabilizer.accept(raw)
+    }
 
     /** Platform reports a blurry frame that was skipped before OCR. */
     fun noteBlurrySkip(nowMs: Long = 0L): LabelScanProgress {
@@ -205,6 +214,7 @@ class LabelScanSession(
         validatedReady = validatedReady(),
         reviewFields = reviewFields(),
         activity = lastActivity,
+        ean = barcodeStabilizer.stableEan,
     )
 
     /**
@@ -395,6 +405,7 @@ class LabelScanSession(
         framesSkippedBlurry = 0
         merged = OcrResult("")
         fields = WineLabelFields()
+        barcodeStabilizer.reset()
         if (!keepGuidance) guidance = ScanGuidance()
     }
 
@@ -1246,6 +1257,8 @@ data class LabelScanProgress(
     val validatedReady: Boolean = false,
     val reviewFields: Set<String> = emptySet(),
     val activity: ScanActivity = ScanActivity.IDLE,
+    /** Stable EAN/UPC when the live barcode path has frozen one. */
+    val ean: String? = null,
 ) {
     val stableCount: Int
         get() = listOf(domain, appellation, vintage, cuvee, grape).count { it.isValidated }

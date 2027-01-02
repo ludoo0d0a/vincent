@@ -17,7 +17,7 @@ object CsvFormat {
         "quantity", "rating", "cellarSpot", "provenance", "merchant", "purchaseDate",
         "occasion", "alcoholLevel", "sugarLevel", "favorite", "pairings", "drinkFrom",
         "drinkTo", "drinkNow", "agingPotential", "tastingNotes", "source", "addedLabel",
-        "addedAt",
+        "addedAt", "ean",
     )
 
     // Header aliases (lower-cased) used to locate a value across app formats.
@@ -55,6 +55,7 @@ object CsvFormat {
         "source" to listOf("source"),
         "addedLabel" to listOf("addedlabel"),
         "addedAt" to listOf("addedat", "date d'ajout", "added date"),
+        "ean" to listOf("ean", "ean13", "barcode", "code barre", "code-barres", "gtin", "upc"),
 
         // Tastings
         "wineName" to listOf("winename", "vin", "bouteille", "nom du vin", "nom"),
@@ -90,7 +91,7 @@ object CsvFormat {
                 b.sugarLevel.name, b.favorite.toString(), b.pairings.joinToString(";"),
                 b.drinkFrom.toString(), b.drinkTo.toString(), b.drinkNow.toString(),
                 b.agingPotential.toString(), b.tastingNotes, b.source.name, b.addedLabel,
-                b.addedAt.toString(),
+                b.addedAt.toString(), b.ean,
             )
             appendLine(row.joinToString(",") { esc(it) })
         }
@@ -332,6 +333,7 @@ object CsvFormat {
             source = field("source", index)?.let { runCatching { AddSource.valueOf(it) }.getOrNull() } ?: AddSource.MANUAL,
             addedLabel = field("addedLabel", index) ?: "importé",
             addedAt = field("addedAt", index)?.toLongOrNull() ?: 0L,
+            ean = field("ean", index).orEmpty(),
         )
     }
 
