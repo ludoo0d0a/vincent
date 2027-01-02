@@ -133,6 +133,72 @@ class CatalogMatchTest {
     }
 
     @Test
+    fun rank_e2eGarbledMergedOcr_top1AtZeroThreshold() {
+        val catalog = fixtureCatalog()
+        val index = CatalogMatchIndex.build(catalog)
+        val cases = listOf(
+            Triple(
+                "louviere",
+                """
+                L4 LO
+                PESSAC
+                2024
+                CHẬTEAU
+                LA LOIIVIE
+                PESSAC-LEEOGN NAN
+                LA LOUVIÈRE
+                Grand Vin de Bordeaux
+                PESSAC LEOGNAN
+                APPELLATION PESSAC-LÉOGNAN CONTROLÉE
+                FAMILLE ANDRÉ LURTON
+                """.trimIndent(),
+                "louviere-2024",
+            ),
+            Triple(
+                "lestage-close",
+                """
+                Gháteau
+                LESTA
+                MONTAGNNE-SAINTT-ÉMILION
+                2020
+                Arthur Yung Vigneron
+                CHÂTEAU LES TAGE SCEA LES TA
+                LESTAGI
+                MONTAGNE-SAINT-ÉMILION
+                CHATEAU LESTAGE SCEA LESTA AGE MON TAS
+                LES AGE
+                MONTAGNE-SAINTT-EMILION
+                """.trimIndent(),
+                "lestage-2020",
+            ),
+            Triple(
+                "lestage-far",
+                """
+                Ghâteau
+                ESTTAGE
+                AGNE-SAIINT-ÉMILION
+                2020
+                Arthur Yung Vigneron
+                CHÂTEAU LESTAGE
+                LES!TAGE
+                MONTAGNES ATNT-ÉMILION
+                """.trimIndent(),
+                "lestage-2020",
+            ),
+        )
+        for ((name, ocr, expectedId) in cases) {
+            val rankedDefault = index.rank(ocr, limit = 5, dictionary = dict)
+            val rankedZero = index.rank(ocr, limit = 5, threshold = 0f, dictionary = dict)
+            val top = rankedZero.firstOrNull()
+            assertEquals(
+                expectedId,
+                top?.entry?.id,
+                "sequence $name default=$rankedDefault zero=$rankedZero",
+            )
+        }
+    }
+
+    @Test
     fun barcodeMatch_beatsBagOfWords() {
         val catalog = fixtureCatalog()
         val index = CatalogMatchIndex.build(catalog)

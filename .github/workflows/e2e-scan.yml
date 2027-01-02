@@ -1,0 +1,126 @@
+name: E2E label scan (ML Kit)
+
+# Real-photo OCR + LabelScanSession on an Android emulator.
+# Does NOT trigger Play Store release (separate from release-play.yml).
+
+on:
+  pull_request:
+    paths:
+      - 'composeApp/**'
+      - '.github/workflows/e2e-scan.yml'
+      - 'gradle/**'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-scan-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+  WEB_CLIENT_ID: ${{ secrets.WEB_CLIENT_ID }}
+  GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+  AI_PROXY_URL: ${{ secrets.AI_PROXY_URL }}
+  AI_ENABLED: ${{ secrets.AI_ENABLED }}
+  AR_ENABLED: ${{ secrets.AR_ENABLED }}
+  ORIGINS_MAP_ENABLED: ${{ secrets.ORIGINS_MAP_ENABLED }}
+  REFERENCE_CATALOGS_ENABLED: ${{ secrets.REFERENCE_CATALOGS_ENABLED }}
+  CLOUD_SYNC: ${{ secrets.CLOUD_SYNC }}
+  GRAPEMINDS_API_KEY: ${{ secrets.GRAPEMINDS_API_KEY }}
+  GEMMA_MODEL_URL: ${{ secrets.GEMMA_MODEL_URL }}
+  MONETIZATION_ENABLED: ${{ secrets.MONETIZATION_ENABLED }}
+  REVENUECAT_GOOGLE_API_KEY: ${{ secrets.REVENUECAT_GOOGLE_API_KEY }}
+  AFFILIATE_AMAZON_TAG: ${{ secrets.AFFILIATE_AMAZON_TAG }}
+  AFFILIATE_COMPARATOR_PARAMS: ${{ secrets.AFFILIATE_COMPARATOR_PARAMS }}
+
+jobs:
+  e2e-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout geoking-ci
+        uses: actions/checkout@v4
+        with:
+          repository: ludoo0d0a/geoking-ci
+          path: geoking-ci
+
+      - name: Checkout geoking-tools
+        uses: actions/checkout@v4
+        with:
+          repository: ludoo0d0a/geoking-tools
+          path: geoking-tools
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Setup Gradle
+        uses: ./geoking-ci/actions/gk-setup-gradle
+        with:
+          gradle-version: wrapper
+          java-version: '21'
+
+      - name: Write google-services.json (optional on fork PRs)
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "GOOGLE_SERVICES_JSON not set; assemble without Firebase."
+            exit 0
+          fi
+          bash geoking-ci/scripts/write-google-services.sh composeApp/google-services.json
+
+      - name: UTF-8 encoding check
+        run: bash scripts/check-utf8.sh
+
+      - name: AVD cache
+        uses: actions/cache@v4
+        id: avd-cache
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-api30-google-apis-x86_64-v1
+
+      - name: Create AVD snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "Generated AVD snapshot for caching."
+
+      - name: Run label-scan e2e instrumented tests
+        id: e2e
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          # One bash process: emulator-runner invokes each YAML line as its own `sh -c`,
+          # so inline `set +e` never covers Gradle and the report pull was skipped on failure.
+          script: bash scripts/run-e2e-scan-ci.sh
+
+      - name: Upload e2e scan report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vincent-e2e-scan-report
+          path: |
+            artifacts/e2e-scan/
+            composeApp/build/outputs/androidTest-results/
+            composeApp/build/outputs/connected_android_test_additional_output/
+            composeApp/build/reports/androidTests/
+          if-no-files-found: warn

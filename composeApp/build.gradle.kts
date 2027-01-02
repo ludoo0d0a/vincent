@@ -87,7 +87,14 @@ kotlin {
             implementation(libs.firebase.appcheck.playintegrity)
             implementation(libs.kotlinx.coroutines.play.services)
             implementation(libs.google.code.scanner)
-            implementation(libs.google.mlkit.text.recognition)
+            // Default: unbundled Play Services OCR (production). E2E CI may pass
+            // -Pvincent.e2e.bundledOcr=true when the emulator cannot download the model.
+            if (findProperty("vincent.e2e.bundledOcr")?.toString() == "true") {
+                implementation(libs.google.mlkit.text.recognition.bundled)
+            } else {
+                implementation(libs.google.mlkit.text.recognition)
+            }
+            // Bundled barcode model for live scan + e2e (offline EAN/UPC).
             implementation(libs.google.mlkit.barcode.scanning)
             implementation(libs.androidx.exifinterface)
             implementation(libs.androidx.camera.core)
@@ -108,6 +115,13 @@ kotlin {
             implementation(libs.androidx.security.crypto)
             implementation(libs.osmdroid.android)
             implementation(libs.revenuecat.purchases)
+        }
+        androidInstrumentedTest.dependencies {
+            implementation(libs.androidx.test.runner)
+            implementation(libs.androidx.test.rules)
+            implementation(libs.androidx.test.ext.junit)
+            implementation(libs.kotlinx.coroutines.android)
+            implementation(libs.kotlinx.serialization.json)
         }
     }
 }
@@ -170,6 +184,19 @@ android {
             isIgnoreExitValue = true
         }.standardOutput.asText.get().trim().ifBlank { "unknown" }
         buildConfigField("String", "GIT_SHA", "\"${gitSha.replace("\"", "")}\"")
+        // True only when CI rebuilds with -Pvincent.e2e.bundledOcr=true (emulator model fallback).
+        buildConfigField(
+            "boolean",
+            "E2E_BUNDLED_OCR",
+            (findProperty("vincent.e2e.bundledOcr")?.toString() == "true").toString(),
+        )
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunnerArguments["additionalTestOutputDir"] =
+            "/sdcard/Android/data/fr.geoking.vincent/files/e2e-out"
+    }
+
+    testOptions {
+        animationsDisabled = true
     }
 
     buildFeatures {
