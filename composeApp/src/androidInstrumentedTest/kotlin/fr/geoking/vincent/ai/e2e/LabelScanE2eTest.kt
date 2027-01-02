@@ -3,6 +3,8 @@ package fr.geoking.vincent.ai.e2e
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import fr.geoking.vincent.ai.CatalogMatchIndex
+import fr.geoking.vincent.ai.EanCodes
 import fr.geoking.vincent.ai.FrameMetrics
 import fr.geoking.vincent.ai.LabelScanSession
 import fr.geoking.vincent.ai.OcrUprightNormalizer
@@ -42,6 +44,8 @@ class LabelScanE2eTest {
     private lateinit var knownFailures: KnownFailures
     private val imageReports = mutableListOf<ImageReport>()
     private val sequenceReports = mutableListOf<SequenceReport>()
+    private val barcodeReports = mutableListOf<BarcodeReport>()
+    private val catalogIndex by lazy { CatalogMatchIndex.build(E2eFixtureCatalog.entries()) }
 
     @Before
     fun setUp() = runBlocking {
@@ -98,6 +102,8 @@ class LabelScanE2eTest {
                     }
                 }
             }
+            // GK-60: Lestage back-label EAN via bundled ML Kit barcode path.
+            evaluateLestageBarcodes(hardFailures)
         } finally {
             writeReports()
         }
@@ -216,6 +222,30 @@ class LabelScanE2eTest {
             if (c.ok) c.detail else if (c.allowlisted) "allowlisted ${c.rule}: ${c.detail}" else c.detail
         }
         notes += "fed ${seq.images.size} frames in rotation order into LabelScanSession"
+
+        // CatalogMatch top-1 among decoys, using joined OCR from the sequence frames.
+        val ocrBlob = allLines.joinToString("\n") { line ->
+            line.substringAfter("] ", missingDelimiterValue = line)
+        }
+        val expectedCatalogId = E2eFixtureCatalog.expectedSequenceId(name)
+        val ranked = catalogIndex.rank(
+            ocrText = ocrBlob,
+            limit = 5,
+            dictionary = WineLabelDictionary.peek(),
+        )
+        val top = ranked.firstOrNull()
+        val catalogOk = top?.entry?.id == expectedCatalogId
+        val catalogAllow = "catalog_top1" in allow
+        notes += "catalog top=${top?.entry?.id ?: "—"} score=${top?.score} " +
+            "expected=$expectedCatalogId " +
+            "ranked=${ranked.joinToString { "${it.entry.id}=${"%.3f".format(it.score)}" }}"
+        if (!catalogOk && !catalogAllow) {
+            hardFailures += "sequence:$name catalog_top1 expected=$expectedCatalogId " +
+                "found=${top?.entry?.id} score=${top?.score}"
+        } else if (!catalogOk && catalogAllow) {
+            notes += "allowlisted catalog_top1"
+        }
+
         return SequenceReport(
             name = name,
             frames = seq.images,
@@ -226,8 +256,54 @@ class LabelScanE2eTest {
             requiredAllowlisted = checks.count { it.allowlisted },
             found = LabelScanE2eMatcher.foundMap(fields),
             fieldClassification = LabelScanE2eMatcher.fieldClassification(fields),
+            catalogTopId = top?.entry?.id,
+            catalogTopScore = top?.score,
+            catalogExpectedId = expectedCatalogId,
+            catalogOk = catalogOk,
             notes = notes + allLines.take(12),
         )
+    }
+
+    private fun evaluateLestageBarcodes(hardFailures: MutableList<String>) {
+        val expected = E2eFixtureCatalog.LESTAGE_EAN
+        require(EanCodes.isValidEan13(expected)) { "fixture EAN must be valid EAN-13" }
+        for (fileName in E2eFixtureCatalog.LESTAGE_BACK_VIEWS) {
+            val allow = knownFailures[fileName].orEmpty().toSet()
+            val jpeg = LabelScanE2eHarness.jpegFromAssets(assetContext, fileName)
+            val found = LabelScanE2eHarness.scanBarcode(jpeg)
+            val match = found == expected
+            val allowlisted = !match && ("barcode" in allow || "ean" in allow)
+            barcodeReports += BarcodeReport(
+                image = fileName,
+                expectedEan = expected,
+                foundEan = found,
+                match = match,
+                allowlisted = allowlisted,
+            )
+            if (!match && !allowlisted) {
+                hardFailures += "$fileName barcode expected=$expected found=${found ?: "null"}"
+            }
+        }
+        // Also try raw back views when present (same EAN, harder scene).
+        for (fileName in E2eFixtureCatalog.LESTAGE_BACK_VIEWS.map { "raw/$it" }) {
+            val allow = knownFailures[fileName].orEmpty().toSet()
+            val jpeg = runCatching {
+                LabelScanE2eHarness.jpegFromAssets(assetContext, fileName)
+            }.getOrNull() ?: continue
+            val found = LabelScanE2eHarness.scanBarcode(jpeg)
+            val match = found == expected
+            val allowlisted = !match && ("barcode" in allow || "ean" in allow)
+            barcodeReports += BarcodeReport(
+                image = fileName,
+                expectedEan = expected,
+                foundEan = found,
+                match = match,
+                allowlisted = allowlisted,
+            )
+            if (!match && !allowlisted) {
+                hardFailures += "$fileName barcode expected=$expected found=${found ?: "null"}"
+            }
+        }
     }
 
     private suspend fun evaluateGroup(
@@ -457,6 +533,7 @@ class LabelScanE2eTest {
             ocrFallbackReason = engine.fallbackReason,
             images = imageReports.toList(),
             sequences = sequenceReports.toList(),
+            barcodes = barcodeReports.toList(),
             summary = ReportSummary(
                 images = imageReports.size,
                 requiredChecks = imageRequired + seqRequired,
@@ -468,6 +545,9 @@ class LabelScanE2eTest {
                     it.requiredFailed == 0 && it.fieldChecks.any { c -> c.required }
                 },
                 sequences = sequenceReports.size,
+                barcodes = barcodeReports.size,
+                barcodesMatched = barcodeReports.count { it.match },
+                catalogSequencesOk = sequenceReports.count { it.catalogOk },
             ),
         )
 
@@ -513,7 +593,9 @@ class LabelScanE2eTest {
                 "hard fails ${report.summary.requiredFailedHard}; " +
                 "allowlisted ${report.summary.requiredAllowlisted}; " +
                 "sequences ${report.summary.sequences}; " +
-                "raw photos ${rawImages.size}",
+                "raw photos ${rawImages.size}; " +
+                "barcodes ${report.summary.barcodesMatched}/${report.summary.barcodes}; " +
+                "catalog top-1 ${report.summary.catalogSequencesOk}/${report.summary.sequences}",
         )
         appendLine()
         appendLine("## Crop fixtures")
@@ -553,6 +635,11 @@ class LabelScanE2eTest {
                     "| `${s.name}` | ${s.frames.size} | ${s.requiredPassed} | " +
                         "${s.requiredFailed} | ${s.requiredAllowlisted} | $found |",
                 )
+                appendLine(
+                    "- CatalogMatch top-1: `${s.catalogTopId ?: "—"}` " +
+                        "(score=${s.catalogTopScore}) expected=`${s.catalogExpectedId}` " +
+                        "ok=${s.catalogOk}",
+                )
                 if (s.fieldClassification.isNotEmpty()) {
                     appendLine()
                     appendLine("Classification for `${s.name}`: " +
@@ -565,6 +652,19 @@ class LabelScanE2eTest {
                         )
                     }
                 }
+            }
+        }
+        if (report.barcodes.isNotEmpty()) {
+            appendLine()
+            appendLine("## Barcodes (Lestage back labels → EAN ${E2eFixtureCatalog.LESTAGE_EAN})")
+            appendLine()
+            appendLine("| Image | Expected | Found | Match | Allowlisted |")
+            appendLine("|---|---|---|---|---|")
+            for (b in report.barcodes) {
+                appendLine(
+                    "| `${b.image}` | `${b.expectedEan}` | `${b.foundEan ?: "—"}` | " +
+                        "${b.match} | ${b.allowlisted} |",
+                )
             }
         }
         appendLine()

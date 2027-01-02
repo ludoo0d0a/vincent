@@ -16,6 +16,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import fr.geoking.vincent.ai.FrameMetrics
 import fr.geoking.vincent.ai.GroupPhotoSession
 import fr.geoking.vincent.ai.LabelScanSession
+import fr.geoking.vincent.ai.LiveBarcodeScan
 import fr.geoking.vincent.ai.OcrResult
 import fr.geoking.vincent.ai.OcrUprightNormalizer
 import fr.geoking.vincent.ai.WineLabelDictionary
@@ -188,6 +189,19 @@ object LabelScanE2eHarness {
 
     fun jpegFromAssets(context: Context, name: String): ByteArray =
         context.assets.open("e2e-labels/$name").use { it.readBytes() }
+
+    /**
+     * Decode a retail EAN from a fixture JPEG via production [LiveBarcodeScan]
+     * (bundled ML Kit barcode model). Longer timeout than live preview for stills.
+     */
+    fun scanBarcode(jpeg: ByteArray, timeoutMs: Long = 5_000L): String? {
+        val src = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return null
+        return try {
+            LiveBarcodeScan.scanBitmap(src, timeoutMs = timeoutMs)
+        } finally {
+            src.recycle()
+        }
+    }
 
     fun rotateJpeg(jpeg: ByteArray, degrees: Float): ByteArray {
         val src = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return jpeg

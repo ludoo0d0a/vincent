@@ -120,7 +120,20 @@ data class SequenceReport(
     val requiredAllowlisted: Int,
     val found: Map<String, String?>,
     val fieldClassification: Map<String, String> = emptyMap(),
+    val catalogTopId: String? = null,
+    val catalogTopScore: Float? = null,
+    val catalogExpectedId: String? = null,
+    val catalogOk: Boolean = false,
     val notes: List<String> = emptyList(),
+)
+
+@Serializable
+data class BarcodeReport(
+    val image: String,
+    val expectedEan: String,
+    val foundEan: String?,
+    val match: Boolean,
+    val allowlisted: Boolean = false,
 )
 
 @Serializable
@@ -131,6 +144,7 @@ data class E2eScanReport(
     val ocrFallbackReason: String? = null,
     val images: List<ImageReport>,
     val sequences: List<SequenceReport> = emptyList(),
+    val barcodes: List<BarcodeReport> = emptyList(),
     val summary: ReportSummary,
 )
 
@@ -144,6 +158,9 @@ data class ReportSummary(
     val robustnessVariants: Int,
     val robustnessPassed: Int,
     val sequences: Int = 0,
+    val barcodes: Int = 0,
+    val barcodesMatched: Int = 0,
+    val catalogSequencesOk: Int = 0,
 )
 
 /** known-failures.json: image → list of required field names that may soft-fail. */
