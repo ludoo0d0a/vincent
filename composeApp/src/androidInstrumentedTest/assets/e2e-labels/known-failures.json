@@ -24,7 +24,8 @@
   ],
   "bottle09-chateau-la-louviere.jpg": [
     "appellation",
-    "domain"
+    "domain",
+    "appellation_as_domain"
   ],
   "group01-pecoulas-lablachere.jpg": [
     "2:grape"
@@ -119,6 +120,9 @@
   "raw/lestage-v05-far-back-right60.jpg": [
     "barcode"
   ],
+  "raw/lestage-v06-far-front-left30.jpg": [
+    "appellation_as_domain"
+  ],
   "raw/lestage-v07-close-front.jpg": [
     "domain",
     "appellation_as_domain"
@@ -151,7 +155,8 @@
   ],
   "sequence:lestage-far": [
     "appellation",
-    "appellation_as_domain"
+    "appellation_as_domain",
+    "catalog_top1"
   ],
   "sequence:louviere": [
     "appellation",

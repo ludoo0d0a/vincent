@@ -226,31 +226,23 @@ class LabelScanE2eTest {
         }
         notes += "fed ${seq.images.size} frames in rotation order into LabelScanSession"
 
-        // CatalogMatch top-1 among decoys. Rank each frame plus the merged OCR;
-        // keep the highest-scoring top-1 (joined multi-frame bags dilute Jaccard).
+        // CatalogMatch top-1 among decoys, using merged sequence OCR (not a single
+        // producer-only frame, which can outscore the estate name).
         val expectedCatalogId = E2eFixtureCatalog.expectedSequenceId(name)
-        val catalogQueries = buildList {
-            addAll(frameOcrTexts.filter { it.isNotBlank() })
-            val uniqueMerged = frameOcrTexts
-                .flatMap { it.lines() }
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .distinct()
-                .joinToString("\n")
-            if (uniqueMerged.isNotBlank()) add(uniqueMerged)
-            if (fields.rawText.isNotBlank()) add(fields.rawText)
-        }
-        var ranked = emptyList<fr.geoking.vincent.ai.CatalogMatchCandidate>()
-        for (q in catalogQueries) {
-            val r = catalogIndex.rank(
-                ocrText = q,
-                limit = 5,
-                dictionary = WineLabelDictionary.peek(),
-            )
-            val score = r.firstOrNull()?.score ?: -1f
-            val bestScore = ranked.firstOrNull()?.score ?: -1f
-            if (score > bestScore) ranked = r
-        }
+        val uniqueMerged = frameOcrTexts
+            .flatMap { it.lines() }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .joinToString("\n")
+        val catalogQuery = listOf(uniqueMerged, fields.rawText)
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+        val ranked = catalogIndex.rank(
+            ocrText = catalogQuery,
+            limit = 5,
+            dictionary = WineLabelDictionary.peek(),
+        )
         val top = ranked.firstOrNull()
         val catalogOk = top?.entry?.id == expectedCatalogId
         val catalogAllow = "catalog_top1" in allow

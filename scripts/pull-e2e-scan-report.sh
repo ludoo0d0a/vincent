@@ -22,6 +22,7 @@ pull_one() {
 }
 
 ok=0
+echo "pull-e2e-scan-report: starting"
 
 # 1) World-readable mirror (when the test could write it).
 for name in e2e-scan-report.json e2e-scan-report.md; do
