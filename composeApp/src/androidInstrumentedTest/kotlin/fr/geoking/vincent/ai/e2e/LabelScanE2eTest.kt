@@ -3,6 +3,10 @@ package fr.geoking.vincent.ai.e2e
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import fr.geoking.vincent.ai.FrameMetrics
+import fr.geoking.vincent.ai.LabelScanSession
+import fr.geoking.vincent.ai.OcrUprightNormalizer
+import fr.geoking.vincent.ai.WineLabelDictionary
 import fr.geoking.vincent.ai.WineLabelFields
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
@@ -33,9 +37,11 @@ class LabelScanE2eTest {
 
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private val assets get() = InstrumentationRegistry.getInstrumentation().context.assets
+    private val assetContext get() = InstrumentationRegistry.getInstrumentation().context
 
     private lateinit var knownFailures: KnownFailures
     private val imageReports = mutableListOf<ImageReport>()
+    private val sequenceReports = mutableListOf<SequenceReport>()
 
     @Before
     fun setUp() = runBlocking {
@@ -48,16 +54,22 @@ class LabelScanE2eTest {
         val hardFailures = mutableListOf<String>()
         try {
             val expectedRoot = loadExpectedRoot()
+            val sequencesElement = expectedRoot["sequence"]
             for ((fileName, element) in expectedRoot) {
+                if (fileName == "sequence") continue // not an image
                 val allow = knownFailures[fileName].orEmpty().toSet()
                 if (element is JsonObject && element.containsKey("labels")) {
                     val group = json.decodeFromJsonElement<ExpectedGroup>(element)
-                    val report = evaluateGroup(fileName, group, allow, hardFailures)
-                    imageReports += report
+                    imageReports += evaluateGroup(fileName, group, allow, hardFailures)
                 } else {
                     val label = json.decodeFromJsonElement<ExpectedLabel>(element)
-                    val report = evaluateSingle(fileName, label, allow, hardFailures)
-                    imageReports += report
+                    imageReports += evaluateSingle(fileName, label, allow, hardFailures)
+                }
+            }
+            if (sequencesElement is JsonObject) {
+                val sequences = json.decodeFromJsonElement<Map<String, ExpectedSequence>>(sequencesElement)
+                for ((name, seq) in sequences) {
+                    sequenceReports += evaluateSequence(name, seq, hardFailures)
                 }
             }
         } finally {
@@ -78,11 +90,27 @@ class LabelScanE2eTest {
         allow: Set<String>,
         hardFailures: MutableList<String>,
     ): ImageReport {
-        val jpeg = LabelScanE2eHarness.jpegFromAssets(
-            InstrumentationRegistry.getInstrumentation().context,
-            fileName,
-        )
+        val jpeg = LabelScanE2eHarness.jpegFromAssets(assetContext, fileName)
         val (ocr, fields) = LabelScanE2eHarness.runSingleLabel(jpeg)
+        val notes = mutableListOf<String>()
+        if (expected.negative) notes += "negative fixture (no label fields expected)"
+        if (!expected.producer.isNullOrBlank()) {
+            if (LabelScanE2eMatcher.producerMistakenAsDomain(expected.producer, fields)) {
+                val key = "producer_as_domain"
+                val allowlisted = key in allow || "producer" in allow
+                notes += "producer '${expected.producer}' was parsed as domain/cuvee " +
+                    "(domain=${fields.domain.value.ifBlank { "—" }})"
+                if (!allowlisted) {
+                    hardFailures += "$fileName producer_as_domain expected_not=${expected.producer} " +
+                        "found_domain=${fields.domain.value}"
+                } else {
+                    notes += "allowlisted producer_as_domain"
+                }
+            } else {
+                notes += "producer '${expected.producer}' not mistaken as domain (ok)"
+            }
+        }
+
         val baseline = toVariantReport(
             variant = "baseline",
             requiredVariant = true,
@@ -92,31 +120,97 @@ class LabelScanE2eTest {
             allow = allow,
             imageKey = fileName,
             hardFailures = hardFailures,
+            extraNotes = notes,
         )
 
-        val robustness = listOf(
-            "rotate_7deg" to LabelScanE2eHarness.rotateJpeg(jpeg, 7f),
-            "downscale_1280x720" to LabelScanE2eHarness.downscaleToFrame(jpeg),
-            "mild_blur" to LabelScanE2eHarness.mildBlurJpeg(jpeg),
-        ).map { (name, bytes) ->
-            val (rOcr, rFields) = LabelScanE2eHarness.runSingleLabel(bytes)
-            toVariantReport(
-                variant = name,
-                requiredVariant = false,
-                ocrLines = rOcr.lines.map { it.text },
-                fields = rFields,
-                expected = expected,
-                allow = emptySet(),
-                imageKey = fileName,
-                hardFailures = null,
-            )
+        // Robustness only on the original bottle/group set to keep emulator time bounded.
+        val robustness = if (shouldRunRobustness(fileName)) {
+            listOf(
+                "rotate_7deg" to LabelScanE2eHarness.rotateJpeg(jpeg, 7f),
+                "downscale_1280x720" to LabelScanE2eHarness.downscaleToFrame(jpeg),
+                "mild_blur" to LabelScanE2eHarness.mildBlurJpeg(jpeg),
+            ).map { (name, bytes) ->
+                val (rOcr, rFields) = LabelScanE2eHarness.runSingleLabel(bytes)
+                toVariantReport(
+                    variant = name,
+                    requiredVariant = false,
+                    ocrLines = rOcr.lines.map { it.text },
+                    fields = rFields,
+                    expected = expected,
+                    allow = emptySet(),
+                    imageKey = fileName,
+                    hardFailures = null,
+                )
+            }
+        } else {
+            emptyList()
         }
 
         return ImageReport(
             image = fileName,
-            kind = "single",
+            kind = when {
+                expected.negative -> "negative"
+                else -> "single"
+            },
             baseline = baseline,
             robustness = robustness,
+        )
+    }
+
+    private suspend fun evaluateSequence(
+        name: String,
+        seq: ExpectedSequence,
+        hardFailures: MutableList<String>,
+    ): SequenceReport {
+        val allow = knownFailures["sequence:$name"].orEmpty().toSet() +
+            knownFailures[name].orEmpty().toSet()
+        val dict = WineLabelDictionary.peek()
+        val session = LabelScanSession(dictionary = dict, minStableHits = 2, minFramesBeforeAutoFinish = 3)
+        val notes = mutableListOf<String>()
+        val allLines = mutableListOf<String>()
+        for ((idx, frameName) in seq.images.withIndex()) {
+            val jpeg = LabelScanE2eHarness.jpegFromAssets(assetContext, frameName)
+            val ocr = LabelScanE2eHarness.recognizeJpeg(jpeg)
+            val upright = OcrUprightNormalizer.forReading(ocr)
+            allLines += "[$frameName] " + upright.lines.joinToString(" | ") { it.text }
+            val metrics = FrameMetrics(
+                brightness = 0.55f,
+                glareRatio = 0.02f,
+                sharpness = 0.95f,
+                meanRelativeHeight = upright.lines.map { it.relativeHeight }.let { list ->
+                    if (list.isEmpty()) 0f else list.sum() / list.size
+                },
+                lineCount = upright.lines.size,
+                textCoverage = 0.25f,
+            )
+            session.acceptFrame(upright, metrics, jpeg, nowMs = idx * 50L)
+        }
+        session.forceFinish()
+        val fields = session.fields
+        val expected = LabelScanE2eMatcher.combinedAsLabel(seq.combined)
+        val checks = LabelScanE2eMatcher.compare(expected, fields, allow)
+        recordHardFailures("sequence:$name", null, checks, hardFailures)
+        if (!seq.producer.isNullOrBlank()) {
+            if (LabelScanE2eMatcher.producerMistakenAsDomain(seq.producer, fields)) {
+                val allowlisted = "producer_as_domain" in allow || "producer" in allow
+                notes += "producer '${seq.producer}' mistaken as domain in merged session"
+                if (!allowlisted) {
+                    hardFailures += "sequence:$name producer_as_domain found_domain=${fields.domain.value}"
+                }
+            } else {
+                notes += "producer '${seq.producer}' not mistaken as domain (ok)"
+            }
+        }
+        notes += "fed ${seq.images.size} frames in rotation order into LabelScanSession"
+        return SequenceReport(
+            name = name,
+            frames = seq.images,
+            fieldChecks = checks,
+            requiredPassed = checks.count { it.required && it.match },
+            requiredFailed = checks.count { it.required && !it.match && !it.allowlisted },
+            requiredAllowlisted = checks.count { it.allowlisted },
+            found = LabelScanE2eMatcher.foundMap(fields),
+            notes = notes + allLines.take(12),
         )
     }
 
@@ -126,10 +220,7 @@ class LabelScanE2eTest {
         allow: Set<String>,
         hardFailures: MutableList<String>,
     ): ImageReport {
-        val jpeg = LabelScanE2eHarness.jpegFromAssets(
-            InstrumentationRegistry.getInstrumentation().context,
-            fileName,
-        )
+        val jpeg = LabelScanE2eHarness.jpegFromAssets(assetContext, fileName)
         val (ocr, session) = LabelScanE2eHarness.runGroup(jpeg)
         val drafts = session.drafts()
         val notes = mutableListOf<String>()
@@ -149,7 +240,6 @@ class LabelScanE2eTest {
                 .filter { it.id !in usedDraftIds }
                 .maxByOrNull { LabelScanE2eMatcher.scoreOverlap(expected, it.fields) }
             if (best == null || LabelScanE2eMatcher.scoreOverlap(expected, best.fields) <= 0) {
-                // No geometric group matched — try whole-image session parse as diagnostic only.
                 val fallbackFields = LabelScanE2eHarness.parseViaSession(ocr, jpeg)
                 val checks = LabelScanE2eMatcher.compare(expected, fallbackFields, bottleAllow)
                 recordHardFailures(fileName, expected.bottle, checks, hardFailures)
@@ -194,7 +284,6 @@ class LabelScanE2eTest {
             )
         }
 
-        // Aggregate baseline for the image-level summary table.
         val allChecks = bottleReports.flatMap { it.baseline.fieldChecks }
         val aggregate = ImageVariantReport(
             variant = "baseline",
@@ -210,32 +299,35 @@ class LabelScanE2eTest {
             notes = notes,
         )
 
-        // Informational robustness on the whole group frame (not required).
-        val robustness = listOf(
-            "rotate_7deg" to LabelScanE2eHarness.rotateJpeg(jpeg, 7f),
-            "downscale_1280x720" to LabelScanE2eHarness.downscaleToFrame(jpeg),
-            "mild_blur" to LabelScanE2eHarness.mildBlurJpeg(jpeg),
-        ).map { (name, bytes) ->
-            val (rOcr, rSession) = LabelScanE2eHarness.runGroup(bytes)
-            val draftFields = rSession.drafts().map { it.fields }
-            val checks = group.labels.flatMap { exp ->
-                val best = draftFields.maxByOrNull { LabelScanE2eMatcher.scoreOverlap(exp, it) }
-                    ?: WineLabelFields()
-                LabelScanE2eMatcher.compare(exp, best, emptySet())
+        val robustness = if (shouldRunRobustness(fileName)) {
+            listOf(
+                "rotate_7deg" to LabelScanE2eHarness.rotateJpeg(jpeg, 7f),
+                "downscale_1280x720" to LabelScanE2eHarness.downscaleToFrame(jpeg),
+                "mild_blur" to LabelScanE2eHarness.mildBlurJpeg(jpeg),
+            ).map { (name, bytes) ->
+                val (rOcr, rSession) = LabelScanE2eHarness.runGroup(bytes)
+                val draftFields = rSession.drafts().map { it.fields }
+                val checks = group.labels.flatMap { exp ->
+                    val best = draftFields.maxByOrNull { LabelScanE2eMatcher.scoreOverlap(exp, it) }
+                        ?: WineLabelFields()
+                    LabelScanE2eMatcher.compare(exp, best, emptySet())
+                }
+                ImageVariantReport(
+                    variant = name,
+                    required = false,
+                    ocrEngine = LabelScanE2eHarness.engineState.active,
+                    rawOcrLines = rOcr.lines.map { it.text },
+                    found = emptyMap(),
+                    fieldChecks = checks,
+                    requiredPassed = checks.count { it.required && it.match },
+                    requiredFailed = checks.count { it.required && !it.match },
+                    requiredAllowlisted = 0,
+                    optionalReported = checks.count { it.optional },
+                    notes = listOf("group robustness — informational only"),
+                )
             }
-            ImageVariantReport(
-                variant = name,
-                required = false,
-                ocrEngine = LabelScanE2eHarness.engineState.active,
-                rawOcrLines = rOcr.lines.map { it.text },
-                found = emptyMap(),
-                fieldChecks = checks,
-                requiredPassed = checks.count { it.required && it.match },
-                requiredFailed = checks.count { it.required && !it.match },
-                requiredAllowlisted = 0,
-                optionalReported = checks.count { it.optional },
-                notes = listOf("group robustness — informational only"),
-            )
+        } else {
+            emptyList()
         }
 
         return ImageReport(
@@ -247,6 +339,9 @@ class LabelScanE2eTest {
         )
     }
 
+    private fun shouldRunRobustness(fileName: String): Boolean =
+        fileName.startsWith("bottle") || fileName.startsWith("group")
+
     private fun toVariantReport(
         variant: String,
         requiredVariant: Boolean,
@@ -256,6 +351,7 @@ class LabelScanE2eTest {
         allow: Set<String>,
         imageKey: String,
         hardFailures: MutableList<String>?,
+        extraNotes: List<String> = emptyList(),
     ): ImageVariantReport {
         val checks = LabelScanE2eMatcher.compare(expected, fields, allow)
         if (requiredVariant && hardFailures != null) {
@@ -272,6 +368,7 @@ class LabelScanE2eTest {
             requiredFailed = checks.count { it.required && !it.match && !it.allowlisted },
             requiredAllowlisted = checks.count { it.allowlisted },
             optionalReported = checks.count { it.optional },
+            notes = extraNotes,
         )
     }
 
@@ -305,10 +402,14 @@ class LabelScanE2eTest {
 
     private fun writeReports() {
         val engine = LabelScanE2eHarness.engineState
-        val requiredChecks = imageReports.sumOf { it.baseline.fieldChecks.count { c -> c.required } }
-        val requiredPassed = imageReports.sumOf { it.baseline.requiredPassed }
-        val requiredFailedHard = imageReports.sumOf { it.baseline.requiredFailed }
-        val requiredAllowlisted = imageReports.sumOf { it.baseline.requiredAllowlisted }
+        val imageRequired = imageReports.sumOf { it.baseline.fieldChecks.count { c -> c.required } }
+        val seqRequired = sequenceReports.sumOf { it.fieldChecks.count { c -> c.required } }
+        val requiredPassed = imageReports.sumOf { it.baseline.requiredPassed } +
+            sequenceReports.sumOf { it.requiredPassed }
+        val requiredFailedHard = imageReports.sumOf { it.baseline.requiredFailed } +
+            sequenceReports.sumOf { it.requiredFailed }
+        val requiredAllowlisted = imageReports.sumOf { it.baseline.requiredAllowlisted } +
+            sequenceReports.sumOf { it.requiredAllowlisted }
         val robustness = imageReports.flatMap { it.robustness }
         val report = E2eScanReport(
             generatedAtEpochMs = System.currentTimeMillis(),
@@ -316,14 +417,18 @@ class LabelScanE2eTest {
             ocrEngineFallbackUsed = engine.fallbackUsed,
             ocrFallbackReason = engine.fallbackReason,
             images = imageReports.toList(),
+            sequences = sequenceReports.toList(),
             summary = ReportSummary(
                 images = imageReports.size,
-                requiredChecks = requiredChecks,
+                requiredChecks = imageRequired + seqRequired,
                 requiredPassed = requiredPassed,
                 requiredFailedHard = requiredFailedHard,
                 requiredAllowlisted = requiredAllowlisted,
                 robustnessVariants = robustness.size,
-                robustnessPassed = robustness.count { it.requiredFailed == 0 && it.fieldChecks.any { c -> c.required } },
+                robustnessPassed = robustness.count {
+                    it.requiredFailed == 0 && it.fieldChecks.any { c -> c.required }
+                },
+                sequences = sequenceReports.size,
             ),
         )
 
@@ -333,7 +438,6 @@ class LabelScanE2eTest {
         val mdFile = File(dir, "e2e-scan-report.md")
         jsonFile.writeText(json.encodeToString(report))
         mdFile.writeText(renderMarkdown(report))
-        // Also mirror under external files for easy adb pull.
         context.getExternalFilesDir(null)?.let { ext ->
             File(ext, "e2e-scan-report.json").writeText(jsonFile.readText())
             File(ext, "e2e-scan-report.md").writeText(mdFile.readText())
@@ -342,8 +446,6 @@ class LabelScanE2eTest {
     }
 
     private fun reportDir(): File {
-        // Prefer a world-pullable location on emulators (no run-as required when using
-        // external storage of the target app).
         val ext = context.getExternalFilesDir(null)
         if (ext != null) return ext
         return context.filesDir
@@ -362,7 +464,8 @@ class LabelScanE2eTest {
             "- Summary: required ${report.summary.requiredPassed}/" +
                 "${report.summary.requiredChecks} passed; " +
                 "hard fails ${report.summary.requiredFailedHard}; " +
-                "allowlisted ${report.summary.requiredAllowlisted}",
+                "allowlisted ${report.summary.requiredAllowlisted}; " +
+                "sequences ${report.summary.sequences}",
         )
         appendLine()
         appendLine("## Per-image required fields")
@@ -375,6 +478,20 @@ class LabelScanE2eTest {
                 "| `${img.image}` | ${img.kind} | ${img.baseline.requiredPassed} | " +
                     "${img.baseline.requiredFailed} | ${img.baseline.requiredAllowlisted} | $notes |",
             )
+        }
+        if (report.sequences.isNotEmpty()) {
+            appendLine()
+            appendLine("## Rotation sequences")
+            appendLine()
+            appendLine("| Sequence | Frames | Required pass | Required fail | Allowlisted | Found |")
+            appendLine("|---|---:|---:|---:|---:|---|")
+            for (s in report.sequences) {
+                val found = s.found.entries.joinToString(", ") { "${it.key}=${it.value ?: "—"}" }
+                appendLine(
+                    "| `${s.name}` | ${s.frames.size} | ${s.requiredPassed} | " +
+                        "${s.requiredFailed} | ${s.requiredAllowlisted} | $found |",
+                )
+            }
         }
         appendLine()
         for (img in report.images) {
@@ -395,15 +512,16 @@ class LabelScanE2eTest {
                         "${c.found ?: "—"} | `${c.status}` |",
                 )
             }
+            if (img.baseline.notes.isNotEmpty()) {
+                appendLine()
+                appendLine("Notes: " + img.baseline.notes.joinToString("; "))
+            }
             appendLine()
             appendLine("Raw OCR lines (baseline):")
             appendLine()
             appendLine("```")
-            val lines = when {
-                img.kind == "group" -> img.baseline.rawOcrLines
-                else -> img.baseline.rawOcrLines
-            }
-            if (lines.isEmpty()) appendLine("(none)") else lines.forEach { appendLine(it) }
+            if (img.baseline.rawOcrLines.isEmpty()) appendLine("(none)")
+            else img.baseline.rawOcrLines.forEach { appendLine(it) }
             appendLine("```")
             appendLine()
             if (img.robustness.isNotEmpty()) {

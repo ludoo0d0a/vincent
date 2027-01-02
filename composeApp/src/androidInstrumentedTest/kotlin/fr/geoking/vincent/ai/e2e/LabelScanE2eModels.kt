@@ -18,6 +18,11 @@ data class ExpectedLabel(
     val optionalReasons: Map<String, String> = emptyMap(),
     val width: Int? = null,
     val height: Int? = null,
+    /** Producer printed on the label; must NOT be parsed as domain. */
+    val producer: String? = null,
+    /** Capsule / no-label fixture: all wine fields must stay empty. */
+    val negative: Boolean = false,
+    val notes: String? = null,
 )
 
 @Serializable
@@ -25,6 +30,24 @@ data class ExpectedGroup(
     val width: Int? = null,
     val height: Int? = null,
     val labels: List<ExpectedLabel> = emptyList(),
+)
+
+@Serializable
+data class ExpectedSequenceCombined(
+    val domain: String? = null,
+    val cuvee: String? = null,
+    val appellation: String? = null,
+    val grape: String? = null,
+    val vintage: String? = null,
+)
+
+@Serializable
+data class ExpectedSequence(
+    val description: String = "",
+    val images: List<String> = emptyList(),
+    val combined: ExpectedSequenceCombined = ExpectedSequenceCombined(),
+    val producer: String? = null,
+    val additionalImages: List<String> = emptyList(),
 )
 
 /** Per-field comparison outcome written into the e2e report. */
@@ -73,12 +96,25 @@ data class GroupBottleReport(
 )
 
 @Serializable
+data class SequenceReport(
+    val name: String,
+    val frames: List<String>,
+    val fieldChecks: List<FieldCheck>,
+    val requiredPassed: Int,
+    val requiredFailed: Int,
+    val requiredAllowlisted: Int,
+    val found: Map<String, String?>,
+    val notes: List<String> = emptyList(),
+)
+
+@Serializable
 data class E2eScanReport(
     val generatedAtEpochMs: Long,
     val ocrEnginePrimary: String,
     val ocrEngineFallbackUsed: Boolean,
     val ocrFallbackReason: String? = null,
     val images: List<ImageReport>,
+    val sequences: List<SequenceReport> = emptyList(),
     val summary: ReportSummary,
 )
 
@@ -91,6 +127,7 @@ data class ReportSummary(
     val requiredAllowlisted: Int,
     val robustnessVariants: Int,
     val robustnessPassed: Int,
+    val sequences: Int = 0,
 )
 
 /** known-failures.json: image → list of required field names that may soft-fail. */

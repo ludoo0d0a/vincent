@@ -80,14 +80,22 @@ object LabelScanE2eMatcher {
             val expected = expectedValue(label, field)
             val got = found[field]
             val optional = isOptional(label, field)
-            val required = isRequired(label, field)
             val inventedNull = expected == null && !got.isNullOrBlank()
+            // Negative fixtures (capsule-only): inventing any field is a required failure.
+            val required = if (label.negative && inventedNull) {
+                true
+            } else {
+                isRequired(label, field)
+            }
             val match = when {
-                expected == null -> !inventedNull // report-only when invented
+                expected == null -> !inventedNull
                 else -> valuesMatch(expected, got, field)
             }
             val allowlisted = required && !match && field in allowlistedFields
             val status = when {
+                label.negative && inventedNull && allowlisted -> "negative_invented_allowlisted"
+                label.negative && inventedNull -> "negative_invented_fail"
+                label.negative && expected == null -> "negative_empty_ok"
                 expected == null && inventedNull -> "invented_null_reported"
                 expected == null -> "null_ok"
                 match && required -> "required_pass"
@@ -111,6 +119,31 @@ object LabelScanE2eMatcher {
             )
         }
     }
+
+    /** True when [producer] was wrongly taken as the domain (or cuvée). */
+    fun producerMistakenAsDomain(producer: String?, fields: WineLabelFields): Boolean {
+        if (producer.isNullOrBlank()) return false
+        val domain = fields.domain.value
+        val cuvee = fields.cuvee.value
+        return valuesMatch(producer, domain, "domain") ||
+            valuesMatch(producer, cuvee, "cuvee") ||
+            WineLabelNormalizer.containsWords(domain, producer) ||
+            WineLabelNormalizer.containsWords(cuvee, producer)
+    }
+
+    fun combinedAsLabel(combined: ExpectedSequenceCombined): ExpectedLabel = ExpectedLabel(
+        domain = combined.domain,
+        cuvee = combined.cuvee,
+        appellation = combined.appellation,
+        grape = combined.grape,
+        vintage = combined.vintage,
+        optional = emptyList(),
+        reliable = listOfNotNull(
+            combined.domain?.let { "domain" },
+            combined.appellation?.let { "appellation" },
+            combined.vintage?.let { "vintage" },
+        ),
+    )
 
     fun scoreOverlap(expected: ExpectedLabel, fields: WineLabelFields): Int {
         var score = 0

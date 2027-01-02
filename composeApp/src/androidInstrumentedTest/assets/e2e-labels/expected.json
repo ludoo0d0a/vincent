@@ -322,5 +322,594 @@
         ]
       }
     ]
+  },
+  "louviere-v01-front-left30.jpg": {
+    "bottle": 9,
+    "domain": "Château La Louvière",
+    "cuvee": null,
+    "appellation": "Pessac-Léognan",
+    "grape": null,
+    "vintage": "2024",
+    "optional": [
+      "domain",
+      "appellation",
+      "vintage"
+    ],
+    "reliable": [],
+    "width": 665,
+    "height": 1600,
+    "view": "front-left30",
+    "optionalReasons": {
+      "domain": "Partially cut off or compressed by the viewing angle.",
+      "appellation": "Partially cut off or compressed by the viewing angle.",
+      "vintage": "Partially cut off or compressed by the viewing angle."
+    }
+  },
+  "louviere-v02-front.jpg": {
+    "bottle": 9,
+    "domain": "Château La Louvière",
+    "cuvee": null,
+    "appellation": "Pessac-Léognan",
+    "grape": null,
+    "vintage": "2024",
+    "optional": [],
+    "reliable": [
+      "domain",
+      "appellation",
+      "vintage"
+    ],
+    "width": 1033,
+    "height": 1600,
+    "view": "front",
+    "handwritingRedacted": true
+  },
+  "louviere-v03-front-right30.jpg": {
+    "bottle": 9,
+    "domain": "Château La Louvière",
+    "cuvee": null,
+    "appellation": "Pessac-Léognan",
+    "grape": null,
+    "vintage": "2024",
+    "optional": [
+      "domain",
+      "appellation"
+    ],
+    "reliable": [
+      "vintage"
+    ],
+    "width": 862,
+    "height": 1600,
+    "view": "front-right30",
+    "optionalReasons": {
+      "domain": "Partially cut off or compressed by the viewing angle.",
+      "appellation": "Partially cut off or compressed by the viewing angle."
+    },
+    "handwritingRedacted": true
+  },
+  "louviere-v04-side.jpg": {
+    "bottle": 9,
+    "domain": "Château La Louvière",
+    "cuvee": null,
+    "appellation": "Pessac-Léognan",
+    "grape": null,
+    "vintage": null,
+    "optional": [
+      "domain",
+      "appellation"
+    ],
+    "reliable": [],
+    "width": 1099,
+    "height": 1600,
+    "view": "side",
+    "optionalReasons": {
+      "domain": "Only a fragment is visible in this side view.",
+      "appellation": "Only a fragment is visible in this side view."
+    },
+    "handwritingRedacted": true
+  },
+  "louviere-v05-back-left.jpg": {
+    "bottle": 9,
+    "domain": "Château La Louvière",
+    "cuvee": null,
+    "appellation": "Pessac-Léognan",
+    "grape": null,
+    "vintage": "2024",
+    "optional": [
+      "appellation"
+    ],
+    "reliable": [
+      "domain",
+      "vintage"
+    ],
+    "width": 730,
+    "height": 1354,
+    "view": "back-left",
+    "optionalReasons": {
+      "appellation": "Partially cut off or compressed by the viewing angle."
+    }
+  },
+  "louviere-v06-back.jpg": {
+    "bottle": 9,
+    "domain": "Château La Louvière",
+    "cuvee": null,
+    "appellation": "Pessac-Léognan",
+    "grape": null,
+    "vintage": "2024",
+    "optional": [],
+    "reliable": [
+      "domain",
+      "appellation",
+      "vintage"
+    ],
+    "width": 1012,
+    "height": 1368,
+    "view": "back"
+  },
+  "louviere-v07-back-right.jpg": {
+    "bottle": 9,
+    "domain": "Château La Louvière",
+    "cuvee": null,
+    "appellation": "Pessac-Léognan",
+    "grape": null,
+    "vintage": null,
+    "optional": [
+      "domain",
+      "appellation"
+    ],
+    "reliable": [],
+    "width": 452,
+    "height": 1340,
+    "view": "back-right",
+    "optionalReasons": {
+      "domain": "Partially cut off or compressed by the viewing angle.",
+      "appellation": "Partially cut off or compressed by the viewing angle."
+    }
+  },
+  "louviere-v08-front-right30.jpg": {
+    "bottle": 9,
+    "domain": "Château La Louvière",
+    "cuvee": null,
+    "appellation": "Pessac-Léognan",
+    "grape": null,
+    "vintage": "2024",
+    "optional": [
+      "domain",
+      "appellation"
+    ],
+    "reliable": [
+      "vintage"
+    ],
+    "width": 624,
+    "height": 1600,
+    "view": "front-right30",
+    "optionalReasons": {
+      "domain": "Partially cut off or compressed by the viewing angle.",
+      "appellation": "Partially cut off or compressed by the viewing angle."
+    },
+    "handwritingRedacted": true
+  },
+  "louviere-v09-front-left30.jpg": {
+    "bottle": 9,
+    "domain": "Château La Louvière",
+    "cuvee": null,
+    "appellation": "Pessac-Léognan",
+    "grape": null,
+    "vintage": "2024",
+    "optional": [
+      "domain",
+      "appellation",
+      "vintage"
+    ],
+    "reliable": [],
+    "width": 723,
+    "height": 1600,
+    "view": "front-left30",
+    "optionalReasons": {
+      "domain": "Partially cut off or compressed by the viewing angle.",
+      "appellation": "Partially cut off or compressed by the viewing angle.",
+      "vintage": "Partially cut off or compressed by the viewing angle."
+    }
+  },
+  "louviere-v10-front.jpg": {
+    "bottle": 9,
+    "domain": "Château La Louvière",
+    "cuvee": null,
+    "appellation": "Pessac-Léognan",
+    "grape": null,
+    "vintage": "2024",
+    "optional": [],
+    "reliable": [
+      "domain",
+      "appellation",
+      "vintage"
+    ],
+    "width": 966,
+    "height": 1600,
+    "view": "front",
+    "handwritingRedacted": true
+  },
+  "lestage-v01-far-front.jpg": {
+    "bottle": 10,
+    "domain": "Château Lestage",
+    "cuvee": null,
+    "appellation": "Montagne-Saint-Émilion",
+    "grape": null,
+    "vintage": "2020",
+    "optional": [
+      "domain"
+    ],
+    "reliable": [
+      "appellation",
+      "vintage"
+    ],
+    "width": 705,
+    "height": 1080,
+    "view": "far-front",
+    "producer": "Arthur Yung Vigneron",
+    "notes": "Arthur Yung Vigneron is the producer, not the domain, cuvée or a grape variety. Do not extract it as the domain.",
+    "optionalReasons": {
+      "domain": "The first letter of LESTAGE is slightly cut off at the left edge."
+    }
+  },
+  "lestage-v02-far-front-right60.jpg": {
+    "bottle": 10,
+    "domain": "Château Lestage",
+    "cuvee": null,
+    "appellation": "Montagne-Saint-Émilion",
+    "grape": null,
+    "vintage": null,
+    "optional": [
+      "domain",
+      "appellation"
+    ],
+    "reliable": [],
+    "width": 275,
+    "height": 1030,
+    "view": "far-front-right60",
+    "optionalReasons": {
+      "domain": "Partially cut off or compressed by the viewing angle.",
+      "appellation": "Partially cut off or compressed by the viewing angle."
+    },
+    "producer": "Arthur Yung Vigneron",
+    "notes": "Arthur Yung Vigneron is the producer, not the domain, cuvée or a grape variety. Do not extract it as the domain."
+  },
+  "lestage-v03-far-back-left.jpg": {
+    "bottle": 10,
+    "domain": "Château Lestage",
+    "cuvee": null,
+    "appellation": "Montagne-Saint-Émilion",
+    "grape": null,
+    "vintage": null,
+    "optional": [
+      "domain",
+      "appellation"
+    ],
+    "reliable": [],
+    "width": 326,
+    "height": 718,
+    "view": "far-back-left",
+    "optionalReasons": {
+      "domain": "Partially cut off or compressed by the viewing angle.",
+      "appellation": "Partially cut off or compressed by the viewing angle."
+    },
+    "producer": "Arthur Yung Vigneron",
+    "notes": "Arthur Yung Vigneron is the producer, not the domain, cuvée or a grape variety. Do not extract it as the domain. The vintage is not printed on this back label."
+  },
+  "lestage-v04-far-back.jpg": {
+    "bottle": 10,
+    "domain": "Château Lestage",
+    "cuvee": null,
+    "appellation": "Montagne-Saint-Émilion",
+    "grape": null,
+    "vintage": null,
+    "optional": [],
+    "reliable": [
+      "domain",
+      "appellation"
+    ],
+    "width": 618,
+    "height": 750,
+    "view": "far-back",
+    "producer": "Arthur Yung Vigneron",
+    "notes": "Arthur Yung Vigneron is the producer, not the domain, cuvée or a grape variety. Do not extract it as the domain. The vintage is not printed on this back label."
+  },
+  "lestage-v05-far-back-right60.jpg": {
+    "bottle": 10,
+    "domain": "Château Lestage",
+    "cuvee": null,
+    "appellation": "Montagne-Saint-Émilion",
+    "grape": null,
+    "vintage": null,
+    "optional": [
+      "domain",
+      "appellation"
+    ],
+    "reliable": [],
+    "width": 202,
+    "height": 722,
+    "view": "far-back-right60",
+    "optionalReasons": {
+      "domain": "Partially cut off or compressed by the viewing angle.",
+      "appellation": "Partially cut off or compressed by the viewing angle."
+    },
+    "producer": "Arthur Yung Vigneron",
+    "notes": "Arthur Yung Vigneron is the producer, not the domain, cuvée or a grape variety. Do not extract it as the domain. The vintage is not printed on this back label."
+  },
+  "lestage-v06-far-front-left30.jpg": {
+    "bottle": 10,
+    "domain": "Château Lestage",
+    "cuvee": null,
+    "appellation": "Montagne-Saint-Émilion",
+    "grape": null,
+    "vintage": "2020",
+    "optional": [
+      "domain",
+      "appellation"
+    ],
+    "reliable": [
+      "vintage"
+    ],
+    "width": 520,
+    "height": 1060,
+    "view": "far-front-left30",
+    "optionalReasons": {
+      "domain": "Partially cut off or compressed by the viewing angle.",
+      "appellation": "Partially cut off or compressed by the viewing angle."
+    },
+    "producer": "Arthur Yung Vigneron",
+    "notes": "Arthur Yung Vigneron is the producer, not the domain, cuvée or a grape variety. Do not extract it as the domain."
+  },
+  "lestage-v07-close-front.jpg": {
+    "bottle": 10,
+    "domain": "Château Lestage",
+    "cuvee": null,
+    "appellation": "Montagne-Saint-Émilion",
+    "grape": null,
+    "vintage": "2020",
+    "optional": [],
+    "reliable": [
+      "domain",
+      "appellation",
+      "vintage"
+    ],
+    "width": 1126,
+    "height": 1600,
+    "view": "close-front",
+    "producer": "Arthur Yung Vigneron",
+    "notes": "Arthur Yung Vigneron is the producer, not the domain, cuvée or a grape variety. Do not extract it as the domain."
+  },
+  "lestage-v08-close-side.jpg": {
+    "bottle": 10,
+    "domain": "Château Lestage",
+    "cuvee": null,
+    "appellation": "Montagne-Saint-Émilion",
+    "grape": null,
+    "vintage": null,
+    "optional": [
+      "domain",
+      "appellation"
+    ],
+    "reliable": [],
+    "width": 346,
+    "height": 1600,
+    "view": "close-side",
+    "optionalReasons": {
+      "domain": "Only a fragment is visible in this side view.",
+      "appellation": "Only a fragment is visible in this side view."
+    },
+    "producer": "Arthur Yung Vigneron",
+    "notes": "Arthur Yung Vigneron is the producer, not the domain, cuvée or a grape variety. Do not extract it as the domain."
+  },
+  "lestage-v09-close-back-left.jpg": {
+    "bottle": 10,
+    "domain": "Château Lestage",
+    "cuvee": null,
+    "appellation": "Montagne-Saint-Émilion",
+    "grape": null,
+    "vintage": null,
+    "optional": [
+      "domain",
+      "appellation"
+    ],
+    "reliable": [],
+    "width": 946,
+    "height": 1544,
+    "view": "close-back-left",
+    "optionalReasons": {
+      "domain": "Partially cut off or compressed by the viewing angle.",
+      "appellation": "Partially cut off or compressed by the viewing angle."
+    },
+    "producer": "Arthur Yung Vigneron",
+    "notes": "Arthur Yung Vigneron is the producer, not the domain, cuvée or a grape variety. Do not extract it as the domain. The vintage is not printed on this back label."
+  },
+  "lestage-v10-close-back.jpg": {
+    "bottle": 10,
+    "domain": "Château Lestage",
+    "cuvee": null,
+    "appellation": "Montagne-Saint-Émilion",
+    "grape": null,
+    "vintage": null,
+    "optional": [
+      "appellation"
+    ],
+    "reliable": [
+      "domain"
+    ],
+    "width": 1152,
+    "height": 1587,
+    "view": "close-back",
+    "optionalReasons": {
+      "appellation": "Partially cut off or compressed by the viewing angle."
+    },
+    "producer": "Arthur Yung Vigneron",
+    "notes": "Arthur Yung Vigneron is the producer, not the domain, cuvée or a grape variety. Do not extract it as the domain. The vintage is not printed on this back label."
+  },
+  "lestage-v11-close-back-right.jpg": {
+    "bottle": 10,
+    "domain": "Château Lestage",
+    "cuvee": null,
+    "appellation": "Montagne-Saint-Émilion",
+    "grape": null,
+    "vintage": null,
+    "optional": [
+      "domain",
+      "appellation"
+    ],
+    "reliable": [],
+    "width": 805,
+    "height": 1600,
+    "view": "close-back-right",
+    "optionalReasons": {
+      "domain": "Partially cut off or compressed by the viewing angle.",
+      "appellation": "Partially cut off or compressed by the viewing angle."
+    },
+    "producer": "Arthur Yung Vigneron",
+    "notes": "Arthur Yung Vigneron is the producer, not the domain, cuvée or a grape variety. Do not extract it as the domain. The vintage is not printed on this back label."
+  },
+  "lestage-v12-close-front-left30.jpg": {
+    "bottle": 10,
+    "domain": "Château Lestage",
+    "cuvee": null,
+    "appellation": "Montagne-Saint-Émilion",
+    "grape": null,
+    "vintage": "2020",
+    "optional": [
+      "domain",
+      "appellation",
+      "vintage"
+    ],
+    "reliable": [],
+    "width": 715,
+    "height": 1600,
+    "view": "close-front-left30",
+    "optionalReasons": {
+      "domain": "Partially cut off or compressed by the viewing angle.",
+      "appellation": "Partially cut off or compressed by the viewing angle.",
+      "vintage": "Partially cut off or compressed by the viewing angle."
+    },
+    "producer": "Arthur Yung Vigneron",
+    "notes": "Arthur Yung Vigneron is the producer, not the domain, cuvée or a grape variety. Do not extract it as the domain."
+  },
+  "lestage-v13-close-front.jpg": {
+    "bottle": 10,
+    "domain": "Château Lestage",
+    "cuvee": null,
+    "appellation": "Montagne-Saint-Émilion",
+    "grape": null,
+    "vintage": "2020",
+    "optional": [],
+    "reliable": [
+      "domain",
+      "appellation",
+      "vintage"
+    ],
+    "width": 1142,
+    "height": 1600,
+    "view": "close-front",
+    "producer": "Arthur Yung Vigneron",
+    "notes": "Arthur Yung Vigneron is the producer, not the domain, cuvée or a grape variety. Do not extract it as the domain."
+  },
+  "lestage-v14-far-front.jpg": {
+    "bottle": 10,
+    "domain": "Château Lestage",
+    "cuvee": null,
+    "appellation": "Montagne-Saint-Émilion",
+    "grape": null,
+    "vintage": "2020",
+    "optional": [],
+    "reliable": [
+      "domain",
+      "appellation",
+      "vintage"
+    ],
+    "width": 746,
+    "height": 1066,
+    "view": "far-front",
+    "producer": "Arthur Yung Vigneron",
+    "notes": "Arthur Yung Vigneron is the producer, not the domain, cuvée or a grape variety. Do not extract it as the domain."
+  },
+  "lestage-v15-top-down-capsule.jpg": {
+    "bottle": 10,
+    "domain": null,
+    "cuvee": null,
+    "appellation": null,
+    "grape": null,
+    "vintage": null,
+    "optional": [],
+    "reliable": [],
+    "width": 681,
+    "height": 1139,
+    "view": "top-down-capsule",
+    "notes": "Capsule only; no wine label fields expected.",
+    "negative": true,
+    "expectedResult": "no label fields expected"
+  },
+  "sequence": {
+    "louviere": {
+      "description": "Château La Louvière: seven views in rotation order. Together they cover the full front and back labels; use for multi-photo and flat-label tests.",
+      "images": [
+        "louviere-v01-front-left30.jpg",
+        "louviere-v02-front.jpg",
+        "louviere-v03-front-right30.jpg",
+        "louviere-v04-side.jpg",
+        "louviere-v05-back-left.jpg",
+        "louviere-v06-back.jpg",
+        "louviere-v07-back-right.jpg"
+      ],
+      "combined": {
+        "domain": "Château La Louvière",
+        "cuvee": null,
+        "appellation": "Pessac-Léognan",
+        "grape": null,
+        "vintage": "2024"
+      },
+      "additionalImages": [
+        "louviere-v08-front-right30.jpg",
+        "louviere-v09-front-left30.jpg",
+        "louviere-v10-front.jpg"
+      ]
+    },
+    "lestage-far": {
+      "description": "Château Lestage, distant views: six views in rotation order, covering the front and back labels.",
+      "images": [
+        "lestage-v01-far-front.jpg",
+        "lestage-v02-far-front-right60.jpg",
+        "lestage-v03-far-back-left.jpg",
+        "lestage-v04-far-back.jpg",
+        "lestage-v05-far-back-right60.jpg",
+        "lestage-v06-far-front-left30.jpg"
+      ],
+      "combined": {
+        "domain": "Château Lestage",
+        "cuvee": null,
+        "appellation": "Montagne-Saint-Émilion",
+        "grape": null,
+        "vintage": "2020"
+      },
+      "producer": "Arthur Yung Vigneron",
+      "additionalImages": [
+        "lestage-v14-far-front.jpg"
+      ]
+    },
+    "lestage-close": {
+      "description": "Château Lestage, close views: six views in rotation order followed by another front view. Together they cover the full front and back labels.",
+      "images": [
+        "lestage-v07-close-front.jpg",
+        "lestage-v08-close-side.jpg",
+        "lestage-v09-close-back-left.jpg",
+        "lestage-v10-close-back.jpg",
+        "lestage-v11-close-back-right.jpg",
+        "lestage-v12-close-front-left30.jpg",
+        "lestage-v13-close-front.jpg"
+      ],
+      "combined": {
+        "domain": "Château Lestage",
+        "cuvee": null,
+        "appellation": "Montagne-Saint-Émilion",
+        "grape": null,
+        "vintage": "2020"
+      },
+      "producer": "Arthur Yung Vigneron"
+    }
   }
 }
