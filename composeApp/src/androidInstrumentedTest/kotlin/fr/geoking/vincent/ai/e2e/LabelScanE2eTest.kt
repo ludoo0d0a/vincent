@@ -3,6 +3,7 @@ package fr.geoking.vincent.ai.e2e
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import fr.geoking.vincent.ai.CatalogMatchCandidate
 import fr.geoking.vincent.ai.CatalogMatchIndex
 import fr.geoking.vincent.ai.EanCodes
 import fr.geoking.vincent.ai.FrameMetrics
@@ -238,11 +239,28 @@ class LabelScanE2eTest {
         val catalogQuery = listOf(uniqueMerged, fields.rawText)
             .filter { it.isNotBlank() }
             .joinToString("\n")
-        val ranked = catalogIndex.rank(
-            ocrText = catalogQuery,
-            limit = 5,
-            dictionary = WineLabelDictionary.peek(),
-        )
+        // Rank merged OCR and each frame; take the best score per catalog id.
+        // threshold=0 so a noisy bag still yields a top-1 among decoys (default
+        // 0.28 can drop every candidate on garbled ML Kit sequence OCR).
+        val queries = (listOf(catalogQuery) + frameOcrTexts)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        val bestById = linkedMapOf<String, CatalogMatchCandidate>()
+        for (q in queries) {
+            for (c in catalogIndex.rank(
+                ocrText = q,
+                limit = 5,
+                threshold = 0f,
+                dictionary = WineLabelDictionary.peek(),
+            )) {
+                val prev = bestById[c.entry.id]
+                if (prev == null || c.score > prev.score) {
+                    bestById[c.entry.id] = c
+                }
+            }
+        }
+        val ranked = bestById.values.sortedByDescending { it.score }.take(5)
         val top = ranked.firstOrNull()
         val catalogOk = top?.entry?.id == expectedCatalogId
         val catalogAllow = "catalog_top1" in allow

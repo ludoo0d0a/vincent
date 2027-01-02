@@ -66,8 +66,8 @@ def map_field_status(check: dict[str, Any] | None, expected: str | None, optiona
         return "correct"
     if found in (None, ""):
         return "optional-missing" if optional or check.get("optional") else "missing"
-    if "optional_miss" in status:
-        return "optional-missing"
+    # Non-empty classified value that does not match expected → wrong,
+    # including optional fields (optional_miss in the e2e report).
     return "wrong"
 
 
@@ -94,7 +94,9 @@ def producer_score(expected_producer: str | None, class_checks: list[dict], foun
     ok = next((c for c in class_checks if c.get("rule") == "producer_as_domain"), None)
     return {
         "expected": expected_producer,
-        "classified": None,
+        # Parser has no dedicated producer field; classified is domain when
+        # producer was not mistaken, otherwise the mistaken domain/cuvee.
+        "classified": found_domain,
         "status": "correct" if ok is None or ok.get("ok") else "wrong",
         "detail": (ok or {}).get("detail"),
     }
@@ -198,18 +200,65 @@ def checks_to_fields(
     return out
 
 
-def cer_for_image(ocr_lines: list[str], expected_label: dict | None) -> dict[str, float]:
+def best_window_cer(hyp: str, needle: str) -> float:
+    """Min CER of any window of hyp against needle (OCR may contain extra lines)."""
+    if not needle:
+        return 0.0
+    if not hyp:
+        return 1.0
+    if needle in hyp:
+        return 0.0
+    n, m = len(hyp), len(needle)
+    best = 1.0
+    lo = max(1, m - 2)
+    hi = min(n, m + 4)
+    for w in range(lo, hi + 1):
+        last = n - w
+        # Cap window scans on very long sequence OCR.
+        step = 1 if last <= 400 else max(1, last // 400)
+        i = 0
+        while i <= last:
+            best = min(best, cer(hyp[i : i + w], needle))
+            if best == 0.0:
+                return 0.0
+            i += step
+    return best
+
+
+def cer_for_image(ocr_lines: list[str], expected_label: dict | None) -> dict:
     refs = expected_strings_for_cer(expected_label)
     hyp = "\n".join(ocr_lines or [])
     hyp_acc = fold_keep_accents(hyp)
     hyp_stripped = fold_strip_accents(hyp)
     ref_acc = fold_keep_accents("\n".join(refs))
     ref_stripped = fold_strip_accents("\n".join(refs))
-    # Also score against concatenated lowercase expected tokens present in OCR order (best-effort).
+    field_cers_acc = [best_window_cer(hyp_acc, fold_keep_accents(r)) for r in refs] if refs else []
+    field_cers_strip = [
+        best_window_cer(hyp_stripped, fold_strip_accents(r)) for r in refs
+    ] if refs else []
+    mean_field_acc = round(sum(field_cers_acc) / len(field_cers_acc), 4) if field_cers_acc else None
+    mean_field_strip = (
+        round(sum(field_cers_strip) / len(field_cers_strip), 4) if field_cers_strip else None
+    )
+    accented_ref = sum(1 for ch in ref_acc if fold_strip_accents(ch) != ch)
+    accented_hyp = sum(1 for ch in hyp_acc if fold_strip_accents(ch) != ch)
     return {
         "cerKeepAccents": round(cer(hyp_acc, ref_acc), 4) if refs else None,
         "cerStripAccents": round(cer(hyp_stripped, ref_stripped), 4) if refs else None,
-        "accentStat": round(cer(hyp_acc, hyp_stripped), 4),  # how much accents matter in hyp itself
+        "meanFieldCerKeepAccents": mean_field_acc,
+        "meanFieldCerStripAccents": mean_field_strip,
+        "accentStat": {
+            "refAccentedChars": accented_ref,
+            "hypAccentedChars": accented_hyp,
+            "cerDeltaKeepMinusStrip": (
+                round(
+                    (cer(hyp_acc, ref_acc) - cer(hyp_stripped, ref_stripped)),
+                    4,
+                )
+                if refs
+                else None
+            ),
+        },
         "refCharCountKeepAccents": len(ref_acc),
         "hypCharCountKeepAccents": len(hyp_acc),
     }
@@ -360,6 +409,16 @@ def main() -> int:
     req_t = sum(i["totals"]["requiredTotal"] for i in images_out)
     opt_c = sum(i["totals"]["optionalFound"] for i in images_out)
     opt_t = sum(i["totals"]["optionalTotal"] for i in images_out)
+    field_cers_all = [
+        i["cer"]["meanFieldCerKeepAccents"]
+        for i in images_out
+        if i["cer"].get("meanFieldCerKeepAccents") is not None
+    ]
+    doc_cers_all = [
+        i["cer"]["cerKeepAccents"]
+        for i in images_out
+        if i["cer"].get("cerKeepAccents") is not None
+    ]
 
     by_group: dict[str, dict] = {}
     for g in ("bottle01-09", "louviere", "lestage", "raw", "sequence", "other"):
@@ -367,6 +426,11 @@ def main() -> int:
         if not rows:
             continue
         cers = [i["cer"]["cerKeepAccents"] for i in rows if i["cer"].get("cerKeepAccents") is not None]
+        field_cers = [
+            i["cer"]["meanFieldCerKeepAccents"]
+            for i in rows
+            if i["cer"].get("meanFieldCerKeepAccents") is not None
+        ]
         by_group[g] = {
             "images": len(rows),
             "requiredCorrect": sum(i["totals"]["requiredCorrect"] for i in rows),
@@ -374,6 +438,9 @@ def main() -> int:
             "optionalFound": sum(i["totals"]["optionalFound"] for i in rows),
             "optionalTotal": sum(i["totals"]["optionalTotal"] for i in rows),
             "meanCerKeepAccents": round(sum(cers) / len(cers), 4) if cers else None,
+            "meanFieldCerKeepAccents": (
+                round(sum(field_cers) / len(field_cers), 4) if field_cers else None
+            ),
         }
 
     payload = {
@@ -390,6 +457,12 @@ def main() -> int:
             "optionalFound": opt_c,
             "optionalTotal": opt_t,
             "images": len(images_out),
+            "meanFieldCerKeepAccents": (
+                round(sum(field_cers_all) / len(field_cers_all), 4) if field_cers_all else None
+            ),
+            "meanDocCerKeepAccents": (
+                round(sum(doc_cers_all) / len(doc_cers_all), 4) if doc_cers_all else None
+            ),
         },
         "totalsByGroup": by_group,
         "images": images_out,
@@ -420,24 +493,42 @@ def render_markdown(payload: dict) -> str:
     lines.append(
         f"- Optional fields: **{t['optionalFound']}/{t['optionalTotal']}** found"
     )
+    if t.get("meanFieldCerKeepAccents") is not None:
+        lines.append(
+            f"- Mean field CER (lowercase, accents kept): **{t['meanFieldCerKeepAccents']:.4f}**"
+        )
+    if t.get("meanDocCerKeepAccents") is not None:
+        lines.append(
+            f"- Mean document CER of raw OCR vs joined expected strings: **{t['meanDocCerKeepAccents']:.4f}**"
+        )
+    lines.append(
+        "- Field status: `correct` / `wrong` / `missing` / `optional-missing` / `not-printed`"
+    )
+    lines.append(
+        "- CER: raw ML Kit text vs expected field strings; lowercase; accents kept (strip-accent CER in JSON)"
+    )
     lines.append("")
     lines.append("## Totals by group")
     lines.append("")
-    lines.append("| Group | Images | Required | Optional | Mean CER (accents kept) |")
-    lines.append("|---|---:|---:|---:|---:|")
+    lines.append(
+        "| Group | Images | Required | Optional | Mean field CER (accents kept) | Mean doc CER |"
+    )
+    lines.append("|---|---:|---:|---:|---:|---:|")
     for g, info in (payload.get("totalsByGroup") or {}).items():
+        fcer = info.get("meanFieldCerKeepAccents")
         cer = info.get("meanCerKeepAccents")
+        fcer_s = "—" if fcer is None else f"{fcer:.4f}"
         cer_s = "—" if cer is None else f"{cer:.4f}"
         lines.append(
             f"| {g} | {info['images']} | "
             f"{info['requiredCorrect']}/{info['requiredTotal']} | "
-            f"{info['optionalFound']}/{info['optionalTotal']} | {cer_s} |"
+            f"{info['optionalFound']}/{info['optionalTotal']} | {fcer_s} | {cer_s} |"
         )
     lines.append("")
     lines.append("## Per image")
     lines.append("")
     lines.append(
-        "| Image | Group | OCR lines (raw) | domain | appellation | vintage | cuvee | grape | producer | req | CER |"
+        "| Image | Group | OCR lines (raw) | domain | appellation | vintage | cuvee | grape | producer | req | field CER |"
     )
     lines.append("|---|---|---|---|---|---|---|---|---|---:|---:|")
 
@@ -452,18 +543,21 @@ def render_markdown(payload: dict) -> str:
         return f"{st}<br>exp=`{exp_s}`<br>got=`{got_s}`"
 
     for img in payload["images"]:
+        ocr_lines = img.get("rawOcrLines") or []
         ocr = " / ".join(
             (ln or "").replace("|", "\\|").replace("\n", " ")
-            for ln in (img.get("rawOcrLines") or [])[:8]
+            for ln in ocr_lines[:6]
         )
-        if len(img.get("rawOcrLines") or []) > 8:
-            ocr += " …"
+        if len(ocr_lines) > 6:
+            ocr += f" … ({len(ocr_lines)} lines)"
         if not ocr:
             ocr = "—"
         fields = img["fields"]
         cells = [cell(fields[f]) for f in FIELDS]
         tot = img["totals"]
-        cer = img["cer"].get("cerKeepAccents")
+        cer = img["cer"].get("meanFieldCerKeepAccents")
+        if cer is None:
+            cer = img["cer"].get("cerKeepAccents")
         cer_s = "—" if cer is None else f"{cer:.4f}"
         lines.append(
             f"| `{img['image']}` | {img['group']} | {ocr} | "
@@ -471,6 +565,19 @@ def render_markdown(payload: dict) -> str:
             + f" | {tot['requiredCorrect']}/{tot['requiredTotal']} | {cer_s} |"
         )
     lines.append("")
+    lines.append("## Raw ML Kit OCR lines")
+    lines.append("")
+    for img in payload["images"]:
+        lines.append(f"### `{img['image']}`")
+        lines.append("")
+        ocr_lines = img.get("rawOcrLines") or []
+        if not ocr_lines:
+            lines.append("_no OCR lines_")
+        else:
+            lines.append("```")
+            lines.extend(ocr_lines)
+            lines.append("```")
+        lines.append("")
     return "\n".join(lines) + "\n"
 
 

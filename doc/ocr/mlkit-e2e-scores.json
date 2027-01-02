@@ -1,0 +1,6165 @@
+{
+  "engine": "mlkit",
+  "ocrEnginePrimary": "play-services-mlkit-text-recognition:19.0.1",
+  "ocrEngineFallbackUsed": true,
+  "ocrFallbackReason": "E2E build forced bundled Latin OCR because unbundled Play Services model could not be used on the CI emulator. Production default remains unbundled.",
+  "sourceReportGeneratedAtEpochMs": 1798901136625,
+  "sourceRun": "https://github.com/ludoo0d0a/vincent/actions/runs/53309484410 (commit 4025ffe; e2e failed on catalog_top1 for sequence:louviere and sequence:lestage-close)",
+  "e2eSummary": {
+    "images": 66,
+    "requiredChecks": 110,
+    "requiredPassed": 60,
+    "requiredFailedHard": 0,
+    "requiredAllowlisted": 50,
+    "robustnessVariants": 33,
+    "robustnessPassed": 4,
+    "sequences": 3,
+    "barcodes": 12,
+    "barcodesMatched": 4,
+    "catalogSequencesOk": 1
+  },
+  "totals": {
+    "requiredCorrect": 60,
+    "requiredTotal": 110,
+    "optionalFound": 37,
+    "optionalTotal": 116,
+    "images": 77,
+    "meanFieldCerKeepAccents": 0.3421,
+    "meanDocCerKeepAccents": 2.8583
+  },
+  "totalsByGroup": {
+    "bottle01-09": {
+      "images": 15,
+      "requiredCorrect": 30,
+      "requiredTotal": 46,
+      "optionalFound": 2,
+      "optionalTotal": 10,
+      "meanCerKeepAccents": 1.3316,
+      "meanFieldCerKeepAccents": 0.1781
+    },
+    "louviere": {
+      "images": 11,
+      "requiredCorrect": 7,
+      "requiredTotal": 16,
+      "optionalFound": 3,
+      "optionalTotal": 15,
+      "meanCerKeepAccents": 8.5056,
+      "meanFieldCerKeepAccents": 0.3864
+    },
+    "lestage": {
+      "images": 17,
+      "requiredCorrect": 11,
+      "requiredTotal": 23,
+      "optionalFound": 3,
+      "optionalTotal": 19,
+      "meanCerKeepAccents": 2.5179,
+      "meanFieldCerKeepAccents": 0.3799
+    },
+    "raw": {
+      "images": 34,
+      "requiredCorrect": 12,
+      "requiredTotal": 25,
+      "optionalFound": 29,
+      "optionalTotal": 72,
+      "meanCerKeepAccents": 1.865,
+      "meanFieldCerKeepAccents": 0.3823
+    }
+  },
+  "images": [
+    {
+      "image": "bottle01-pecoulas-viognier.jpg",
+      "kind": "single",
+      "group": "bottle01-09",
+      "bottle": null,
+      "rawOcrLines": [
+        "VIOGNIER",
+        "COTEAUX I DE L'ARDECHE",
+        "INDICATION GEOGRAPHIQOE PROTECEE",
+        "DOMAINE DE",
+        "ecoulal",
+        "Mis en bouteille à la propriété par Eldin pere et ils"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Domaine de Pécoulas",
+          "classified": "DOMAINE DE ecoulal",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "appellation": {
+          "expected": "Coteaux de l'Ardèche",
+          "classified": "Ardèche",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "INDICATION GEOGRAPHIQOE PROTECEE",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": "Viognier",
+          "classified": "Viognier",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 3,
+        "requiredTotal": 3,
+        "optionalFound": 0,
+        "optionalTotal": 0
+      },
+      "cer": {
+        "cerKeepAccents": 2.2857,
+        "cerStripAccents": 2.2449,
+        "meanFieldCerKeepAccents": 0.1202,
+        "meanFieldCerStripAccents": 0.086,
+        "accentStat": {
+          "refAccentedChars": 8,
+          "hypAccentedChars": 24,
+          "cerDeltaKeepMinusStrip": 0.0408
+        },
+        "refCharCountKeepAccents": 49,
+        "hypCharCountKeepAccents": 137
+      }
+    },
+    {
+      "image": "bottle02-pecoulas-chardonnay.jpg",
+      "kind": "single",
+      "group": "bottle01-09",
+      "bottle": null,
+      "rawOcrLines": [
+        "DOMA AINE",
+        "PECOULA",
+        "DE",
+        "COTEAUX DE L",
+        "L'ARDÈCHE",
+        "INDICATION GÉOGRAPHIQUE PROTÉGÉE",
+        "Charden",
+        "PROPRIÉTÉ PAR ELD"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Domaine de Pecoulas",
+          "classified": "DOMA AINE",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Coteaux de l'Ardèche",
+          "classified": "Ardèche",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "Charden",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": "Chardonnay",
+          "classified": null,
+          "status": "missing",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 1,
+        "requiredTotal": 3,
+        "optionalFound": 0,
+        "optionalTotal": 0
+      },
+      "cer": {
+        "cerKeepAccents": 1.2157,
+        "cerStripAccents": 1.2157,
+        "meanFieldCerKeepAccents": 0.2895,
+        "meanFieldCerStripAccents": 0.2895,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 20,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 51,
+        "hypCharCountKeepAccents": 102
+      }
+    },
+    {
+      "image": "bottle03-lablachere-trias-cevenol.jpg",
+      "kind": "single",
+      "group": "bottle01-09",
+      "bottle": null,
+      "rawOcrLines": [
+        "CAVE",
+        "DEablachee",
+        "VIOGNIER",
+        "ARDÈCHE",
+        "hiss"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Cave de Lablachère",
+          "classified": "CAVE DEablachee",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "appellation": {
+          "expected": "Ardèche",
+          "classified": "Ardèche",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": "Trias Cévenol",
+          "classified": "hiss",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "grape": {
+          "expected": "Viognier",
+          "classified": "Viognier",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 3,
+        "requiredTotal": 3,
+        "optionalFound": 0,
+        "optionalTotal": 1
+      },
+      "cer": {
+        "cerKeepAccents": 0.5918,
+        "cerStripAccents": 0.5714,
+        "meanFieldCerKeepAccents": 0.2756,
+        "meanFieldCerStripAccents": 0.2618,
+        "accentStat": {
+          "refAccentedChars": 9,
+          "hypAccentedChars": 5,
+          "cerDeltaKeepMinusStrip": 0.0204
+        },
+        "refCharCountKeepAccents": 49,
+        "hypCharCountKeepAccents": 37
+      }
+    },
+    {
+      "image": "bottle04-sieur-darques-chardo.jpg",
+      "kind": "single",
+      "group": "bottle01-09",
+      "bottle": null,
+      "rawOcrLines": [
+        "Charde",
+        "SANS SULFTES",
+        "AJOUTÉS",
+        "CHARDONNAY",
+        "PAYS D'00",
+        "NOIDATIOl 6E OBRAPHOUE",
+        "SIEUR D'AROIEA"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Sieur d'Arques",
+          "classified": "SIEUR D'AROIEA",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Pays d'Oc",
+          "classified": null,
+          "status": "missing",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": "Chardo",
+          "classified": "Charde",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "grape": {
+          "expected": "Chardonnay",
+          "classified": "Chardonnay",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 1,
+        "requiredTotal": 3,
+        "optionalFound": 0,
+        "optionalTotal": 1
+      },
+      "cer": {
+        "cerKeepAccents": 1.5476,
+        "cerStripAccents": 1.5238,
+        "meanFieldCerKeepAccents": 0.1091,
+        "meanFieldCerStripAccents": 0.1091,
+        "accentStat": {
+          "refAccentedChars": 5,
+          "hypAccentedChars": 12,
+          "cerDeltaKeepMinusStrip": 0.0238
+        },
+        "refCharCountKeepAccents": 42,
+        "hypCharCountKeepAccents": 86
+      }
+    },
+    {
+      "image": "bottle05-la-javeline-touraine.jpg",
+      "kind": "single",
+      "group": "bottle01-09",
+      "bottle": null,
+      "rawOcrLines": [
+        "2024",
+        "SAUVIGNON",
+        "TOURA WNE"
+      ],
+      "fields": {
+        "domain": {
+          "expected": null,
+          "classified": "SAUVIGNON",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "appellation": {
+          "expected": "Touraine",
+          "classified": null,
+          "status": "missing",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": "2024",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "cuvee": {
+          "expected": "La Javeline",
+          "classified": "TOURA WNE",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "grape": {
+          "expected": "Sauvignon",
+          "classified": "Sauvignon Blanc",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 1,
+        "requiredTotal": 2,
+        "optionalFound": 1,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 0.7429,
+        "cerStripAccents": 0.7429,
+        "meanFieldCerKeepAccents": 0.2443,
+        "meanFieldCerStripAccents": 0.2443,
+        "accentStat": {
+          "refAccentedChars": 4,
+          "hypAccentedChars": 3,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 35,
+        "hypCharCountKeepAccents": 24
+      }
+    },
+    {
+      "image": "bottle06-rebmann-pinot-gris.jpg",
+      "kind": "single",
+      "group": "bottle01-09",
+      "bottle": null,
+      "rawOcrLines": [
+        "EE MA A",
+        "PINOT GRIS",
+        "VIN D'ALSACE",
+        "Appellation ndOrigine Protégee",
+        "2024"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Rebmann",
+          "classified": "VIN D'ALSACE",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Alsace",
+          "classified": "Alsace",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": "2024",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "EE MA A",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": "Pinot Gris",
+          "classified": "Pinot Gris",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 3,
+        "requiredTotal": 4,
+        "optionalFound": 0,
+        "optionalTotal": 0
+      },
+      "cer": {
+        "cerKeepAccents": 1.6667,
+        "cerStripAccents": 1.6667,
+        "meanFieldCerKeepAccents": 0.1429,
+        "meanFieldCerStripAccents": 0.1429,
+        "accentStat": {
+          "refAccentedChars": 4,
+          "hypAccentedChars": 11,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 30,
+        "hypCharCountKeepAccents": 67
+      }
+    },
+    {
+      "image": "bottle07-alma-cersius-eclatant.jpg",
+      "kind": "single",
+      "group": "bottle01-09",
+      "bottle": null,
+      "rawOcrLines": [
+        "Eclalant",
+        "StRAH GRENACHE ALICANTE",
+        "2015",
+        "ALMA CERSIUS",
+        "CoTEAUX DI BÉZIERS"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Alma Cersius",
+          "classified": "CoTEAUX DI BÉZIERS",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Coteaux de Béziers",
+          "classified": null,
+          "status": "missing",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "vintage": {
+          "expected": "2015",
+          "classified": "2015",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "cuvee": {
+          "expected": "EclaTant",
+          "classified": "Eclalant",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "grape": {
+          "expected": "Syrah, Grenache, Alicante",
+          "classified": "Grenache, Alicante",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 2,
+        "requiredTotal": 5,
+        "optionalFound": 0,
+        "optionalTotal": 0
+      },
+      "cer": {
+        "cerKeepAccents": 0.8169,
+        "cerStripAccents": 0.8169,
+        "meanFieldCerKeepAccents": 0.0601,
+        "meanFieldCerStripAccents": 0.0601,
+        "accentStat": {
+          "refAccentedChars": 10,
+          "hypAccentedChars": 10,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 71,
+        "hypCharCountKeepAccents": 69
+      }
+    },
+    {
+      "image": "bottle08-ravasqueira-reserva.jpg",
+      "kind": "single",
+      "group": "bottle01-09",
+      "bottle": null,
+      "rawOcrLines": [
+        "RAVAS SQJEIRA",
+        "DESDE 1943",
+        "RESERVE",
+        "DA FA",
+        "AMILIA",
+        "VINHO REGIONAL",
+        "2021",
+        "ALENTEJANO",
+        "ESTAT TE B OTTLED"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Ravasqueira",
+          "classified": "VINHO REGIONAL",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Vinho Regional Alentejano",
+          "classified": null,
+          "status": "missing",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "vintage": {
+          "expected": "2021",
+          "classified": "2021",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "cuvee": {
+          "expected": "Reserva da Família",
+          "classified": "RAVAS SQJEIRA",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 1,
+        "requiredTotal": 3,
+        "optionalFound": 0,
+        "optionalTotal": 1
+      },
+      "cer": {
+        "cerKeepAccents": 0.9836,
+        "cerStripAccents": 0.9836,
+        "meanFieldCerKeepAccents": 0.2076,
+        "meanFieldCerStripAccents": 0.1937,
+        "accentStat": {
+          "refAccentedChars": 8,
+          "hypAccentedChars": 15,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 61,
+        "hypCharCountKeepAccents": 94
+      }
+    },
+    {
+      "image": "bottle09-chateau-la-louviere.jpg",
+      "kind": "single",
+      "group": "bottle01-09",
+      "bottle": null,
+      "rawOcrLines": [
+        "2024",
+        "CHẤTEAU,",
+        "LOUV. IÈRE",
+        "PESSAC-LE ÉOGNAN",
+        "Grand Vin de BordeatuN",
+        "TAMILLE ANDRE LURTON"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château La Louvière",
+          "classified": "PESSAC-LE ÉOGNAN",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Pessac-Léognan",
+          "classified": null,
+          "status": "missing",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": "2024",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "LOUV. IÈRE",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 1,
+        "requiredTotal": 3,
+        "optionalFound": 0,
+        "optionalTotal": 0
+      },
+      "cer": {
+        "cerKeepAccents": 1.4615,
+        "cerStripAccents": 1.4359,
+        "meanFieldCerKeepAccents": 0.1704,
+        "meanFieldCerStripAccents": 0.1529,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 15,
+          "cerDeltaKeepMinusStrip": 0.0256
+        },
+        "refCharCountKeepAccents": 39,
+        "hypCharCountKeepAccents": 85
+      }
+    },
+    {
+      "image": "group01-pecoulas-lablachere.jpg#bottle1",
+      "kind": "group",
+      "group": "bottle01-09",
+      "bottle": 1,
+      "rawOcrLines": [
+        "VIOGNIER",
+        "CoTEAUX DE E L'ARDBCHE",
+        "INDICATION GEOGRAPHICOE E PROTEGEE",
+        "DOMAINE DE",
+        "coulas",
+        "Mis en bouteille à la propriété par Eldin pere et fils"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Domaine de Pécoulas",
+          "classified": "DOMAINE DE coulas",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "appellation": {
+          "expected": "Coteaux de l'Ardèche",
+          "classified": "Ardèche",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "INDICATION GEOGRAPHICOE E PROTEGEE",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": "Viognier",
+          "classified": "Viognier",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 3,
+        "requiredTotal": 3,
+        "optionalFound": 0,
+        "optionalTotal": 0
+      },
+      "cer": {
+        "cerKeepAccents": 2.3061,
+        "cerStripAccents": 2.2653,
+        "meanFieldCerKeepAccents": 0.1026,
+        "meanFieldCerStripAccents": 0.1026,
+        "accentStat": {
+          "refAccentedChars": 8,
+          "hypAccentedChars": 25,
+          "cerDeltaKeepMinusStrip": 0.0408
+        },
+        "refCharCountKeepAccents": 49,
+        "hypCharCountKeepAccents": 139
+      }
+    },
+    {
+      "image": "group01-pecoulas-lablachere.jpg#bottle2",
+      "kind": "group",
+      "group": "bottle01-09",
+      "bottle": 2,
+      "rawOcrLines": [
+        "DOMAINE",
+        "PECOULAS",
+        "DE",
+        "COTEAUX DE L'ARDÈCHE",
+        "( DE L",
+        "INDICATION GÉOGRAPHIQUE PROTÉGEE",
+        "Charden",
+        "19UTEILLE A LA PROPRIÉTÉ PAR EL DIN Pns I"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Domaine de Pecoulas",
+          "classified": "DOMAINE PECOULAS",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "appellation": {
+          "expected": "Coteaux de l'Ardèche",
+          "classified": "Coteaux de l'Ardèche",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "Charden",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": "Chardonnay",
+          "classified": null,
+          "status": "missing",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 2,
+        "requiredTotal": 3,
+        "optionalFound": 0,
+        "optionalTotal": 0
+      },
+      "cer": {
+        "cerKeepAccents": 1.7255,
+        "cerStripAccents": 1.7255,
+        "meanFieldCerKeepAccents": 0.2211,
+        "meanFieldCerStripAccents": 0.2211,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 26,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 51,
+        "hypCharCountKeepAccents": 130
+      }
+    },
+    {
+      "image": "group01-pecoulas-lablachere.jpg#bottle3",
+      "kind": "group",
+      "group": "bottle01-09",
+      "bottle": 3,
+      "rawOcrLines": [
+        "CAVE DE)",
+        "VIOGNIER",
+        "ARDÈCHE"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Cave de Lablachère",
+          "classified": "CAVE DE) VIOGNIER",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Ardèche",
+          "classified": "Ardèche",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": "Trias Cévenol",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "grape": {
+          "expected": "Viognier",
+          "classified": "Viognier",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 2,
+        "requiredTotal": 2,
+        "optionalFound": 0,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 0.6735,
+        "cerStripAccents": 0.6531,
+        "meanFieldCerKeepAccents": 0.3504,
+        "meanFieldCerStripAccents": 0.3365,
+        "accentStat": {
+          "refAccentedChars": 9,
+          "hypAccentedChars": 4,
+          "cerDeltaKeepMinusStrip": 0.0204
+        },
+        "refCharCountKeepAccents": 49,
+        "hypCharCountKeepAccents": 25
+      }
+    },
+    {
+      "image": "group02-sieur-darques-javeline-rebmann.jpg#bottle4",
+      "kind": "group",
+      "group": "bottle01-09",
+      "bottle": 4,
+      "rawOcrLines": [
+        "Chando",
+        "SANS SULFITES AIoUTES",
+        "CHARDONNAY",
+        "PAYS D'OC",
+        "KOiDATION 6E00RAPUES",
+        "SIEUR D'AROLEA"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Sieur d'Arques",
+          "classified": "SANS SULFITES AIoUTES",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Pays d'Oc",
+          "classified": "Pays d'Oc",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": "Chardo",
+          "classified": "Chando",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "grape": {
+          "expected": "Chardonnay",
+          "classified": "Chardonnay",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 2,
+        "requiredTotal": 3,
+        "optionalFound": 0,
+        "optionalTotal": 1
+      },
+      "cer": {
+        "cerKeepAccents": 1.4762,
+        "cerStripAccents": 1.4762,
+        "meanFieldCerKeepAccents": 0.0536,
+        "meanFieldCerStripAccents": 0.0536,
+        "accentStat": {
+          "refAccentedChars": 5,
+          "hypAccentedChars": 10,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 42,
+        "hypCharCountKeepAccents": 85
+      }
+    },
+    {
+      "image": "group02-sieur-darques-javeline-rebmann.jpg#bottle5",
+      "kind": "group",
+      "group": "bottle01-09",
+      "bottle": 5,
+      "rawOcrLines": [
+        "2024",
+        "SAUViGNON",
+        "TOURAINE"
+      ],
+      "fields": {
+        "domain": {
+          "expected": null,
+          "classified": "SAUViGNON",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "appellation": {
+          "expected": "Touraine",
+          "classified": "Touraine",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": "2024",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "cuvee": {
+          "expected": "La Javeline",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "grape": {
+          "expected": "Sauvignon",
+          "classified": "Sauvignon Blanc",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 2,
+        "requiredTotal": 2,
+        "optionalFound": 1,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 0.7143,
+        "cerStripAccents": 0.7143,
+        "meanFieldCerKeepAccents": 0.1818,
+        "meanFieldCerStripAccents": 0.1818,
+        "accentStat": {
+          "refAccentedChars": 4,
+          "hypAccentedChars": 2,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 35,
+        "hypCharCountKeepAccents": 23
+      }
+    },
+    {
+      "image": "group02-sieur-darques-javeline-rebmann.jpg#bottle6",
+      "kind": "group",
+      "group": "bottle01-09",
+      "bottle": 6,
+      "rawOcrLines": [
+        "EE M A N",
+        "MA",
+        "PINOT GRIS",
+        "VIN D'ALSACE",
+        "Appellation d'Origine Protégée",
+        "2024"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Rebmann",
+          "classified": "VIN D'ALSACE",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Alsace",
+          "classified": "Alsace",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": "2024",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "EE M A N",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": "Pinot Gris",
+          "classified": "Pinot Gris",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 3,
+        "requiredTotal": 4,
+        "optionalFound": 0,
+        "optionalTotal": 0
+      },
+      "cer": {
+        "cerKeepAccents": 1.7667,
+        "cerStripAccents": 1.7667,
+        "meanFieldCerKeepAccents": 0.1429,
+        "meanFieldCerStripAccents": 0.1429,
+        "accentStat": {
+          "refAccentedChars": 4,
+          "hypAccentedChars": 14,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 30,
+        "hypCharCountKeepAccents": 71
+      }
+    },
+    {
+      "image": "louviere-v01-front-left30.jpg",
+      "kind": "single",
+      "group": "louviere",
+      "bottle": null,
+      "rawOcrLines": [
+        "L4 LO",
+        "PESSAC",
+        "FAMILL4"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château La Louvière",
+          "classified": "PESSAC",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Pessac-Léognan",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "L4 LO",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 0,
+        "optionalTotal": 3
+      },
+      "cer": {
+        "cerKeepAccents": 0.6667,
+        "cerStripAccents": 0.6667,
+        "meanFieldCerKeepAccents": 0.7212,
+        "meanFieldCerStripAccents": 0.7212,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 3,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 39,
+        "hypCharCountKeepAccents": 20
+      }
+    },
+    {
+      "image": "louviere-v02-front.jpg",
+      "kind": "single",
+      "group": "louviere",
+      "bottle": null,
+      "rawOcrLines": [
+        "2024",
+        "CHẬTEAU",
+        "LA LOIIVIE",
+        "PESSAC-LEEOGN NAN",
+        "Grand a de",
+        "FAMALLE ANDRÉ h"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château La Louvière",
+          "classified": "LA LOIIVIE",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Pessac-Léognan",
+          "classified": null,
+          "status": "missing",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": "2024",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "PESSAC-LEEOGN NAN",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 1,
+        "requiredTotal": 3,
+        "optionalFound": 0,
+        "optionalTotal": 0
+      },
+      "cer": {
+        "cerKeepAccents": 1.0513,
+        "cerStripAccents": 1.0,
+        "meanFieldCerKeepAccents": 0.1767,
+        "meanFieldCerStripAccents": 0.1353,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 13,
+          "cerDeltaKeepMinusStrip": 0.0513
+        },
+        "refCharCountKeepAccents": 39,
+        "hypCharCountKeepAccents": 68
+      }
+    },
+    {
+      "image": "louviere-v03-front-right30.jpg",
+      "kind": "single",
+      "group": "louviere",
+      "bottle": null,
+      "rawOcrLines": [
+        "2024",
+        "EAU",
+        "UVÈRE",
+        "ciOGHA",
+        "Bordeaux"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château La Louvière",
+          "classified": "ciOGHA",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Pessac-Léognan",
+          "classified": "Bordeaux",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": "2024",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "UVÈRE",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 1,
+        "requiredTotal": 1,
+        "optionalFound": 0,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 0.7692,
+        "cerStripAccents": 0.7692,
+        "meanFieldCerKeepAccents": 0.5013,
+        "meanFieldCerStripAccents": 0.4774,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 5,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 39,
+        "hypCharCountKeepAccents": 30
+      }
+    },
+    {
+      "image": "louviere-v04-side.jpg",
+      "kind": "single",
+      "group": "louviere",
+      "bottle": null,
+      "rawOcrLines": [
+        "Chắtenu etl",
+        "History",
+        "nbkenu",
+        "Histuri"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château La Louvière",
+          "classified": "nbkenu",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Pessac-Léognan",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "Chắtenu etl",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 0,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 0.7647,
+        "cerStripAccents": 0.7353,
+        "meanFieldCerKeepAccents": 0.6823,
+        "meanFieldCerStripAccents": 0.656,
+        "accentStat": {
+          "refAccentedChars": 6,
+          "hypAccentedChars": 5,
+          "cerDeltaKeepMinusStrip": 0.0294
+        },
+        "refCharCountKeepAccents": 34,
+        "hypCharCountKeepAccents": 34
+      }
+    },
+    {
+      "image": "louviere-v05-back-left.jpg",
+      "kind": "single",
+      "group": "louviere",
+      "bottle": null,
+      "rawOcrLines": [
+        "Grand",
+        "Château emblème de Pessac-Léognan",
+        "raisonnée. Élevage en barriques de chêt",
+        "Historique, Vi ignobles de Merlot et Caberner Su",
+        "INGREDIENTS / NUTAITION",
+        "E (100 ml): 309 KJ/ 75 kcal",
+        "LÀ LOUVIERI",
+        "R",
+        "La",
+        "CHẤTEAU",
+        "Emblematic Château of the Pessac-L Lgnan s",
+        "Historic Monument. Vineyards of Merlot u C",
+        "Z0% en amphors.",
+        "Domaine familial et",
+        "Aged in oak barrels, demi-muids and",
+        "Family estate and sustainabe",
+        "Under sústainable lar",
+        "D'UNE exPLOnA",
+        "AUTE",
+        "VRONN",
+        "CONTAJNS SU0LRINA",
+        "INNEHALLER",
+        "SIARCZYNY -C",
+        "PESSA 1ClEO",
+        "APPELLATION PESSACLEOGNA",
+        "PRODUIT DE FRANCE PAUOE",
+        "2094",
+        "FAMILLEANLRE LORT",
+        "MIS EN BOUTEILLE AU",
+        "- RNDEHODMESS",
+        "axcr des cocséye"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château La Louvière",
+          "classified": "Château emblème de Pessac-Léognan",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Pessac-Léognan",
+          "classified": "Pessac-Léognan",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": null,
+          "status": "missing",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "Historic Monument. Vineyards of Merlot u C",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": "Merlot",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 2,
+        "optionalFound": 1,
+        "optionalTotal": 1
+      },
+      "cer": {
+        "cerKeepAccents": 14.8718,
+        "cerStripAccents": 14.8205,
+        "meanFieldCerKeepAccents": 0.2412,
+        "meanFieldCerStripAccents": 0.2237,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 106,
+          "cerDeltaKeepMinusStrip": 0.0513
+        },
+        "refCharCountKeepAccents": 39,
+        "hypCharCountKeepAccents": 616
+      }
+    },
+    {
+      "image": "louviere-v06-back.jpg",
+      "kind": "single",
+      "group": "louviere",
+      "bottle": null,
+      "rawOcrLines": [
+        "LA LOUVIÈRE",
+        "CHẤTEAU",
+        "Grand Vin de Bordeaux",
+        "Aleau enblème de Pessac-Léognan depuis 1799. Classé Monument",
+        "Tasomnée. Đlev age en barriques de chêne français, en demi-muids et",
+        "istoigueVignobles de Merlot et Cabernet Sauvignon en culture",
+        "Entblernatic Château of the Pessac-Léognan since l799, Classified",
+        "Histoi Monument Viney ards of Merlot and Cabernet Sauvignon",
+        "Aged in oak barrels, demi-muids and 20% in amphoras.",
+        "Domaine familial et V ignoble Engagé.",
+        "20% en amphores.",
+        "under sustainable farming",
+        "Family estate and sustainable vineyard.",
+        "SoUNE SPLOTA",
+        "CE.NO",
+        "NALEU",
+        "SMENT",
+        "uSTAA,",
+        "HABLs",
+        "2024",
+        "PESSAC LEOGNAN",
+        "WIN",
+        "APPELLATION PESSAC-LÉOGNAN CONTROLÉE",
+        "PRODUIT DE FRANCE. PRODUCT OF FRANCE",
+        "CERTIFIED WINEGAOWER",
+        "FAMILLE ANDRÉ LURTON",
+        "EILLE AU CHATEAU",
+        "ANDRÉ LUKION, TiCULTEUR À I ÉoGNAN.FRANG",
+        "BNTHALT SULFKTE - BEVA. SULIETEN",
+        "alcoohsécs pendaat la",
+        "SULFITTER",
+        "SULFIITTEJA",
+        "ZAWIERA",
+        "aves sự la sake de l'enfent"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château La Louvière",
+          "classified": "Domaine familial et V ignoble Engagé",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Pessac-Léognan",
+          "classified": "Pessac-Léognan",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": "2024",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "Histoi Monument Viney ards of Merlot and Cabernet Sauvignon",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": "Cabernet Sauvignon, Sauvignon Blanc, Merlot",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 2,
+        "requiredTotal": 3,
+        "optionalFound": 0,
+        "optionalTotal": 0
+      },
+      "cer": {
+        "cerKeepAccents": 21.7692,
+        "cerStripAccents": 21.7179,
+        "meanFieldCerKeepAccents": 0.1754,
+        "meanFieldCerStripAccents": 0.1754,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 146,
+          "cerDeltaKeepMinusStrip": 0.0513
+        },
+        "refCharCountKeepAccents": 39,
+        "hypCharCountKeepAccents": 886
+      }
+    },
+    {
+      "image": "louviere-v07-back-right.jpg",
+      "kind": "single",
+      "group": "louviere",
+      "bottle": null,
+      "rawOcrLines": [
+        "tirdeaux",
+        "puis 1799,Classé Monument",
+        "tnet SauvYgnon en culture",
+        "keneIrancaiS, ,en demi-muids et",
+        "ŠInoe 1799,",
+        ",Classified",
+        "d Cabernet t Sauvignon",
+        "in amphoras.",
+        "NTROLER",
+        "3 l338835l0 24 104"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château La Louvière",
+          "classified": "keneIrancaiS, ,en demi-muids et",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Pessac-Léognan",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "3 l338835l0 24 104",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": "Sauvignon Blanc",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 0,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 4.6176,
+        "cerStripAccents": 4.5588,
+        "meanFieldCerKeepAccents": 0.6635,
+        "meanFieldCerStripAccents": 0.6635,
+        "accentStat": {
+          "refAccentedChars": 6,
+          "hypAccentedChars": 27,
+          "cerDeltaKeepMinusStrip": 0.0588
+        },
+        "refCharCountKeepAccents": 34,
+        "hypCharCountKeepAccents": 179
+      }
+    },
+    {
+      "image": "louviere-v08-front-right30.jpg",
+      "kind": "single",
+      "group": "louviere",
+      "bottle": null,
+      "rawOcrLines": [
+        "2024",
+        "NÀTEAU",
+        "\\VIÈRE",
+        "iOGNA AN",
+        "Vnde",
+        "Bordeaux",
+        "LURTON"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château La Louvière",
+          "classified": "NÀTEAU",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Pessac-Léognan",
+          "classified": "Bordeaux",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": "2024",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "\\VIÈRE",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 1,
+        "requiredTotal": 1,
+        "optionalFound": 0,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 0.9744,
+        "cerStripAccents": 0.9487,
+        "meanFieldCerKeepAccents": 0.4662,
+        "meanFieldCerStripAccents": 0.4486,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 9,
+          "cerDeltaKeepMinusStrip": 0.0256
+        },
+        "refCharCountKeepAccents": 39,
+        "hypCharCountKeepAccents": 48
+      }
+    },
+    {
+      "image": "louviere-v09-front-left30.jpg",
+      "kind": "single",
+      "group": "louviere",
+      "bottle": null,
+      "rawOcrLines": [
+        "2024",
+        "CHÂTE",
+        "LA L OU",
+        "PESSAC-L0",
+        "FAMILLE.ANDKE"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château La Louvière",
+          "classified": "CHÂTE",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "appellation": {
+          "expected": "Pessac-Léognan",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": "2024",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "LA L OU",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 2,
+        "optionalTotal": 3
+      },
+      "cer": {
+        "cerKeepAccents": 0.7436,
+        "cerStripAccents": 0.7436,
+        "meanFieldCerKeepAccents": 0.2769,
+        "meanFieldCerStripAccents": 0.2594,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 7,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 39,
+        "hypCharCountKeepAccents": 42
+      }
+    },
+    {
+      "image": "louviere-v10-front.jpg",
+      "kind": "single",
+      "group": "louviere",
+      "bottle": null,
+      "rawOcrLines": [
+        "2024",
+        "LA LOUV VIỆRE",
+        "CHẮTEAU",
+        "PESSAAC-LÉOGNNAN",
+        "Grand Vin de. Bordeaux",
+        "FAMILLE ANDRE LURTON"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château La Louvière",
+          "classified": "PESSAAC-LÉOGNNAN",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Pessac-Léognan",
+          "classified": "Bordeaux",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": "2024",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "LA LOUV VIỆRE",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 1,
+        "requiredTotal": 3,
+        "optionalFound": 0,
+        "optionalTotal": 0
+      },
+      "cer": {
+        "cerKeepAccents": 1.641,
+        "cerStripAccents": 1.6154,
+        "meanFieldCerKeepAccents": 0.2406,
+        "meanFieldCerStripAccents": 0.2231,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 15,
+          "cerDeltaKeepMinusStrip": 0.0256
+        },
+        "refCharCountKeepAccents": 39,
+        "hypCharCountKeepAccents": 87
+      }
+    },
+    {
+      "image": "lestage-v01-far-front.jpg",
+      "kind": "single",
+      "group": "lestage",
+      "bottle": null,
+      "rawOcrLines": [
+        "Ghâteau",
+        "ESTTAGE",
+        "AGNE-SAIINT-ÉMILION",
+        "2020",
+        "Arthur Yung Vigneron",
+        "GRAHD VIN DE BORDEAUX"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "Arthur Yung Vigneron",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": "Bordeaux",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "vintage": {
+          "expected": "2020",
+          "classified": "2020",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "ESTTAGE",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": "Sémillon",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "Arthur Yung Vigneron",
+          "status": "wrong",
+          "detail": "'Arthur Yung Vigneron' classified as domain=`Arthur Yung Vigneron` and/or cuvee=`ESTTAGE` (must not)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 1,
+        "requiredTotal": 2,
+        "optionalFound": 0,
+        "optionalTotal": 1
+      },
+      "cer": {
+        "cerKeepAccents": 0.4844,
+        "cerStripAccents": 0.4844,
+        "meanFieldCerKeepAccents": 0.1235,
+        "meanFieldCerStripAccents": 0.1235,
+        "accentStat": {
+          "refAccentedChars": 8,
+          "hypAccentedChars": 12,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 64,
+        "hypCharCountKeepAccents": 83
+      }
+    },
+    {
+      "image": "lestage-v02-far-front-right60.jpg",
+      "kind": "single",
+      "group": "lestage",
+      "bottle": null,
+      "rawOcrLines": [],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": null,
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 0,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 1.0,
+        "cerStripAccents": 1.0,
+        "meanFieldCerKeepAccents": 1.0,
+        "meanFieldCerStripAccents": 1.0,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 0,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 59,
+        "hypCharCountKeepAccents": 0
+      }
+    },
+    {
+      "image": "lestage-v03-far-back-left.jpg",
+      "kind": "single",
+      "group": "lestage",
+      "bottle": null,
+      "rawOcrLines": [
+        "LES!",
+        "MONTA CNE5",
+        "APPELLA7/ON MONTACNE",
+        "Arthar ans",
+        "CRA No IN DE",
+        "4%10",
+        "EN BOuTEIELE",
+        "MIS E",
+        "CHÂTEAU LESTAGE",
+        "33570 NONI",
+        "PRODb",
+        "cON TIENr0ES SULF"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "CHÂTEAU LESTAGE PRODb",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "LES!",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "CHÂTEAU LESTAGE PRODb",
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 1,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 1.8305,
+        "cerStripAccents": 1.8136,
+        "meanFieldCerKeepAccents": 0.397,
+        "meanFieldCerStripAccents": 0.397,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 24,
+          "cerDeltaKeepMinusStrip": 0.0169
+        },
+        "refCharCountKeepAccents": 59,
+        "hypCharCountKeepAccents": 135
+      }
+    },
+    {
+      "image": "lestage-v04-far-back.jpg",
+      "kind": "single",
+      "group": "lestage",
+      "bottle": null,
+      "rawOcrLines": [
+        "Ghateau",
+        "LES!TAGE",
+        "APPELLATIoN MONTAGNE-SAINT-ÉMILION CONTRÔLÉE",
+        "MONTAGNES ATNT-ÉMILION",
+        "Arthur Yung Vigneron",
+        "CHÂTEAU LESTAGE SCEA LESTAGE MONTAGNE",
+        "MIS EN BOUTEILLE AU CHATEAU PAR",
+        "GRAND VIN DE BORDEAUX",
+        "S3570 MONTAGNE -FRAN NCE",
+        "coNTIENT DES SULEITES-CONTAINS SULFITES",
+        "3l 19237113687 1",
+        "NRODUIT DE FRANCE"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "CHÂTEAU LESTAGE SCEA LESTAGE MONTAGNE",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": "Montagny",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "grape": {
+          "expected": null,
+          "classified": "Sémillon",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "CHÂTEAU LESTAGE SCEA LESTAGE MONTAGNE",
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 1,
+        "requiredTotal": 2,
+        "optionalFound": 0,
+        "optionalTotal": 0
+      },
+      "cer": {
+        "cerKeepAccents": 4.0847,
+        "cerStripAccents": 4.0678,
+        "meanFieldCerKeepAccents": 0.0,
+        "meanFieldCerStripAccents": 0.0,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 43,
+          "cerDeltaKeepMinusStrip": 0.0169
+        },
+        "refCharCountKeepAccents": 59,
+        "hypCharCountKeepAccents": 297
+      }
+    },
+    {
+      "image": "lestage-v05-far-back-right60.jpg",
+      "kind": "single",
+      "group": "lestage",
+      "bottle": null,
+      "rawOcrLines": [
+        "eneron",
+        "wowTAcNE"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "wowTAcNE",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "eneron",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "wowTAcNE",
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 0,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 0.8644,
+        "cerStripAccents": 0.8644,
+        "meanFieldCerKeepAccents": 0.9556,
+        "meanFieldCerStripAccents": 0.9556,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 1,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 59,
+        "hypCharCountKeepAccents": 15
+      }
+    },
+    {
+      "image": "lestage-v06-far-front-left30.jpg",
+      "kind": "single",
+      "group": "lestage",
+      "bottle": null,
+      "rawOcrLines": [
+        "LE",
+        "ESTI",
+        "MONTAAGNE-5",
+        "Arthur",
+        "GRAND VIN DE"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "MONTAAGNE-5",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": "2020",
+          "classified": null,
+          "status": "missing",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "ESTI",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "MONTAAGNE-5",
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 1,
+        "optionalFound": 0,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 0.625,
+        "cerStripAccents": 0.625,
+        "meanFieldCerKeepAccents": 0.7114,
+        "meanFieldCerStripAccents": 0.7114,
+        "accentStat": {
+          "refAccentedChars": 8,
+          "hypAccentedChars": 6,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 64,
+        "hypCharCountKeepAccents": 39
+      }
+    },
+    {
+      "image": "lestage-v07-close-front.jpg",
+      "kind": "single",
+      "group": "lestage",
+      "bottle": null,
+      "rawOcrLines": [
+        "Gháteau",
+        "LESTA",
+        "MONTAGNNE-SAINTT-ÉMILION",
+        "2020",
+        "Arthur Yung Vigneron",
+        "GRAND VI IN DE BO ORDEAUX"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "MONTAGNNE-SAINTT-ÉMILION",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": "Bordeaux",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "vintage": {
+          "expected": "2020",
+          "classified": "2020",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "LESTA",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": "Sémillon",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "MONTAGNNE-SAINTT-ÉMILION",
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 1,
+        "requiredTotal": 3,
+        "optionalFound": 0,
+        "optionalTotal": 0
+      },
+      "cer": {
+        "cerKeepAccents": 0.5156,
+        "cerStripAccents": 0.5,
+        "meanFieldCerKeepAccents": 0.1061,
+        "meanFieldCerStripAccents": 0.0894,
+        "accentStat": {
+          "refAccentedChars": 8,
+          "hypAccentedChars": 14,
+          "cerDeltaKeepMinusStrip": 0.0156
+        },
+        "refCharCountKeepAccents": 64,
+        "hypCharCountKeepAccents": 90
+      }
+    },
+    {
+      "image": "lestage-v08-close-side.jpg",
+      "kind": "single",
+      "group": "lestage",
+      "bottle": null,
+      "rawOcrLines": [],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": null,
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 0,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 1.0,
+        "cerStripAccents": 1.0,
+        "meanFieldCerKeepAccents": 1.0,
+        "meanFieldCerStripAccents": 1.0,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 0,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 59,
+        "hypCharCountKeepAccents": 0
+      }
+    },
+    {
+      "image": "lestage-v09-close-back-left.jpg",
+      "kind": "single",
+      "group": "lestage",
+      "bottle": null,
+      "rawOcrLines": [
+        "Gtead",
+        "LESTA",
+        "MONTA GNE SAINI",
+        "APPELLATION",
+        "MONTAGNE-SAINT-EM",
+        "Vig",
+        "Arthur Yung",
+        "GRAND VIN DE E BOR",
+        "S EN BOU TELLLE A CH",
+        "CHÂTEAU LES TAGE SCEA LES TA",
+        "3357o M ONTA GNE",
+        "3l192371/136",
+        "4PRODUIT DE FRAN",
+        "CÔNTIENT DES SULFITES -CONI"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "CHÂTEAU LES TAGE SCEA LES TA",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": "Montagny",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "CÔNTIENT DES SULFITES -CONI",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "CHÂTEAU LES TAGE SCEA LES TA",
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 0,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 2.8983,
+        "cerStripAccents": 2.8814,
+        "meanFieldCerKeepAccents": 0.2313,
+        "meanFieldCerStripAccents": 0.2162,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 40,
+          "cerDeltaKeepMinusStrip": 0.0169
+        },
+        "refCharCountKeepAccents": 59,
+        "hypCharCountKeepAccents": 217
+      }
+    },
+    {
+      "image": "lestage-v10-close-back.jpg",
+      "kind": "single",
+      "group": "lestage",
+      "bottle": null,
+      "rawOcrLines": [
+        "Ghateau",
+        "LESTAGI",
+        "MONTAG",
+        "APPELLATION",
+        "AGNE SATNT- ÉMIL",
+        "MONTAGNE-SAINT-ÉMILION CONT",
+        "GRANDVIN DE E BORDEAUX",
+        "Arthur Yung Vigneron",
+        "S EN BOUTELLLE AU CHÂTEAU PA",
+        "CHATEAU LESTAGE SCEA LESTA AGE MON TAS",
+        "53570 MON IAGNE - FRANCE",
+        "3192371",
+        "113687 71",
+        "PR RODUAI DE FRANCE",
+        "CONTIENI DES VLEITES-CON TAINS SULFITES"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "CHATEAU LESTAGE SCEA LESTA AGE MON TAS",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": "Montagne-Saint-Emilion",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "MONTAGNE-SAINT-ÉMILION CONT",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": "Sémillon",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "CHATEAU LESTAGE SCEA LESTA AGE MON TAS",
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 1,
+        "requiredTotal": 1,
+        "optionalFound": 1,
+        "optionalTotal": 1
+      },
+      "cer": {
+        "cerKeepAccents": 4.0339,
+        "cerStripAccents": 4.0169,
+        "meanFieldCerKeepAccents": 0.0222,
+        "meanFieldCerStripAccents": 0.0,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 48,
+          "cerDeltaKeepMinusStrip": 0.0169
+        },
+        "refCharCountKeepAccents": 59,
+        "hypCharCountKeepAccents": 294
+      }
+    },
+    {
+      "image": "lestage-v11-close-back-right.jpg",
+      "kind": "single",
+      "group": "lestage",
+      "bottle": null,
+      "rawOcrLines": [
+        "Ghoteauu",
+        "STAG GE",
+        "RSAINT-E",
+        "CNESAINT-",
+        "-EMILION CONTRÔLÉE",
+        "ÉMILIoN",
+        "Yung Vigneron",
+        "DE",
+        "RDEAUX",
+        "CHATEAU PAR",
+        "LESTAGE MONTAGNE",
+        "FRANCE",
+        "36871",
+        "ANCE",
+        "SULEITES"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "CHATEAU PAR LESTAGE MONTAGNE",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": "Saint-Emilion",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "STAG GE",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": "Sémillon",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "CHATEAU PAR LESTAGE MONTAGNE",
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 1,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 1.7458,
+        "cerStripAccents": 1.7288,
+        "meanFieldCerKeepAccents": 0.3793,
+        "meanFieldCerStripAccents": 0.3419,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 22,
+          "cerDeltaKeepMinusStrip": 0.0169
+        },
+        "refCharCountKeepAccents": 59,
+        "hypCharCountKeepAccents": 142
+      }
+    },
+    {
+      "image": "lestage-v12-close-front-left30.jpg",
+      "kind": "single",
+      "group": "lestage",
+      "bottle": null,
+      "rawOcrLines": [
+        "LESI",
+        "MONTA CNESA",
+        "ORAND"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "MONTA CNESA",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": "2020",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "LESI",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "MONTA CNESA",
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 0,
+        "optionalTotal": 3
+      },
+      "cer": {
+        "cerKeepAccents": 0.7656,
+        "cerStripAccents": 0.7656,
+        "meanFieldCerKeepAccents": 0.8223,
+        "meanFieldCerStripAccents": 0.8223,
+        "accentStat": {
+          "refAccentedChars": 8,
+          "hypAccentedChars": 3,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 64,
+        "hypCharCountKeepAccents": 22
+      }
+    },
+    {
+      "image": "lestage-v13-close-front.jpg",
+      "kind": "single",
+      "group": "lestage",
+      "bottle": null,
+      "rawOcrLines": [
+        "Gháteaa",
+        "STA",
+        "MONTAGNE-SAINTT-EMILION",
+        "LES AGE",
+        "2020",
+        "Arthur Yung Vigneron",
+        "SRAND YIN DE BORDEAUA"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "STA",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": "Montagny",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "vintage": {
+          "expected": "2020",
+          "classified": "2020",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "LES AGE",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": "Sémillon",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "STA",
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 2,
+        "requiredTotal": 3,
+        "optionalFound": 0,
+        "optionalTotal": 0
+      },
+      "cer": {
+        "cerKeepAccents": 0.625,
+        "cerStripAccents": 0.5938,
+        "meanFieldCerKeepAccents": 0.1561,
+        "meanFieldCerStripAccents": 0.128,
+        "accentStat": {
+          "refAccentedChars": 8,
+          "hypAccentedChars": 13,
+          "cerDeltaKeepMinusStrip": 0.0312
+        },
+        "refCharCountKeepAccents": 64,
+        "hypCharCountKeepAccents": 91
+      }
+    },
+    {
+      "image": "lestage-v14-far-front.jpg",
+      "kind": "single",
+      "group": "lestage",
+      "bottle": null,
+      "rawOcrLines": [
+        "Gháteau",
+        "LES STA GE",
+        "MONTAGN NE-SAINT-E EMILION",
+        "2020",
+        "Arthur Yung Vigneron",
+        "GRAND VIN DE BORD EAUX"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "Arthur Yung Vigneron",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": "Montagny",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "vintage": {
+          "expected": "2020",
+          "classified": "2020",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "LES STA GE",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": "Sémillon",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "Arthur Yung Vigneron",
+          "status": "wrong",
+          "detail": "'Arthur Yung Vigneron' classified as domain=`Arthur Yung Vigneron` and/or cuvee=`LES STA GE` (must not)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 1,
+        "requiredTotal": 3,
+        "optionalFound": 0,
+        "optionalTotal": 0
+      },
+      "cer": {
+        "cerKeepAccents": 0.5312,
+        "cerStripAccents": 0.5,
+        "meanFieldCerKeepAccents": 0.1568,
+        "meanFieldCerStripAccents": 0.1288,
+        "accentStat": {
+          "refAccentedChars": 8,
+          "hypAccentedChars": 16,
+          "cerDeltaKeepMinusStrip": 0.0312
+        },
+        "refCharCountKeepAccents": 64,
+        "hypCharCountKeepAccents": 94
+      }
+    },
+    {
+      "image": "lestage-v15-top-down-capsule.jpg",
+      "kind": "negative",
+      "group": "lestage",
+      "bottle": null,
+      "rawOcrLines": [
+        "COLTANT",
+        "SPUE",
+        "DD",
+        "FRANGARe",
+        "La B0",
+        "BC"
+      ],
+      "fields": {
+        "domain": {
+          "expected": null,
+          "classified": "FRANGARe",
+          "status": "not-printed",
+          "allowlisted": true,
+          "reportStatus": "negative_invented_allowlisted"
+        },
+        "appellation": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "negative_empty_ok"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "negative_empty_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "COLTANT",
+          "status": "not-printed",
+          "allowlisted": true,
+          "reportStatus": "negative_invented_allowlisted"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "negative_empty_ok"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 2,
+        "optionalFound": 0,
+        "optionalTotal": 0
+      },
+      "cer": {
+        "cerKeepAccents": null,
+        "cerStripAccents": null,
+        "meanFieldCerKeepAccents": null,
+        "meanFieldCerStripAccents": null,
+        "accentStat": {
+          "refAccentedChars": 0,
+          "hypAccentedChars": 6,
+          "cerDeltaKeepMinusStrip": null
+        },
+        "refCharCountKeepAccents": 0,
+        "hypCharCountKeepAccents": 33
+      }
+    },
+    {
+      "image": "raw/group01-pecoulas-lablachere.jpg#bottle1",
+      "kind": "raw-group",
+      "group": "raw",
+      "bottle": 1,
+      "rawOcrLines": [
+        "VIOGNIER",
+        "CoTEAUX DE L'ARDECHE",
+        "vGEoGRABICO",
+        "INDICATION",
+        "DOMAINE DE",
+        "coulas",
+        "Mis en bouteille à la a prcopriété par Eldin pére et is",
+        "1358"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Domaine de Pécoulas",
+          "classified": "DOMAINE DE coulas",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "appellation": {
+          "expected": "Coteaux de l'Ardèche",
+          "classified": "Coteaux de l'Ardèche",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "vGEoGRABICO",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": "Viognier",
+          "classified": "Viognier",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 1,
+        "requiredTotal": 1,
+        "optionalFound": 2,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 2.1633,
+        "cerStripAccents": 2.102,
+        "meanFieldCerKeepAccents": 0.0693,
+        "meanFieldCerStripAccents": 0.0526,
+        "accentStat": {
+          "refAccentedChars": 8,
+          "hypAccentedChars": 25,
+          "cerDeltaKeepMinusStrip": 0.0612
+        },
+        "refCharCountKeepAccents": 49,
+        "hypCharCountKeepAccents": 131
+      }
+    },
+    {
+      "image": "raw/group01-pecoulas-lablachere.jpg#bottle2",
+      "kind": "raw-group",
+      "group": "raw",
+      "bottle": 2,
+      "rawOcrLines": [
+        "DOMAINE",
+        "DE",
+        "PEC CoULAS",
+        "COTEAUX DE L'ARDÈCHE",
+        "HQUE PROTEGÉE",
+        "INDICATION",
+        "N GEOGRAPHIC",
+        "Chadenu"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Domaine de Pecoulas",
+          "classified": "DOMAINE DE PEC CoULAS",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "appellation": {
+          "expected": "Coteaux de l'Ardèche",
+          "classified": "Coteaux de l'Ardèche",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "Chadenu",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": "Chardonnay",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 1,
+        "requiredTotal": 1,
+        "optionalFound": 1,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 0.8431,
+        "cerStripAccents": 0.8431,
+        "meanFieldCerKeepAccents": 0.2702,
+        "meanFieldCerStripAccents": 0.2702,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 14,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 51,
+        "hypCharCountKeepAccents": 88
+      }
+    },
+    {
+      "image": "raw/group01-pecoulas-lablachere.jpg#bottle3",
+      "kind": "raw-group",
+      "group": "raw",
+      "bottle": 3,
+      "rawOcrLines": [
+        "CAVE",
+        "VIOGNIER",
+        "ARDÈCHE",
+        "iss"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Cave de Lablachère",
+          "classified": "CAVE VIOGNIER",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Ardèche",
+          "classified": "Ardèche",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": "Trias Cévenol",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "grape": {
+          "expected": "Viognier",
+          "classified": "Viognier",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 2,
+        "optionalTotal": 4
+      },
+      "cer": {
+        "cerKeepAccents": 0.6735,
+        "cerStripAccents": 0.6531,
+        "meanFieldCerKeepAccents": 0.3729,
+        "meanFieldCerStripAccents": 0.3729,
+        "accentStat": {
+          "refAccentedChars": 9,
+          "hypAccentedChars": 4,
+          "cerDeltaKeepMinusStrip": 0.0204
+        },
+        "refCharCountKeepAccents": 49,
+        "hypCharCountKeepAccents": 25
+      }
+    },
+    {
+      "image": "raw/group02-sieur-darques-javeline-rebmann.jpg#bottle4",
+      "kind": "raw-group",
+      "group": "raw",
+      "bottle": 4,
+      "rawOcrLines": [
+        "SIEUR D ARQUR",
+        "Chando",
+        "SANS SULFITES AJOUTÉS",
+        "CHARDONNAY",
+        "oiDATI",
+        "PAYS DOo"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Sieur d'Arques",
+          "classified": "SANS SULFITES AJOUTÉS",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Pays d'Oc",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": "Chardo",
+          "classified": "Chando",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "grape": {
+          "expected": "Chardonnay",
+          "classified": "Chardonnay",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 1,
+        "optionalTotal": 4
+      },
+      "cer": {
+        "cerKeepAccents": 1.0,
+        "cerStripAccents": 1.0,
+        "meanFieldCerKeepAccents": 0.1091,
+        "meanFieldCerStripAccents": 0.1091,
+        "accentStat": {
+          "refAccentedChars": 5,
+          "hypAccentedChars": 11,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 42,
+        "hypCharCountKeepAccents": 69
+      }
+    },
+    {
+      "image": "raw/group02-sieur-darques-javeline-rebmann.jpg#bottle5",
+      "kind": "raw-group",
+      "group": "raw",
+      "bottle": 5,
+      "rawOcrLines": [
+        "2024",
+        "SAUVIGNON",
+        "TOURAINE"
+      ],
+      "fields": {
+        "domain": {
+          "expected": null,
+          "classified": "SAUVIGNON",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "appellation": {
+          "expected": "Touraine",
+          "classified": "Touraine",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": "2024",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "cuvee": {
+          "expected": "La Javeline",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "grape": {
+          "expected": "Sauvignon",
+          "classified": "Sauvignon Blanc",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 3,
+        "optionalTotal": 4
+      },
+      "cer": {
+        "cerKeepAccents": 0.7143,
+        "cerStripAccents": 0.7143,
+        "meanFieldCerKeepAccents": 0.1818,
+        "meanFieldCerStripAccents": 0.1818,
+        "accentStat": {
+          "refAccentedChars": 4,
+          "hypAccentedChars": 2,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 35,
+        "hypCharCountKeepAccents": 23
+      }
+    },
+    {
+      "image": "raw/group02-sieur-darques-javeline-rebmann.jpg#bottle6",
+      "kind": "raw-group",
+      "group": "raw",
+      "bottle": 6,
+      "rawOcrLines": [
+        "O'UNE SPLONA",
+        "S",
+        "ALE",
+        "ONNE",
+        "MA AN",
+        "PINOT GRIS",
+        "VIN D'ALSACE",
+        "Appellation dOrigine Protégée",
+        "2024"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Rebmann",
+          "classified": "VIN D'ALSACE",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Alsace",
+          "classified": "Alsace",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": "2024",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "MA AN",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": "Pinot Gris",
+          "classified": "Pinot Gris",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 1,
+        "optionalFound": 3,
+        "optionalTotal": 3
+      },
+      "cer": {
+        "cerKeepAccents": 2.3333,
+        "cerStripAccents": 2.3333,
+        "meanFieldCerKeepAccents": 0.1429,
+        "meanFieldCerStripAccents": 0.1429,
+        "accentStat": {
+          "refAccentedChars": 4,
+          "hypAccentedChars": 16,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 30,
+        "hypCharCountKeepAccents": 88
+      }
+    },
+    {
+      "image": "raw/bottle07-alma-cersius-eclatant.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "Eclal'ant",
+        "SrRAH GRENACHE ALICANTE Q",
+        "2015",
+        "ALMA CERSIUS",
+        "COTEAUX DE BE ZIERS"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Alma Cersius",
+          "classified": "COTEAUX DE BE ZIERS",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Coteaux de Béziers",
+          "classified": null,
+          "status": "missing",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "vintage": {
+          "expected": "2015",
+          "classified": "2015",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "cuvee": {
+          "expected": "EclaTant",
+          "classified": "Eclal'ant",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "grape": {
+          "expected": "Syrah, Grenache, Alicante",
+          "classified": "Grenache, Alicante",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 2,
+        "requiredTotal": 5,
+        "optionalFound": 0,
+        "optionalTotal": 0
+      },
+      "cer": {
+        "cerKeepAccents": 0.8169,
+        "cerStripAccents": 0.8169,
+        "meanFieldCerKeepAccents": 0.0962,
+        "meanFieldCerStripAccents": 0.0851,
+        "accentStat": {
+          "refAccentedChars": 10,
+          "hypAccentedChars": 11,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 71,
+        "hypCharCountKeepAccents": 73
+      }
+    },
+    {
+      "image": "raw/bottle08-ravasqueira-reserva.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "RAVAS SQUEIRA",
+        "DESDE 1943",
+        "RESERV",
+        "DA F FAMÍLIA",
+        "VINHO REGIONAL ALENTEJANO",
+        "2021",
+        "ESTATE BOTTLED"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Ravasqueira",
+          "classified": "RAVAS SQUEIRA",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "appellation": {
+          "expected": "Vinho Regional Alentejano",
+          "classified": null,
+          "status": "missing",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "vintage": {
+          "expected": "2021",
+          "classified": "2021",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "cuvee": {
+          "expected": "Reserva da Família",
+          "classified": "VINHO REGIONAL ALENTEJANO",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 2,
+        "requiredTotal": 3,
+        "optionalFound": 0,
+        "optionalTotal": 1
+      },
+      "cer": {
+        "cerKeepAccents": 0.7541,
+        "cerStripAccents": 0.7541,
+        "meanFieldCerKeepAccents": 0.101,
+        "meanFieldCerStripAccents": 0.101,
+        "accentStat": {
+          "refAccentedChars": 8,
+          "hypAccentedChars": 14,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 61,
+        "hypCharCountKeepAccents": 90
+      }
+    },
+    {
+      "image": "raw/bottle09-chateau-la-louviere.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "16:59",
+        "X",
+        "2024",
+        "CHẤTEAU,",
+        "LA LOUVIỆRE",
+        "PESSAC-LÉOGNAN",
+        "Grand Vin de Bordeats",
+        "TAMILLE ANDRE LURTON",
+        "Domaine Appellation",
+        "O Photo unique",
+        "ķ° LTE l57",
+        "Millésime",
+        "Cuvée Cépage",
+        "4 Galerie",
+        "V Utiliser ceci"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château La Louvière",
+          "classified": "Domaine Appellation Cuvée Cépage",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Pessac-Léognan",
+          "classified": "Pessac-Léognan",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": "2024",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "LA LOUVIỆRE",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 2,
+        "requiredTotal": 3,
+        "optionalFound": 0,
+        "optionalTotal": 0
+      },
+      "cer": {
+        "cerKeepAccents": 3.9231,
+        "cerStripAccents": 3.8718,
+        "meanFieldCerKeepAccents": 0.0702,
+        "meanFieldCerStripAccents": 0.0351,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 36,
+          "cerDeltaKeepMinusStrip": 0.0513
+        },
+        "refCharCountKeepAccents": 39,
+        "hypCharCountKeepAccents": 186
+      }
+    },
+    {
+      "image": "raw/louviere-v01-front-left30.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "NDRE LURTO",
+        "90",
+        "CHÂ",
+        "LA Lol",
+        "PESSAC"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château La Louvière",
+          "classified": "CHÂ",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "appellation": {
+          "expected": "Pessac-Léognan",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "LA Lol",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 1,
+        "optionalTotal": 3
+      },
+      "cer": {
+        "cerKeepAccents": 0.8205,
+        "cerStripAccents": 0.8205,
+        "meanFieldCerKeepAccents": 0.7224,
+        "meanFieldCerStripAccents": 0.7224,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 7,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 39,
+        "hypCharCountKeepAccents": 31
+      }
+    },
+    {
+      "image": "raw/louviere-v02-front.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "LURTON",
+        "2024",
+        "LA LoUVỆ",
+        "CHẬTEAU",
+        "PESSAC LEOGNAN",
+        "Grand Vn",
+        "AMILLE ANRRE"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château La Louvière",
+          "classified": "PESSAC LEOGNAN",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Pessac-Léognan",
+          "classified": "Pessac-Léognan",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": "2024",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "LA LoUVỆ",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 1,
+        "optionalFound": 2,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 1.0769,
+        "cerStripAccents": 1.0513,
+        "meanFieldCerKeepAccents": 0.2581,
+        "meanFieldCerStripAccents": 0.2168,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 12,
+          "cerDeltaKeepMinusStrip": 0.0256
+        },
+        "refCharCountKeepAccents": 39,
+        "hypCharCountKeepAccents": 65
+      }
+    },
+    {
+      "image": "raw/louviere-v03-front-right30.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "2024",
+        "ON",
+        "HATENU",
+        "AND",
+        "TÈRE",
+        "BordeaUN"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château La Louvière",
+          "classified": "TÈRE",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Pessac-Léognan",
+          "classified": "Bordeaux",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": "2024",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "HATENU",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 1,
+        "optionalTotal": 3
+      },
+      "cer": {
+        "cerKeepAccents": 0.8974,
+        "cerStripAccents": 0.8718,
+        "meanFieldCerKeepAccents": 0.4724,
+        "meanFieldCerStripAccents": 0.4311,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 6,
+          "cerDeltaKeepMinusStrip": 0.0256
+        },
+        "refCharCountKeepAccents": 39,
+        "hypCharCountKeepAccents": 32
+      }
+    },
+    {
+      "image": "raw/louviere-v04-side.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "LA LOUV",
+        "ANDRE LỰ"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château La Louvière",
+          "classified": "ANDRE LỰ",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Pessac-Léognan",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "LA LOUV",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 0,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 0.7353,
+        "cerStripAccents": 0.7059,
+        "meanFieldCerKeepAccents": 0.9286,
+        "meanFieldCerStripAccents": 0.9286,
+        "accentStat": {
+          "refAccentedChars": 6,
+          "hypAccentedChars": 4,
+          "cerDeltaKeepMinusStrip": 0.0294
+        },
+        "refCharCountKeepAccents": 34,
+        "hypCharCountKeepAccents": 16
+      }
+    },
+    {
+      "image": "raw/louviere-v05-back-left.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "LOUVIERE",
+        "DAE LURTON",
+        "CHÂTEAU",
+        "LA LO/VIỆR",
+        "Grand liBnk",
+        "Château embleobles de",
+        "nblème de Pessaco et",
+        "raisonnée. Élevage en bi",
+        "riques de chene",
+        "Domaine familial",
+        "Pessac-Lése",
+        "Emblematic Chậteau of the of Me",
+        "sta",
+        "Historic Monu",
+        "nument. Vineya",
+        "ee demi-",
+        "ed eusai",
+        "Aged ino",
+        "Oak",
+        "Family estate an",
+        "NGREDENTS INUTRITION",
+        "E(00 n S09WI75 kal",
+        "4",
+        "ESSACLO",
+        "P'RODUT DE P",
+        "2024",
+        "FAMILLEANDRE L",
+        "MIS 0UTEILLE"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château La Louvière",
+          "classified": "CHÂTEAU LA LO/VIỆR",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Pessac-Léognan",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": "2024",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "E(00 n S09WI75 kal ESSACLO",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 1,
+        "optionalTotal": 3
+      },
+      "cer": {
+        "cerKeepAccents": 8.5897,
+        "cerStripAccents": 8.5897,
+        "meanFieldCerKeepAccents": 0.1892,
+        "meanFieldCerStripAccents": 0.1717,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 69,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 39,
+        "hypCharCountKeepAccents": 372
+      }
+    },
+    {
+      "image": "raw/louviere-v06-back.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "IERE",
+        "UTON",
+        "LA LOUVIÈRE",
+        "CHẤTEAU,",
+        "Grand Vin de Bordeaux",
+        "enbkme de Pess",
+        "pobles",
+        "es de M",
+        "lture",
+        "Monument",
+        "evage en barriq",
+        "ETlot et Cabernet Sauvignon muids e",
+        "20 es",
+        "ene trançais, en",
+        "e en amp",
+        "e Chatecau",
+        "Domaine familial et Vignoble Engagé.",
+        "Léognan depuis 1799, Classe",
+        "nent, vhe Pessac-Léognan since",
+        "underrds of Merlot and C",
+        "Cabernet",
+        "Pamaels, demie Tarm:amphoras.",
+        "htate and sustainable vineyard.",
+        "ESSACL",
+        "ATION PESSA",
+        "oUTE",
+        "EAMILLE ANDRE LURTON",
+        "LEOGNA",
+        "FRANCE. PROCE OF FRANCE",
+        "2024",
+        "1799,",
+        "ALY",
+        "LE AU CHATEO",
+        "MiTLTEUR ALBOGNAN FRANO",
+        "ODEEYAT SLRA",
+        "LTAN SOLPiTSA",
+        "Classified"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château La Louvière",
+          "classified": "Domaine familial et Vignoble Engagé",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Pessac-Léognan",
+          "classified": "Pessac-Léognan",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": "2024",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "IERE",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": "Cabernet Sauvignon, Sauvignon Blanc, Merlot",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 2,
+        "optionalTotal": 3
+      },
+      "cer": {
+        "cerKeepAccents": 13.1538,
+        "cerStripAccents": 13.1026,
+        "meanFieldCerKeepAccents": 0.1228,
+        "meanFieldCerStripAccents": 0.1228,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 94,
+          "cerDeltaKeepMinusStrip": 0.0513
+        },
+        "refCharCountKeepAccents": 39,
+        "hypCharCountKeepAccents": 550
+      }
+    },
+    {
+      "image": "raw/louviere-v07-back-right.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "ERE",
+        "rdeaux",
+        "Monum",
+        "ument",
+        "en cultur",
+        "demi-uids et",
+        "e 1799,Cassified",
+        "thet Sauvignon",
+        "TALO",
+        "ANDRE"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château La Louvière",
+          "classified": "rdeaux",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Pessac-Léognan",
+          "classified": "Bordeaux",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "ERE",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": "Sauvignon Blanc",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 0,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 2.1471,
+        "cerStripAccents": 2.1176,
+        "meanFieldCerKeepAccents": 0.6898,
+        "meanFieldCerStripAccents": 0.6898,
+        "accentStat": {
+          "refAccentedChars": 6,
+          "hypAccentedChars": 13,
+          "cerDeltaKeepMinusStrip": 0.0294
+        },
+        "refCharCountKeepAccents": 34,
+        "hypCharCountKeepAccents": 88
+      }
+    },
+    {
+      "image": "raw/louviere-v08-front-right30.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "2024",
+        "WÀTEAU",
+        "ÈRE",
+        "c1i0GNAN",
+        "ANDRE",
+        "Bordeaux"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château La Louvière",
+          "classified": "c1i0GNAN",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Pessac-Léognan",
+          "classified": "Bordeaux",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": "2024",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "WÀTEAU",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 1,
+        "optionalTotal": 3
+      },
+      "cer": {
+        "cerKeepAccents": 0.9231,
+        "cerStripAccents": 0.8974,
+        "meanFieldCerKeepAccents": 0.4599,
+        "meanFieldCerStripAccents": 0.4185,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 7,
+          "cerDeltaKeepMinusStrip": 0.0256
+        },
+        "refCharCountKeepAccents": 39,
+        "hypCharCountKeepAccents": 39
+      }
+    },
+    {
+      "image": "raw/louviere-v09-front-left30.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        ".2024",
+        "CHẬTE",
+        "LA LOUV",
+        "PESSAC-LFO",
+        "FAMILLE ANDA"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château La Louvière",
+          "classified": "PESSAC-LFO",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Pessac-Léognan",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": "2024",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "LA LOUV",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 1,
+        "optionalTotal": 3
+      },
+      "cer": {
+        "cerKeepAccents": 0.6923,
+        "cerStripAccents": 0.6667,
+        "meanFieldCerKeepAccents": 0.2356,
+        "meanFieldCerStripAccents": 0.218,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 7,
+          "cerDeltaKeepMinusStrip": 0.0256
+        },
+        "refCharCountKeepAccents": 39,
+        "hypCharCountKeepAccents": 43
+      }
+    },
+    {
+      "image": "raw/louviere-v10-front.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "URTON",
+        "2024",
+        "LA LOUVIÈRE",
+        "CHẮTEAU,",
+        "PESSAC-LÉOGNAN",
+        "Grand Vin de Bordeaux",
+        "FAMILLE ANDRÉ LURTON"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château La Louvière",
+          "classified": "URTON",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Pessac-Léognan",
+          "classified": "Pessac-Léognan",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": "2024",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "LA LOUVIÈRE",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 1,
+        "optionalFound": 2,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 1.5897,
+        "cerStripAccents": 1.5897,
+        "meanFieldCerKeepAccents": 0.1404,
+        "meanFieldCerStripAccents": 0.1404,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 16,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 39,
+        "hypCharCountKeepAccents": 89
+      }
+    },
+    {
+      "image": "raw/lestage-v01-far-front.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "E LESTAG",
+        "Ghâteau",
+        "MGHTAGGNE-SAINT-ÉMILION",
+        "TAGE",
+        "2020",
+        "rihur Yung Vigeron",
+        "BORDEAUX"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "Ghâteau",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": "Saint-Emilion",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "vintage": {
+          "expected": "2020",
+          "classified": "2020",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "MGHTAGGNE-SAINT-ÉMILION",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": "Sémillon",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "Ghâteau",
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 1,
+        "optionalFound": 2,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 0.5156,
+        "cerStripAccents": 0.5156,
+        "meanFieldCerKeepAccents": 0.1716,
+        "meanFieldCerStripAccents": 0.1716,
+        "accentStat": {
+          "refAccentedChars": 8,
+          "hypAccentedChars": 11,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 64,
+        "hypCharCountKeepAccents": 78
+      }
+    },
+    {
+      "image": "raw/lestage-v02-far-front-right60.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "AGE LESTI"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "AGE LESTI",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": null,
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 0,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 0.8814,
+        "cerStripAccents": 0.8644,
+        "meanFieldCerKeepAccents": 1.0,
+        "meanFieldCerStripAccents": 1.0,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 1,
+          "cerDeltaKeepMinusStrip": 0.0169
+        },
+        "refCharCountKeepAccents": 59,
+        "hypCharCountKeepAccents": 9
+      }
+    },
+    {
+      "image": "raw/lestage-v03-far-back-left.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "LESTAGE",
+        "TA CNESA",
+        "MONTAGN",
+        "APPELLATIoNWA",
+        "CRANO"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "LESTAGE",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": "Montagny",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "TA CNESA",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "LESTAGE",
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 1,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 0.6949,
+        "cerStripAccents": 0.6949,
+        "meanFieldCerKeepAccents": 0.6707,
+        "meanFieldCerStripAccents": 0.6707,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 5,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 59,
+        "hypCharCountKeepAccents": 44
+      }
+    },
+    {
+      "image": "raw/lestage-v04-far-back.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "TAGE LESI",
+        "Ghảteau",
+        "LESTAÀGE",
+        "ONTAGNESAINT- ÉMILION",
+        "ATiONM MONTAGNE SAINT-ÉMILIOON CONTabLEt",
+        "Arthur Yune Vignero",
+        "NDE BoRu PAN",
+        "ONTA",
+        "sAGE SCEA LESTAGEM",
+        "NTAGNE",
+        "2371136871"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "TAGE LESI",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": "Montagne-Saint-Emilion",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "LESTAÀGE",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": "Sémillon",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "TAGE LESI",
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 1,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 1.8644,
+        "cerStripAccents": 1.8475,
+        "meanFieldCerKeepAccents": 0.1525,
+        "meanFieldCerStripAccents": 0.1303,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 25,
+          "cerDeltaKeepMinusStrip": 0.0169
+        },
+        "refCharCountKeepAccents": 59,
+        "hypCharCountKeepAccents": 164
+      }
+    },
+    {
+      "image": "raw/lestage-v05-far-back-right60.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "ESTAGE"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "ESTAGE",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": null,
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 0,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 0.8983,
+        "cerStripAccents": 0.8983,
+        "meanFieldCerKeepAccents": 1.0,
+        "meanFieldCerStripAccents": 1.0,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 0,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 59,
+        "hypCharCountKeepAccents": 6
+      }
+    },
+    {
+      "image": "raw/lestage-v06-far-front-left30.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "AGE 1EST",
+        "LEST",
+        "MONTAGNE-5A"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "MONTAGNE-5A",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": "Montagny",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": "2020",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "LEST",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "MONTAGNE-5A",
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 0,
+        "optionalTotal": 3
+      },
+      "cer": {
+        "cerKeepAccents": 0.75,
+        "cerStripAccents": 0.7344,
+        "meanFieldCerKeepAccents": 0.8326,
+        "meanFieldCerStripAccents": 0.8326,
+        "accentStat": {
+          "refAccentedChars": 8,
+          "hypAccentedChars": 3,
+          "cerDeltaKeepMinusStrip": 0.0156
+        },
+        "refCharCountKeepAccents": 64,
+        "hypCharCountKeepAccents": 25
+      }
+    },
+    {
+      "image": "raw/lestage-v07-close-front.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "Gháteau",
+        "LES\"TA A GE",
+        "MONTAGNE-SAINT-ÉMILION",
+        "2020",
+        "Arthur Yung Vigneran",
+        "GRAND VIN DE BORDEA UX"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "MONTAGNE-SAINT-ÉMILION",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": "Montagne-Saint-Emilion",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "vintage": {
+          "expected": "2020",
+          "classified": "2020",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "LES\"TA A GE",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": "Sémillon",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "MONTAGNE-SAINT-ÉMILION",
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 2,
+        "requiredTotal": 3,
+        "optionalFound": 0,
+        "optionalTotal": 0
+      },
+      "cer": {
+        "cerKeepAccents": 0.4844,
+        "cerStripAccents": 0.4688,
+        "meanFieldCerKeepAccents": 0.1125,
+        "meanFieldCerStripAccents": 0.0958,
+        "accentStat": {
+          "refAccentedChars": 8,
+          "hypAccentedChars": 15,
+          "cerDeltaKeepMinusStrip": 0.0156
+        },
+        "refCharCountKeepAccents": 64,
+        "hypCharCountKeepAccents": 91
+      }
+    },
+    {
+      "image": "raw/lestage-v08-close-side.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": null,
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 0,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 1.0,
+        "cerStripAccents": 1.0,
+        "meanFieldCerKeepAccents": 1.0,
+        "meanFieldCerStripAccents": 1.0,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 0,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 59,
+        "hypCharCountKeepAccents": 0
+      }
+    },
+    {
+      "image": "raw/lestage-v09-close-back-left.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "Ghảteau",
+        "LESTẠGE",
+        "MONTA GN E +SA INT.ÉMIL I0",
+        "APPELLATION'MONTAGNE-SAINT- EMILION cONTAA",
+        "Arthur Yung Vigneron",
+        "GRAND VI INDE BORDEA UI",
+        "3357o MON TAGNE",
+        "STAGE",
+        "MIS EN BOUTEILLE",
+        "CHẤTEAU LEESTAGE SCEA LESCRAN",
+        "3ll19237",
+        "wON",
+        "Z17736871",
+        "4NCEa",
+        "PRODUIT DE ARNS",
+        "cONTIENT L",
+        "DES SULEITES- CONT"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "LESTẠGE",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": "Bordeaux",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "MONTA GN E +SA INT.ÉMIL I0",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": "Sémillon",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "LESTẠGE",
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 0,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 3.7119,
+        "cerStripAccents": 3.678,
+        "meanFieldCerKeepAccents": 0.0747,
+        "meanFieldCerStripAccents": 0.0374,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 45,
+          "cerDeltaKeepMinusStrip": 0.0339
+        },
+        "refCharCountKeepAccents": 59,
+        "hypCharCountKeepAccents": 274
+      }
+    },
+    {
+      "image": "raw/lestage-v10-close-back.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "Gháteau",
+        "LESTAGE",
+        "MONTAGNE-S AINT-ÉMILION",
+        "APPELLATION MONTAGNE-SAINT-ÉMILION C CONTRÕLÉE",
+        "Arthur Yung Vigneron",
+        "GRAND VIN DE BoRDEA UX",
+        "MIS EN BOUTEILLE AU CHATE EAU PAR",
+        "ATEAU LESTAGE SCEA LES TAGE",
+        "53579 MONTAGNE FRANCI",
+        "CHÂNEL",
+        "192371L136871",
+        "MONTAGNE",
+        "RODULT DE FRANCE",
+        "sWLEITES",
+        "DES SULFITES-CONTAINS SWA"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "MONTAGNE-S AINT-ÉMILION",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": "Montagny",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "LESTAGE",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": "Sémillon",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "MONTAGNE-S AINT-ÉMILION",
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 1,
+        "optionalFound": 0,
+        "optionalTotal": 1
+      },
+      "cer": {
+        "cerKeepAccents": 4.0678,
+        "cerStripAccents": 4.0508,
+        "meanFieldCerKeepAccents": 0.0667,
+        "meanFieldCerStripAccents": 0.0444,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 46,
+          "cerDeltaKeepMinusStrip": 0.0169
+        },
+        "refCharCountKeepAccents": 59,
+        "hypCharCountKeepAccents": 296
+      }
+    },
+    {
+      "image": "raw/lestage-v11-close-back-right.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "Ghoteauw",
+        "STAGE",
+        "ESAINT-ÉMILION",
+        "ANESAINT-",
+        "-EMILION CONTRÔLÉE",
+        "Yung Vigneron",
+        "BORDEAUX",
+        "cLA LESTAGGE MONTAGNE",
+        "CHATEAU PAR",
+        "FRANCE",
+        "13687",
+        "AiNs suLFITES",
+        "50 m"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "CHATEAU PAR cLA LESTAGGE MONTAGNE",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": "Saint-Emilion",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "STAGE",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": "Sémillon",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "CHATEAU PAR cLA LESTAGGE MONTAGNE",
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 1,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 1.8136,
+        "cerStripAccents": 1.7966,
+        "meanFieldCerKeepAccents": 0.302,
+        "meanFieldCerStripAccents": 0.302,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 22,
+          "cerDeltaKeepMinusStrip": 0.0169
+        },
+        "refCharCountKeepAccents": 59,
+        "hypCharCountKeepAccents": 147
+      }
+    },
+    {
+      "image": "raw/lestage-v12-close-front-left30.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "LESI",
+        "MONTA GNE"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "MONTA GNE",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": "2020",
+          "classified": null,
+          "status": "optional-missing",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "LESI",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "MONTA GNE",
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 0,
+        "optionalTotal": 3
+      },
+      "cer": {
+        "cerKeepAccents": 0.7969,
+        "cerStripAccents": 0.7969,
+        "meanFieldCerKeepAccents": 0.95,
+        "meanFieldCerStripAccents": 0.95,
+        "accentStat": {
+          "refAccentedChars": 8,
+          "hypAccentedChars": 2,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 64,
+        "hypCharCountKeepAccents": 14
+      }
+    },
+    {
+      "image": "raw/lestage-v13-close-front.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "Gháteaa",
+        "LES STAGE",
+        "MONTAGNE-SAINT-EMILION",
+        "2020",
+        "Arthur Yung Vigneron",
+        "SRAND VIN DE BORDEAUX"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "MONTAGNE-SAINT-EMILION",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": "Montagne-Saint-Emilion",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "vintage": {
+          "expected": "2020",
+          "classified": "2020",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "LES STAGE",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": "Sémillon",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "MONTAGNE-SAINT-EMILION",
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 2,
+        "requiredTotal": 3,
+        "optionalFound": 0,
+        "optionalTotal": 0
+      },
+      "cer": {
+        "cerKeepAccents": 0.4531,
+        "cerStripAccents": 0.4219,
+        "meanFieldCerKeepAccents": 0.1114,
+        "meanFieldCerStripAccents": 0.0833,
+        "accentStat": {
+          "refAccentedChars": 8,
+          "hypAccentedChars": 12,
+          "cerDeltaKeepMinusStrip": 0.0312
+        },
+        "refCharCountKeepAccents": 64,
+        "hypCharCountKeepAccents": 88
+      }
+    },
+    {
+      "image": "raw/lestage-v14-far-front.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "LESTAGE",
+        "Gháteau",
+        "LES STAGE",
+        "MONTAGNE-SAlNT-ÉMILION",
+        "2020",
+        "Arthur Yung Vignerat",
+        "GRAND vIN DE BORDEAV"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "MONTAGNE-SAlNT-ÉMILION",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": "Montagny",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "vintage": {
+          "expected": "2020",
+          "classified": "2020",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "optional_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "LES STAGE",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": "Sémillon",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "MONTAGNE-SAlNT-ÉMILION",
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 1,
+        "optionalFound": 1,
+        "optionalTotal": 2
+      },
+      "cer": {
+        "cerKeepAccents": 0.5625,
+        "cerStripAccents": 0.5469,
+        "meanFieldCerKeepAccents": 0.1197,
+        "meanFieldCerStripAccents": 0.103,
+        "accentStat": {
+          "refAccentedChars": 8,
+          "hypAccentedChars": 14,
+          "cerDeltaKeepMinusStrip": 0.0156
+        },
+        "refCharCountKeepAccents": 64,
+        "hypCharCountKeepAccents": 95
+      }
+    },
+    {
+      "image": "raw/lestage-v15-top-down-capsule.jpg",
+      "kind": "raw",
+      "group": "raw",
+      "bottle": null,
+      "rawOcrLines": [
+        "ECOL,TANT",
+        "a BC",
+        "588"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "a BC",
+          "status": "wrong",
+          "allowlisted": false,
+          "reportStatus": "optional_miss"
+        },
+        "appellation": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "vintage": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "ECOL,TANT",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "null_ok"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 0,
+        "requiredTotal": 0,
+        "optionalFound": 0,
+        "optionalTotal": 1
+      },
+      "cer": {
+        "cerKeepAccents": 1.0667,
+        "cerStripAccents": 1.0,
+        "meanFieldCerKeepAccents": 0.8,
+        "meanFieldCerStripAccents": 0.8,
+        "accentStat": {
+          "refAccentedChars": 2,
+          "hypAccentedChars": 3,
+          "cerDeltaKeepMinusStrip": 0.0667
+        },
+        "refCharCountKeepAccents": 15,
+        "hypCharCountKeepAccents": 18
+      }
+    },
+    {
+      "image": "sequence:louviere",
+      "kind": "sequence",
+      "group": "louviere",
+      "bottle": null,
+      "rawOcrLines": [
+        "L4 LO",
+        "PESSAC",
+        "FAMILL4",
+        "2024",
+        "CHẬTEAU",
+        "LA LOIIVIE",
+        "PESSAC-LEEOGN NAN",
+        "Grand a de",
+        "FAMALLE ANDRÉ h",
+        "EAU",
+        "UVÈRE",
+        "ciOGHA",
+        "Bordeaux",
+        "Chắtenu etl",
+        "History",
+        "nbkenu",
+        "Histuri",
+        "CHẤTEAU",
+        "LÀ LOUVIERI",
+        "Grand",
+        "Château emblème de Pessac-Léognan",
+        "Historique, Vi ignobles de Merlot et Caberner Su",
+        "Z0% en amphors.",
+        "raisonnée. Élevage en barriques de chêt",
+        "Domaine familial et",
+        "Emblematic Château of the Pessac-L Lgnan s",
+        "Historic Monument. Vineyards of Merlot u C",
+        "Under sústainable lar",
+        "Aged in oak barrels, demi-muids and",
+        "Family estate and sustainabe",
+        "D'UNE exPLOnA",
+        "INGREDIENTS / NUTAITION AUTE",
+        "VRONN",
+        "PESSA 1ClEO",
+        "APPELLATION PESSACLEOGNA",
+        "PRODUIT DE FRANCE PAUOE",
+        "2094",
+        "E (100 ml): 309 KJ/ 75 kcal",
+        "FAMILLEANLRE LORT",
+        "R",
+        "MIS EN BOUTEILLE AU",
+        "- RNDEHODMESS",
+        "CONTAJNS SU0LRINA",
+        "INNEHALLER",
+        "SIARCZYNY -C",
+        "axcr des cocséye",
+        "La",
+        "LA LOUVIÈRE",
+        "Grand Vin de Bordeaux",
+        "Aleau enblème de Pessac-Léognan depuis 1799. Classé Monument",
+        "istoigueVignobles de Merlot et Cabernet Sauvignon en culture",
+        "Tasomnée. Đlev age en barriques de chêne français, en demi-muids et",
+        "20% en amphores.",
+        "Domaine familial et V ignoble Engagé.",
+        "Entblernatic Château of the Pessac-Léognan since l799, Classified",
+        "Histoi Monument Viney ards of Merlot and Cabernet Sauvignon",
+        "under sustainable farming",
+        "Aged in oak barrels, demi-muids and 20% in amphoras.",
+        "Family estate and sustainable vineyard.",
+        "SoUNE SPLOTA",
+        "HABLs",
+        "uSTAA,",
+        "CE.NO",
+        "NALEU",
+        "WIN",
+        "SMENT",
+        "CERTIFIED WINEGAOWER",
+        "PESSAC LEOGNAN",
+        "APPELLATION PESSAC-LÉOGNAN CONTROLÉE",
+        "PRODUIT DE FRANCE. PRODUCT OF FRANCE",
+        "FAMILLE ANDRÉ LURTON",
+        "EILLE AU CHATEAU",
+        "ANDRÉ LUKION, TiCULTEUR À I ÉoGNAN.FRANG",
+        "BNTHALT SULFKTE - BEVA. SULIETEN",
+        "SULFITTER ZAWIERA",
+        "SULFIITTEJA",
+        "alcoohsécs pendaat la",
+        "aves sự la sake de l'enfent",
+        "tirdeaux",
+        "puis 1799,Classé Monument",
+        "tnet SauvYgnon en culture",
+        "keneIrancaiS, ,en demi-muids et",
+        "ŠInoe 1799,",
+        ",Classified",
+        "d Cabernet t Sauvignon",
+        "in amphoras.",
+        "NTROLER",
+        "3 l338835l0 24 104"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château La Louvière",
+          "classified": "L4 LO",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Pessac-Léognan",
+          "classified": "Bordeaux",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "vintage": {
+          "expected": "2024",
+          "classified": "2024",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "Historic Monument. Vineyards of Merlot u C",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": "Cabernet Sauvignon, Sauvignon Blanc, Merlot",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "producer": {
+          "expected": null,
+          "classified": null,
+          "status": "not-printed"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 1,
+        "requiredTotal": 3,
+        "optionalFound": 0,
+        "optionalTotal": 0
+      },
+      "cer": {
+        "cerKeepAccents": 45.6923,
+        "cerStripAccents": 45.6923,
+        "meanFieldCerKeepAccents": 0.1053,
+        "meanFieldCerStripAccents": 0.0526,
+        "accentStat": {
+          "refAccentedChars": 7,
+          "hypAccentedChars": 307,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 39,
+        "hypCharCountKeepAccents": 1821
+      }
+    },
+    {
+      "image": "sequence:lestage-far",
+      "kind": "sequence",
+      "group": "lestage",
+      "bottle": null,
+      "rawOcrLines": [
+        "Ghâteau",
+        "ESTTAGE",
+        "AGNE-SAIINT-ÉMILION",
+        "2020",
+        "Arthur Yung Vigneron",
+        "GRAHD VIN DE BORDEAUX",
+        "LES!",
+        "MONTA CNE5",
+        "APPELLA7/ON MONTACNE",
+        "Arthar ans",
+        "CRA No IN DE",
+        "EN BOuTEIELE",
+        "MIS E",
+        "CHÂTEAU LESTAGE",
+        "33570 NONI",
+        "PRODb",
+        "4%10 cON TIENr0ES SULF",
+        "Ghateau",
+        "LES!TAGE",
+        "MONTAGNES ATNT-ÉMILION",
+        "APPELLATIoN MONTAGNE-SAINT-ÉMILION CONTRÔLÉE",
+        "GRAND VIN DE BORDEAUX",
+        "MIS EN BOUTEILLE AU CHATEAU PAR",
+        "CHÂTEAU LESTAGE SCEA LESTAGE MONTAGNE",
+        "S3570 MONTAGNE -FRAN NCE",
+        "3l 19237113687 1",
+        "NRODUIT DE FRANCE",
+        "coNTIENT DES SULEITES-CONTAINS SULFITES",
+        "eneron",
+        "wowTAcNE",
+        "ESTI",
+        "LE",
+        "MONTAAGNE-5",
+        "Arthur",
+        "GRAND VIN DE"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "CHÂTEAU LESTAGE PRODb",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": "Bordeaux",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "vintage": {
+          "expected": "2020",
+          "classified": "2020",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "eneron",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": "Sémillon",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "CHÂTEAU LESTAGE PRODb",
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 2,
+        "requiredTotal": 3,
+        "optionalFound": 0,
+        "optionalTotal": 0
+      },
+      "cer": {
+        "cerKeepAccents": 7.7656,
+        "cerStripAccents": 7.7656,
+        "meanFieldCerKeepAccents": 0.0,
+        "meanFieldCerStripAccents": 0.0,
+        "accentStat": {
+          "refAccentedChars": 8,
+          "hypAccentedChars": 87,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 64,
+        "hypCharCountKeepAccents": 552
+      }
+    },
+    {
+      "image": "sequence:lestage-close",
+      "kind": "sequence",
+      "group": "lestage",
+      "bottle": null,
+      "rawOcrLines": [
+        "Gháteau",
+        "LESTA",
+        "MONTAGNNE-SAINTT-ÉMILION",
+        "2020",
+        "Arthur Yung Vigneron",
+        "GRAND VI IN DE BO ORDEAUX",
+        "Gtead",
+        "MONTA GNE SAINI",
+        "APPELLATION MONTAGNE-SAINT-EM",
+        "Arthur YungVig",
+        "GRAND VIN DE E BOR",
+        "S EN BOU TELLLE A CH",
+        "CHÂTEAU LES TAGE SCEA LES TA",
+        "3357o M ONTA GNE",
+        "3l192371/136",
+        "4PRODUIT DE FRAN",
+        "CÔNTIENT DES SULFITES -CONI",
+        "Ghateau",
+        "LESTAGI",
+        "AGNE SATNT- ÉMIL",
+        "MONTAGNE-SAINT-ÉMILION CONT",
+        "APPELLATION",
+        "GRANDVIN DE E BORDEAUX",
+        "S EN BOUTELLLE AU CHÂTEAU PA",
+        "CHATEAU LESTAGE SCEA LESTA AGE MON TAS",
+        "53570 MON IAGNE - FRANCE",
+        "113687 71",
+        "3192371",
+        "PR RODUAI DE FRANCE",
+        "CONTIENI DES VLEITES-CON TAINS SULFITES",
+        "Ghoteauu",
+        "STAG GE",
+        "RSAINT-E",
+        "ÉMILIoN",
+        "CNESAINT--EMILION CONTRÔLÉE",
+        "Yung Vigneron",
+        "DE RDEAUX",
+        "CHATEAU PAR",
+        "LESTAGE MONTAGNE",
+        "FRANCE",
+        "36871",
+        "ANCE",
+        "SULEITES",
+        "LESI",
+        "MONTA CNESA",
+        "ORAND",
+        "Gháteaa",
+        "LES AGE",
+        "STA",
+        "MONTAGNE-SAINTT-EMILION",
+        "SRAND YIN DE BORDEAUA"
+      ],
+      "fields": {
+        "domain": {
+          "expected": "Château Lestage",
+          "classified": "CHÂTEAU LES TAGE SCEA LES TA",
+          "status": "wrong",
+          "allowlisted": true,
+          "reportStatus": "required_fail_allowlisted"
+        },
+        "appellation": {
+          "expected": "Montagne-Saint-Émilion",
+          "classified": "Montagne-Saint-Emilion",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "vintage": {
+          "expected": "2020",
+          "classified": "2020",
+          "status": "correct",
+          "allowlisted": false,
+          "reportStatus": "required_pass"
+        },
+        "cuvee": {
+          "expected": null,
+          "classified": "LESTA",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "grape": {
+          "expected": null,
+          "classified": "Sémillon",
+          "status": "not-printed",
+          "allowlisted": false,
+          "reportStatus": "invented_null_reported"
+        },
+        "producer": {
+          "expected": "Arthur Yung Vigneron",
+          "classified": "CHÂTEAU LES TAGE SCEA LES TA",
+          "status": "correct",
+          "detail": "'Arthur Yung Vigneron' not mistaken as domain/cuvee (ok)"
+        }
+      },
+      "totals": {
+        "requiredCorrect": 2,
+        "requiredTotal": 3,
+        "optionalFound": 0,
+        "optionalTotal": 0
+      },
+      "cer": {
+        "cerKeepAccents": 11.5156,
+        "cerStripAccents": 11.5156,
+        "meanFieldCerKeepAccents": 0.0167,
+        "meanFieldCerStripAccents": 0.0,
+        "accentStat": {
+          "refAccentedChars": 8,
+          "hypAccentedChars": 134,
+          "cerDeltaKeepMinusStrip": 0.0
+        },
+        "refCharCountKeepAccents": 64,
+        "hypCharCountKeepAccents": 799
+      }
+    }
+  ]
+}
