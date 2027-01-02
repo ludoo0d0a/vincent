@@ -112,16 +112,16 @@ jobs:
           script: |
             set -uo pipefail
             export GK_TOOLS="${GITHUB_WORKSPACE}/geoking-tools"
-            # Prefer production unbundled OCR. Retry with bundled only if warm-up/ModuleInstall fails.
-            # Keep gradle args on one line — android-emulator-runner mangles backslash continuations.
+            # Production androidMain stays on play-services-mlkit-text-recognition (unbundled).
+            # On API 30 google_apis emulators, ModuleInstall.API is unavailable
+            # (ConnectionResult API_UNAVAILABLE), so the unbundled OCR model cannot download.
+            # This TEST job therefore builds with -Pvincent.e2e.bundledOcr=true (bundled Latin
+            # model) so ML Kit still runs on-device. Same LabelOcr / parser path; only the
+            # shipped model packaging differs for CI.
+            echo "::notice::E2E uses bundled ML Kit OCR on emulator (ModuleInstall unavailable); production dependency unchanged"
             set +e
-            ./gradlew :composeApp:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=fr.geoking.vincent.ai.e2e.LabelScanE2eTest --no-daemon --stacktrace
+            ./gradlew :composeApp:connectedDebugAndroidTest -Pvincent.e2e.bundledOcr=true -Pandroid.testInstrumentationRunnerArguments.class=fr.geoking.vincent.ai.e2e.LabelScanE2eTest -Pandroid.testInstrumentationRunnerArguments.bundled_ocr=true --no-daemon --stacktrace
             test_rc=$?
-            if [ "$test_rc" -ne 0 ] && grep -R -q -E 'Unbundled OCR warm-up|ModuleInstall failed|ModuleInstall timed out|bundledOcr=true' composeApp/build/reports/androidTests composeApp/build/outputs/androidTest-results 2>/dev/null; then
-              echo "::warning::Unbundled OCR unavailable on emulator; retrying TEST with -Pvincent.e2e.bundledOcr=true (production dependency unchanged)"
-              ./gradlew :composeApp:connectedDebugAndroidTest -Pvincent.e2e.bundledOcr=true -Pandroid.testInstrumentationRunnerArguments.class=fr.geoking.vincent.ai.e2e.LabelScanE2eTest -Pandroid.testInstrumentationRunnerArguments.bundled_ocr=true --no-daemon --stacktrace
-              test_rc=$?
-            fi
             set -e
             bash scripts/pull-e2e-scan-report.sh || true
             exit "$test_rc"
