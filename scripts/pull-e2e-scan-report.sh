@@ -8,6 +8,7 @@ mkdir -p "$out"
 
 pkg="fr.geoking.vincent"
 ext_dir="/storage/emulated/0/Android/data/${pkg}/files"
+public_dir="/sdcard/Download/vincent-e2e"
 
 pull_one() {
   local remote="$1"
@@ -21,20 +22,37 @@ pull_one() {
 }
 
 ok=0
-pull_one "${ext_dir}/e2e-scan-report.json" "e2e-scan-report.json" && ok=1 || true
-pull_one "${ext_dir}/e2e-scan-report.md" "e2e-scan-report.md" && ok=1 || true
+
+# 1) World-readable mirror (when the test could write it).
+for name in e2e-scan-report.json e2e-scan-report.md; do
+  pull_one "${public_dir}/${name}" "$name" && ok=1 || true
+done
+
+# 2) App external files dir (may be invisible to the shell user on API 30+).
+for name in e2e-scan-report.json e2e-scan-report.md; do
+  if [[ -f "${out}/${name}" ]]; then
+    continue
+  fi
+  pull_one "${ext_dir}/${name}" "$name" && ok=1 || true
+done
+
+# 3) Debuggable internal filesDir via run-as (most reliable on CI emulators).
+for name in e2e-scan-report.json e2e-scan-report.md; do
+  if [[ -f "${out}/${name}" ]]; then
+    continue
+  fi
+  if adb shell "run-as ${pkg} test -f files/${name}" >/dev/null 2>&1; then
+    adb exec-out run-as "$pkg" cat "files/${name}" > "${out}/${name}"
+    echo "Pulled ${name} via run-as files/${name}"
+    ok=1
+  fi
+done
 
 if [[ "$ok" -eq 0 ]]; then
-  echo "Reports not found under ${ext_dir}; listing Android/data..."
-  adb shell "ls -la /storage/emulated/0/Android/data/${pkg}/files 2>/dev/null || true" || true
-  # Fallback: run-as (debuggable builds).
-  for name in e2e-scan-report.json e2e-scan-report.md; do
-    if adb shell "run-as ${pkg} test -f files/${name}" >/dev/null 2>&1; then
-      adb exec-out run-as "$pkg" cat "files/${name}" > "${out}/${name}"
-      echo "Pulled ${name} via run-as"
-      ok=1
-    fi
-  done
+  echo "Reports not found; listing candidates..."
+  adb shell "ls -la '${public_dir}' 2>/dev/null || true" || true
+  adb shell "ls -la '${ext_dir}' 2>/dev/null || true" || true
+  adb shell "run-as ${pkg} ls -la files 2>/dev/null || true" || true
 fi
 
 if [[ "$ok" -eq 0 ]]; then

@@ -1,1 +1,87 @@
-{}
+{
+  "bottle02-pecoulas-chardonnay.jpg": [
+    "domain",
+    "grape"
+  ],
+  "bottle04-sieur-darques-chardo.jpg": [
+    "cuvee",
+    "appellation"
+  ],
+  "bottle05-la-javeline-touraine.jpg": [
+    "appellation"
+  ],
+  "bottle06-rebmann-pinot-gris.jpg": [
+    "domain"
+  ],
+  "bottle07-alma-cersius-eclatant.jpg": [
+    "domain",
+    "appellation",
+    "grape"
+  ],
+  "bottle08-ravasqueira-reserva.jpg": [
+    "domain",
+    "appellation"
+  ],
+  "bottle09-chateau-la-louviere.jpg": [
+    "domain",
+    "appellation"
+  ],
+  "group01-pecoulas-lablachere.jpg": [
+    "2:grape"
+  ],
+  "group02-sieur-darques-javeline-rebmann.jpg": [
+    "4:cuvee",
+    "6:domain"
+  ],
+  "lestage-v01-far-front.jpg": [
+    "producer_as_domain",
+    "appellation"
+  ],
+  "lestage-v04-far-back.jpg": [
+    "appellation"
+  ],
+  "lestage-v06-far-front-left30.jpg": [
+    "vintage"
+  ],
+  "lestage-v07-close-front.jpg": [
+    "domain",
+    "appellation"
+  ],
+  "lestage-v13-close-front.jpg": [
+    "appellation"
+  ],
+  "lestage-v14-far-front.jpg": [
+    "producer_as_domain",
+    "domain",
+    "appellation"
+  ],
+  "lestage-v15-top-down-capsule.jpg": [
+    "domain",
+    "cuvee"
+  ],
+  "louviere-v02-front.jpg": [
+    "domain",
+    "appellation"
+  ],
+  "louviere-v05-back-left.jpg": [
+    "domain",
+    "vintage"
+  ],
+  "louviere-v06-back.jpg": [
+    "domain"
+  ],
+  "louviere-v10-front.jpg": [
+    "domain",
+    "appellation"
+  ],
+  "sequence:lestage-close": [
+    "domain"
+  ],
+  "sequence:lestage-far": [
+    "appellation"
+  ],
+  "sequence:louviere": [
+    "domain",
+    "appellation"
+  ]
+}

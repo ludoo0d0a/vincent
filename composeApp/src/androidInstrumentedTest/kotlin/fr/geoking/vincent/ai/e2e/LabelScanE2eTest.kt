@@ -432,23 +432,29 @@ class LabelScanE2eTest {
             ),
         )
 
-        val dir = reportDir()
-        dir.mkdirs()
-        val jsonFile = File(dir, "e2e-scan-report.json")
-        val mdFile = File(dir, "e2e-scan-report.md")
-        jsonFile.writeText(json.encodeToString(report))
-        mdFile.writeText(renderMarkdown(report))
+        val jsonText = json.encodeToString(report)
+        val mdText = renderMarkdown(report)
+        // Always write to internal filesDir so `adb shell run-as … cat files/…` works.
+        val internal = context.filesDir.also { it.mkdirs() }
+        File(internal, "e2e-scan-report.json").writeText(jsonText)
+        File(internal, "e2e-scan-report.md").writeText(mdText)
         context.getExternalFilesDir(null)?.let { ext ->
-            File(ext, "e2e-scan-report.json").writeText(jsonFile.readText())
-            File(ext, "e2e-scan-report.md").writeText(mdFile.readText())
+            ext.mkdirs()
+            File(ext, "e2e-scan-report.json").writeText(jsonText)
+            File(ext, "e2e-scan-report.md").writeText(mdText)
+            Log.i(TAG, "Wrote e2e reports to ${ext.absolutePath}")
         }
-        Log.i(TAG, "Wrote e2e reports to ${jsonFile.absolutePath}")
-    }
-
-    private fun reportDir(): File {
-        val ext = context.getExternalFilesDir(null)
-        if (ext != null) return ext
-        return context.filesDir
+        // Best-effort world-readable mirror (may fail without storage permission on API 30+).
+        runCatching {
+            val publicDir = File("/sdcard/Download/vincent-e2e")
+            publicDir.mkdirs()
+            File(publicDir, "e2e-scan-report.json").writeText(jsonText)
+            File(publicDir, "e2e-scan-report.md").writeText(mdText)
+            Log.i(TAG, "Also wrote e2e reports to ${publicDir.absolutePath}")
+        }.onFailure {
+            Log.w(TAG, "Could not mirror e2e reports to /sdcard/Download: ${it.message}")
+        }
+        Log.i(TAG, "Wrote e2e reports to ${internal.absolutePath}")
     }
 
     private fun renderMarkdown(report: E2eScanReport): String = buildString {
