@@ -65,22 +65,70 @@ object WineLabelNormalizer {
     }
 
     /**
+     * Fold then collapse common OCR confusions on curved bottles (U/V, I/L, F/T,
+     * O/D, rn/m) so near-identical readings merge across frames.
+     */
+    fun foldOcr(s: String): String {
+        val base = fold(s).replace(Regex("""[^a-z0-9]"""), "")
+        if (base.isEmpty()) return base
+        val out = StringBuilder(base.length)
+        var i = 0
+        while (i < base.length) {
+            val c = base[i]
+            // "rn" often read for "m"
+            if (c == 'r' && i + 1 < base.length && base[i + 1] == 'n') {
+                out.append('m')
+                i += 2
+                continue
+            }
+            out.append(
+                when (c) {
+                    'v' -> 'u'
+                    'l' -> 'i'
+                    't' -> 'f'
+                    'd' -> 'o'
+                    '0' -> 'o'
+                    '1' -> 'i'
+                    '5' -> 's'
+                    else -> c
+                },
+            )
+            i++
+        }
+        return out.toString()
+    }
+
+    /**
      * Cautious fuzzy equality for OCR noise / cut edges.
-     * Short names (length <= 4 after fold) require exact folded equality.
-     * Longer names allow small Levenshtein distance or shared prefix/suffix cut.
+     * Short names (compact length <= 4) require exact folded equality — never
+     * merge "red"/"reed" or "Chardo"/"Chardonnay". Longer names allow small
+     * Levenshtein distance, a clear prefix/suffix cut of a truncated reading,
+     * or OCR-confusion-normalized equality (CHATEAV ≈ CHATEAU).
+     *
+     * Thresholds stay tight so similar but different estates
+     * (La Louvière vs La Lagune, Tempier vs Temporel) do not merge.
      */
     fun fuzzyMatch(a: String, b: String): Boolean {
         val fa = fold(a).replace(Regex("""[^a-z0-9]"""), "")
         val fb = fold(b).replace(Regex("""[^a-z0-9]"""), "")
         if (fa.isEmpty() || fb.isEmpty()) return false
         if (fa == fb) return true
+        val oa = foldOcr(a)
+        val ob = foldOcr(b)
+        if (oa.length >= 5 && oa == ob) return true
         val minLen = minOf(fa.length, fb.length)
+        val maxLen = maxOf(fa.length, fb.length)
         if (minLen <= 4) return false
+
+        // Truncated reading of the same token: longer starts/ends with shorter
+        // with a small gap (≤2). Larger truncations (LA LOUI ⊂ LA LOUVIERE, gap 4)
+        // are handled by [OcrFrameMerger.linesCompatible] containment — keeping
+        // fuzzyMatch tight avoids Chardo≈Chardonnay and Tempier≈Temporel.
         if (fa.startsWith(fb) || fb.startsWith(fa) || fa.endsWith(fb) || fb.endsWith(fa)) {
-            val longer = maxOf(fa.length, fb.length)
-            val shorter = minLen
-            if (longer - shorter <= 2 && shorter >= 5) return true
+            val gap = maxLen - minLen
+            if (gap <= 2 && minLen >= 5) return true
         }
+
         val maxDist = when {
             minLen >= 10 -> 2
             minLen >= 7 -> 1
@@ -88,7 +136,19 @@ object WineLabelNormalizer {
         }
         if (maxDist == 0) return false
         if (kotlin.math.abs(fa.length - fb.length) > maxDist) return false
-        return levenshtein(fa, fb) <= maxDist
+        if (levenshtein(fa, fb) <= maxDist) return true
+        return oa.length >= 5 && ob.length >= 5 &&
+            kotlin.math.abs(oa.length - ob.length) <= maxDist &&
+            levenshtein(oa, ob) <= maxDist
+    }
+
+    /**
+     * True when [candidate] is a longer / more complete spelling of [incumbent]
+     * (same bottle name). Used to upgrade sticky display (LA LOUI → LA LOUVIÈRE).
+     */
+    fun isMoreCompleteReading(incumbent: String, candidate: String): Boolean {
+        if (candidate.length <= incumbent.length) return false
+        return fuzzyMatch(incumbent, candidate)
     }
 
     private fun levenshtein(a: String, b: String): Int {

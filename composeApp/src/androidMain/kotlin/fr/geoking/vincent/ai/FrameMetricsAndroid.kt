@@ -117,14 +117,17 @@ internal object FrameMetricsAndroid {
 
     /**
      * Build an upright ARGB bitmap from an analysis [ImageProxy] for ML Kit OCR.
-     * Coordinates from `InputImage.fromBitmap(bitmap, 0)` are then unambiguous
-     * (same upright space as [ScanCoordinateMapper]). Caller must [Bitmap.recycle].
      *
-     * Uses the full analysis resolution by default ([maxLongSide] ≤ 0): small text
-     * on a distant label is already hard to read. When a positive cap is set,
-     * callers must [OcrUprightNormalizer.scaleToImageSize] boxes back to the full
-     * upright size before mapping onto the preview. Rotates in place when possible
-     * to avoid holding an extra full-size copy longer than needed.
+     * **Crops to [ImageProxy.getCropRect] first** (CameraX ViewPort FOV — the same
+     * region PreviewView shows), then rotates by [ImageProxy.imageInfo] rotation.
+     * Coordinates from `InputImage.fromBitmap(bitmap, 0)` are then in
+     * **upright-crop** space ([OcrSpace.UPRIGHT_CROP]) and map to the preview with
+     * [ScanCoordinateMapper.compute] exact-fit. Do not OCR the full buffer: that
+     * FOV is wider than the preview and produced a regular ~full/crop scale error.
+     *
+     * Caller must [Bitmap.recycle]. When [maxLongSide] > 0, callers must
+     * [OcrUprightNormalizer.scaleToImageSize] boxes back to the uncropped upright
+     * crop size before overlay mapping.
      */
     fun imageProxyToUprightBitmap(
         proxy: ImageProxy,
@@ -133,8 +136,22 @@ internal object FrameMetricsAndroid {
         return try {
             val rotation = proxy.imageInfo.rotationDegrees
             val raw = proxy.toBitmap()
-            val upright = rotateBitmap(raw, rotation)
-            if (upright !== raw) raw.recycle()
+            val crop = proxy.cropRect
+            val cropped = if (
+                crop.left <= 0 && crop.top <= 0 &&
+                crop.right >= raw.width && crop.bottom >= raw.height
+            ) {
+                raw
+            } else {
+                val w = crop.width().coerceAtLeast(1).coerceAtMost(raw.width - crop.left.coerceAtLeast(0))
+                val h = crop.height().coerceAtLeast(1).coerceAtMost(raw.height - crop.top.coerceAtLeast(0))
+                val left = crop.left.coerceIn(0, raw.width - 1)
+                val top = crop.top.coerceIn(0, raw.height - 1)
+                Bitmap.createBitmap(raw, left, top, w.coerceAtMost(raw.width - left), h.coerceAtMost(raw.height - top))
+            }
+            if (cropped !== raw) raw.recycle()
+            val upright = rotateBitmap(cropped, rotation)
+            if (upright !== cropped) cropped.recycle()
             if (maxLongSide <= 0) return upright
             val capped = scaleToLongSide(upright, maxLongSide)
             if (capped !== upright) upright.recycle()

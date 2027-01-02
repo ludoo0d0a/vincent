@@ -246,7 +246,16 @@ object WineLabelParser {
         }
 
         val domainField = producer.copy(alternatives = domainAlts)
-        val cuveeField = cuvee.copy(alternatives = cuveeAlts)
+        // Same estate name must never be both domaine and cuvée.
+        val cuveeField = if (
+            cuvee.value.isNotBlank() &&
+            producer.value.isNotBlank() &&
+            WineLabelNormalizer.fuzzyMatch(cuvee.value, producer.value)
+        ) {
+            ParsedField()
+        } else {
+            cuvee.copy(alternatives = cuveeAlts)
+        }
 
         return WineLabelFields(
             domain = domainField,
@@ -548,9 +557,25 @@ object WineLabelParser {
             if (hasDomainPrefix(t)) return false
             val f = WineLabelNormalizer.fold(t)
             if (f.isBlank()) return false
+            // Producer / family / "grand vin" lines on Bordeaux labels are not a cuvée.
+            val words = WineLabelNormalizer.foldWords(t)
+            val cuveeNoise = setOf(
+                "famille", "tamille", "andre", "lurton", "propriete", "vignobles",
+                "grand", "grnd", "vin", "vins", "bordeaux", "bordetux", "mis", "bouteille",
+            )
+            if (words.any { it in cuveeNoise }) return false
+            // Lone château / domaine token without a name is the estate prefix, not a cuvée.
+            if (words.size == 1 && words[0] in domainPrefixFolded) return false
+            if (words.size == 1 && WineLabelNormalizer.foldOcr(words[0]) in
+                domainPrefixFolded.map { WineLabelNormalizer.foldOcr(it) }.toSet()
+            ) {
+                return false
+            }
             if (domainFold.isNotBlank()) {
-                // Truncated estate fragments ("LA LOUVI") must not become a cuvée.
+                // Truncated estate fragments ("LA LOUI", "OUVERE", "CHATEAV") must not
+                // become a cuvée when they are the same name as the domaine.
                 if (f == domainFold) return false
+                if (WineLabelNormalizer.fuzzyMatch(t, domain)) return false
                 if (f.length >= 4 && (domainFold.contains(f) || f.contains(domainFold))) return false
                 val dCompact = domainFold.replace(" ", "")
                 val fCompact = f.replace(" ", "")
@@ -559,6 +584,20 @@ object WineLabelParser {
                             fCompact.contains(dCompact) ||
                             dCompact.take(6) == fCompact.take(6)
                         )
+                ) {
+                    return false
+                }
+                // Token overlap with the domaine (CHATEAU / OUVERE vs CHATEAU LA LOUVIERE).
+                val dWords = WineLabelNormalizer.foldWords(domain).filter { it.length >= 3 }
+                if (dWords.isNotEmpty() && words.any { w ->
+                        dWords.any { dw ->
+                            w == dw ||
+                                WineLabelNormalizer.fuzzyMatch(w, dw) ||
+                                WineLabelNormalizer.foldOcr(w) == WineLabelNormalizer.foldOcr(dw) ||
+                                (w.length >= 5 && dw.length >= 5 &&
+                                    estateTokenDistance(WineLabelNormalizer.foldOcr(w), WineLabelNormalizer.foldOcr(dw)) <= 2)
+                        }
+                    }
                 ) {
                     return false
                 }
@@ -604,6 +643,25 @@ object WineLabelParser {
         } else {
             ParsedField()
         }
+    }
+
+    /** Small Levenshtein for estate token OCR (OUVERE ≈ LOUVIERE). Caps at 2. */
+    private fun estateTokenDistance(a: String, b: String): Int {
+        if (a == b) return 0
+        if (a.isEmpty()) return b.length
+        if (b.isEmpty()) return a.length
+        if (kotlin.math.abs(a.length - b.length) > 2) return 99
+        val prev = IntArray(b.length + 1) { it }
+        val cur = IntArray(b.length + 1)
+        for (i in 1..a.length) {
+            cur[0] = i
+            for (j in 1..b.length) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                cur[j] = minOf(cur[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost)
+            }
+            for (j in prev.indices) prev[j] = cur[j]
+        }
+        return prev[b.length]
     }
 
     private fun isNoiseLine(line: String): Boolean = noiseLineRe.containsMatchIn(line.trim())

@@ -63,6 +63,12 @@ class LabelScanSession(
     private var lastGlare: Float = 0f
     private var framesAnalysed: Int = 0
     private var framesSkippedBlurry: Int = 0
+    /** Fingerprint of evidence+display after last learning frame. */
+    private var lastLearningSignature: String = ""
+    /** Consecutive accepted frames that taught nothing new. */
+    private var plateauStreak: Int = 0
+    /** Frames with no new evidence before [validatedReady] may fire on a plateau. */
+    private val plateauFramesNeeded: Int = 3
 
     var merged: OcrResult = OcrResult("")
         private set
@@ -383,6 +389,10 @@ class LabelScanSession(
         stillShot = false
         lastActivity = ScanActivity.IDLE
         lastOcrLines = emptyList()
+        lastLearningSignature = ""
+        plateauStreak = 0
+        framesAnalysed = 0
+        framesSkippedBlurry = 0
         merged = OcrResult("")
         fields = WineLabelFields()
         if (!keepGuidance) guidance = ScanGuidance()
@@ -441,19 +451,68 @@ class LabelScanSession(
             val key = WineLabelNormalizer.fold(v)
             if (key.isEmpty()) return
             val byValue = evidence.getOrPut(field) { mutableMapOf() }
-            byValue.getOrPut(key) { mutableSetOf() }.add(frameIndex)
+            // Merge near-identical OCR keys (LA LOUI / LA LOUVIERE / CHATEAV) into one
+            // bucket. Refuse to merge digit-garbage into a clean key. Domaine Alpha vs
+            // Domaine Beta must stay distinct rivals.
+            val mergeInto = byValue.keys.firstOrNull { existing ->
+                existing != key &&
+                    sameReading(existing, key) &&
+                    !LabelTextPlausibility.hasDigitInsideWord(v) &&
+                    !LabelTextPlausibility.hasDigitInsideWord(existing)
+            }
+            val storeKey = when {
+                mergeInto == null -> key
+                // Prefer the longer coherent fold as the canonical evidence key.
+                key.replace(" ", "").length > mergeInto.replace(" ", "").length -> {
+                    val hits = byValue.remove(mergeInto) ?: mutableSetOf()
+                    byValue.getOrPut(key) { mutableSetOf() }.addAll(hits)
+                    val raws = rawByFold.getOrPut(field) { mutableMapOf() }
+                    raws[mergeInto]?.let { old ->
+                        if (raws[key] == null || old.length > raws[key]!!.length) {
+                            // keep longer raw under the new key below
+                        }
+                        raws.remove(mergeInto)
+                    }
+                    key
+                }
+                else -> mergeInto
+            }
+            byValue.getOrPut(storeKey) { mutableSetOf() }.add(frameIndex)
             val raws = rawByFold.getOrPut(field) { mutableMapOf() }
-            val prevRaw = raws[key]
-            if (prevRaw == null || v.length > prevRaw.length) raws[key] = v
-            // Display is sticky: only seed when empty, or refresh same folded value's raw form.
+            val prevRaw = raws[storeKey]
+            val plausible = LabelTextPlausibility.isPlausibleFreeText(v) ||
+                field == StableField.VINTAGE ||
+                field == StableField.APPELLATION ||
+                field == StableField.GRAPE
+            if (plausible && (prevRaw == null || v.length > prevRaw.length)) {
+                raws[storeKey] = v
+            } else if (prevRaw == null) {
+                raws[storeKey] = v
+            }
+            // Display is sticky but upgrades to a longer *plausible* compatible reading.
+            // Never let digit-garbage OCR (…VIÈRE0U) replace a clean estate name.
+            // Once validated, freeze the folded identity (same-fold raw polish only).
             val current = displayRaw[field]
             if (current == null) {
                 displayRaw[field] = v
-            } else if (WineLabelNormalizer.fold(current) == key) {
-                // Same reading — keep a nicer / longer raw spelling if seen.
-                if (v.length > current.length) displayRaw[field] = v
+            } else if (WineLabelNormalizer.fold(current) == storeKey || sameReading(current, v)) {
+                val currentOk = LabelTextPlausibility.isPlausibleFreeText(current) ||
+                    field == StableField.VINTAGE ||
+                    field == StableField.APPELLATION
+                val nextOk = LabelTextPlausibility.isPlausibleFreeText(v) ||
+                    field == StableField.VINTAGE ||
+                    field == StableField.APPELLATION
+                val sameFold = WineLabelNormalizer.fold(current) == WineLabelNormalizer.fold(v)
+                when {
+                    field in validated && sameFold && nextOk && v.length > current.length ->
+                        displayRaw[field] = v
+                    field in validated -> Unit
+                    nextOk && !currentOk -> displayRaw[field] = v
+                    nextOk && v.length > current.length -> displayRaw[field] = v
+                    nextOk && WineLabelNormalizer.isMoreCompleteReading(current, v) ->
+                        displayRaw[field] = v
+                }
             }
-            // Different fold: do not swap yet — recomputeValidation replaces only on clear win.
         }
 
         add(StableField.DOMAIN, parsed.domain.value, FieldConfidence.MEDIUM, parsed.domain.confidence)
@@ -463,6 +522,73 @@ class LabelScanSession(
         if (parsed.grapes.isNotEmpty()) {
             add(StableField.GRAPE, parsed.grapes.first(), FieldConfidence.MEDIUM, parsed.grapesConfidence)
         }
+        reconcileDomainAndCuvee()
+    }
+
+    /**
+     * The same estate name must never be both domaine and cuvée. Prefer domaine;
+     * keep the longer coherent spelling. Truncated fragments ("LA LOUI") yield to
+     * the full name when both sides are compatible.
+     */
+    private fun reconcileDomainAndCuvee() {
+        val domain = displayRaw[StableField.DOMAIN].orEmpty().ifBlank { fields.domain.value }
+        val cuvee = displayRaw[StableField.CUVEE].orEmpty().ifBlank { fields.cuvee.value }
+        if (cuvee.isBlank() || cuvee == "NM") return
+        // Clear cuvee when it duplicates the domaine, or when the merged parse still
+        // carries the estate name as cuvée after display was upgraded.
+        val same = domain.isNotBlank() && domain != "NM" && sameReading(domain, cuvee)
+        val cuveeIsDomainFragment = domain.isNotBlank() &&
+            WineLabelNormalizer.foldWords(domain).any { dw ->
+                dw.length >= 4 && (
+                    WineLabelNormalizer.fuzzyMatch(dw, cuvee) ||
+                        WineLabelNormalizer.foldWords(cuvee).any { cw ->
+                            cw.length >= 4 && (
+                                WineLabelNormalizer.fuzzyMatch(dw, cw) ||
+                                    WineLabelNormalizer.foldOcr(dw) == WineLabelNormalizer.foldOcr(cw) ||
+                                    (dw.length >= 5 && cw.length >= 5 && levenshteinAtMost(
+                                        WineLabelNormalizer.foldOcr(dw),
+                                        WineLabelNormalizer.foldOcr(cw),
+                                        2,
+                                    ))
+                            )
+                        }
+                    )
+            }
+        if (!same && !cuveeIsDomainFragment) return
+        // Prefer the more complete estate spelling — never shrink "CHÂTEAU LA LOUVIÈRE"
+        // down to the cuvée fragment "LA LOUVIÈRE" just because reconcile fired.
+        // Once domaine is validated, keep its folded identity stable (no flicker).
+        val best = when {
+            StableField.DOMAIN in validated && domain.isNotBlank() -> domain
+            domain.isBlank() -> cuvee
+            !LabelTextPlausibility.isPlausibleFreeText(domain) &&
+                LabelTextPlausibility.isPlausibleFreeText(cuvee) -> cuvee
+            WineLabelNormalizer.isMoreCompleteReading(domain, cuvee) &&
+                LabelTextPlausibility.isPlausibleFreeText(cuvee) -> cuvee
+            WineLabelNormalizer.isMoreCompleteReading(cuvee, domain) &&
+                LabelTextPlausibility.isPlausibleFreeText(domain) -> domain
+            cuvee.length > domain.length &&
+                LabelTextPlausibility.isPlausibleFreeText(cuvee) &&
+                WineLabelNormalizer.foldWords(cuvee).size >= WineLabelNormalizer.foldWords(domain).size -> cuvee
+            else -> domain
+        }
+        if (StableField.DOMAIN !in validated || displayRaw[StableField.DOMAIN].isNullOrBlank()) {
+            displayRaw[StableField.DOMAIN] = best
+        }
+        displayRaw.remove(StableField.CUVEE)
+        validated.remove(StableField.CUVEE)
+        contradicted.remove(StableField.CUVEE)
+        notValidatedReason.remove(StableField.CUVEE)
+        val cuveeEv = evidence.remove(StableField.CUVEE)
+        if (cuveeEv != null) {
+            val domainEv = evidence.getOrPut(StableField.DOMAIN) { mutableMapOf() }
+            for ((fold, frames) in cuveeEv) {
+                val target = domainEv.keys.firstOrNull { sameReading(it, fold) } ?: fold
+                domainEv.getOrPut(target) { mutableSetOf() }.addAll(frames)
+            }
+        }
+        rawByFold.remove(StableField.CUVEE)
+        fields = fields.copy(cuvee = ParsedField(), domain = fields.domain.copy(value = best))
     }
 
     private fun recomputeValidation() {
@@ -481,16 +607,31 @@ class LabelScanSession(
             val ranked = byValue.entries.sortedByDescending { it.value.size }
             val best = ranked.first()
             val incumbentFold = displayRaw[field]?.let { WineLabelNormalizer.fold(it) }.orEmpty()
-            val incumbentHits = if (incumbentFold.isNotEmpty()) byValue[incumbentFold]?.size ?: 0 else 0
-            val rival = ranked.firstOrNull { it.key != incumbentFold && !isSameBottleMisjoin(field, it.key) }
-            val rivalRaw = rival?.let { rawByFold[field]?.get(it.key) ?: it.key }.orEmpty()
+            fun evidenceRaw(fold: String): String =
+                rawByFold[field]?.get(fold).orEmpty().ifBlank { fold }
+            fun compatible(fold: String): Boolean =
+                fold == incumbentFold ||
+                    (incumbentFold.isNotBlank() && sameReading(incumbentFold, fold)) ||
+                    isSameBottleMisjoin(field, fold)
+
+            // Hits for the sticky display include sameReading-compatible buckets
+            // (LA LOUVIÈRE ↔ CHÂTEAU LA LOUVIÈRE) so a fragment never rivals the estate.
+            val incumbentHits = if (incumbentFold.isEmpty()) {
+                0
+            } else {
+                byValue.entries.filter { compatible(it.key) }.sumOf { it.value.size }
+                    .coerceAtLeast(byValue[incumbentFold]?.size ?: 0)
+            }
+            val rival = ranked.firstOrNull { (fold, _) ->
+                !compatible(fold) && canValidate(field, evidenceRaw(fold), fold)
+            }
+            val rivalRaw = rival?.let { evidenceRaw(it.key) }.orEmpty()
 
             // Sustained contradiction: rival has enough distinct frames and at least ties incumbent.
             // Implausible OCR (digits in words, unknown appellation, …) never un-validates a good reading.
             val sustainedRival = rival != null &&
                 rival.value.size >= minContradictionHits &&
-                rival.value.size >= maxOf(incumbentHits, 1) &&
-                canValidate(field, rivalRaw, rival.key)
+                rival.value.size >= maxOf(incumbentHits, 1)
 
             if (sustainedRival) {
                 contradicted += field
@@ -499,33 +640,66 @@ class LabelScanSession(
                 }
             }
 
-            // Replace displayed value only when another reading clearly wins.
-            val canReplaceDisplay = incumbentFold.isEmpty() ||
-                (best.key != incumbentFold &&
-                    !isSameBottleMisjoin(field, best.key) &&
-                    best.value.size >= minContradictionHits &&
-                    best.value.size >= incumbentHits + displayReplaceMargin)
+            val bestValidatable = ranked.firstOrNull { (fold, _) ->
+                canValidate(field, evidenceRaw(fold), fold)
+            }
 
-            if (canReplaceDisplay && best.key != incumbentFold) {
+            // Replace displayed value only when another reading clearly wins.
+            // Never install digit-garbage as the live identity.
+            val canReplaceDisplay = field !in validated && (
+                incumbentFold.isEmpty() ||
+                    (bestValidatable != null &&
+                        !compatible(bestValidatable.key) &&
+                        bestValidatable.value.size >= minContradictionHits &&
+                        bestValidatable.value.size >= incumbentHits + displayReplaceMargin)
+                )
+
+            if (canReplaceDisplay && bestValidatable != null && !compatible(bestValidatable.key)) {
                 val fromFields = fieldValue(fields, field)
-                val fromEvidence = rawByFold[field]?.get(best.key).orEmpty()
+                val fromEvidence = evidenceRaw(bestValidatable.key)
                 displayRaw[field] = when {
-                    WineLabelNormalizer.fold(fromFields) == best.key && fromFields.isNotBlank() -> fromFields
+                    WineLabelNormalizer.fold(fromFields) == bestValidatable.key &&
+                        fromFields.isNotBlank() -> fromFields
                     fromEvidence.isNotBlank() -> fromEvidence
-                    else -> best.key
+                    else -> bestValidatable.key
                 }
-            } else if (incumbentFold.isEmpty()) {
-                val fromEvidence = rawByFold[field]?.get(best.key).orEmpty()
+            } else if (incumbentFold.isEmpty() && bestValidatable != null) {
+                val fromEvidence = evidenceRaw(bestValidatable.key)
                 val fromFields = fieldValue(fields, field)
                 displayRaw[field] = when {
                     fromEvidence.isNotBlank() -> fromEvidence
-                    WineLabelNormalizer.fold(fromFields) == best.key && fromFields.isNotBlank() -> fromFields
+                    WineLabelNormalizer.fold(fromFields) == bestValidatable.key &&
+                        fromFields.isNotBlank() -> fromFields
                     else -> displayRaw[field]
                 }?.takeIf { it.isNotBlank() } ?: fromEvidence
+            } else if (
+                field !in validated &&
+                incumbentFold.isNotBlank() &&
+                bestValidatable != null &&
+                compatible(bestValidatable.key)
+            ) {
+                // Before validation only: upgrade sticky display to a longer coherent spelling.
+                val upgraded = evidenceRaw(bestValidatable.key)
+                val current = displayRaw[field].orEmpty()
+                if (upgraded.isNotBlank() &&
+                    (WineLabelNormalizer.isMoreCompleteReading(current, upgraded) ||
+                        (LabelTextPlausibility.isPlausibleFreeText(upgraded) &&
+                            !LabelTextPlausibility.isPlausibleFreeText(current) &&
+                            sameReading(current, upgraded)))
+                ) {
+                    displayRaw[field] = upgraded
+                }
             }
 
             val displayFold = WineLabelNormalizer.fold(displayRaw[field].orEmpty())
-            val hits = byValue[displayFold]?.size ?: best.value.size
+            val hits = if (displayFold.isEmpty()) {
+                best.value.size
+            } else {
+                byValue.entries.filter { compatible(it.key) || it.key == displayFold || sameReading(it.key, displayFold) }
+                    .sumOf { it.value.size }
+                    .coerceAtLeast(byValue[displayFold]?.size ?: 0)
+                    .let { if (it > 0) it else best.value.size }
+            }
             val candidate = displayRaw[field].orEmpty()
 
             when {
@@ -544,8 +718,14 @@ class LabelScanSession(
                 }
                 !canValidate(field, candidate, displayFold) -> {
                     notValidatedReason[field] = validationBlockReason(field, candidate)
-                    // Implausible display must not stay VALIDATED.
-                    validated -= field
+                    // Implausible display must not stay VALIDATED — but do not flicker
+                    // a locked field off when a compatible plausible reading remains.
+                    if (field in validated && bestValidatable != null && compatible(bestValidatable.key)) {
+                        // Keep the locked raw (same fold family); do not swap spelling.
+                        notValidatedReason.remove(field)
+                    } else {
+                        validated -= field
+                    }
                 }
                 else -> {
                     validated += field
@@ -609,9 +789,13 @@ class LabelScanSession(
     }
 
     /**
-     * Key fields ready for auto-capture: estate + (appellation or grape) validated,
-     * plus vintage when a vintage reading is visible; never while a key field is
-     * contradicted. Still / gallery paths skip this (they finish via [acceptStill]).
+     * Ready for auto-capture when the session has something useful and is no longer
+     * learning — **no field is mandatory**. A never-seen field is simply absent
+     * (not a blocker). Still / gallery paths skip this (they finish via [acceptStill]).
+     *
+     * Useful = at least one of: validated domaine, validated appellation, or
+     * validated vintage together with any other reading. Plateau = [plateauFramesNeeded]
+     * consecutive frames that did not change evidence / display.
      */
     private fun validatedReady(): Boolean {
         if (stillShot || finished) return false
@@ -620,7 +804,7 @@ class LabelScanSession(
         val hasAppellation = StableField.APPELLATION in validated
         val hasVintage = StableField.VINTAGE in validated
         val hasGrape = StableField.GRAPE in validated
-        val vintageVisible = readingOf(StableField.VINTAGE).value.isNotBlank()
+        val hasCuvee = StableField.CUVEE in validated
         val keyFields = listOf(
             StableField.DOMAIN,
             StableField.APPELLATION,
@@ -630,10 +814,38 @@ class LabelScanSession(
         if (keyFields.any { it in contradicted && readingOf(it).value.isNotBlank() }) {
             return false
         }
-        if (!hasEstate) return false
-        if (!hasAppellation && !hasGrape) return false
-        if (vintageVisible && !hasVintage) return false
-        return hasEstate && (hasAppellation || hasGrape) && (!vintageVisible || hasVintage)
+        val useful = hasEstate || hasAppellation || hasGrape ||
+            (hasVintage && (readingOf(StableField.DOMAIN).hasValue ||
+                readingOf(StableField.APPELLATION).hasValue || hasCuvee))
+        if (!useful) return false
+        // Prefer waiting for a short plateau so one more frame can complete a name,
+        // but allow immediate ready when the classic GK-52 set is already validated.
+        val classicComplete = hasEstate && (hasAppellation || hasGrape) &&
+            (readingOf(StableField.VINTAGE).value.isBlank() || hasVintage)
+        return classicComplete || plateauStreak >= plateauFramesNeeded
+    }
+
+    private fun learningSignature(): String {
+        val parts = ArrayList<String>(16)
+        for (field in StableField.entries) {
+            val byValue = evidence[field].orEmpty()
+            for ((fold, frames) in byValue) {
+                parts += "${field.name}:$fold:${frames.size}"
+            }
+            displayRaw[field]?.let { parts += "d:${field.name}:${WineLabelNormalizer.fold(it)}" }
+            if (field in validated) parts += "v:${field.name}"
+        }
+        return parts.sorted().joinToString("|")
+    }
+
+    private fun noteLearningProgress() {
+        val sig = learningSignature()
+        if (sig != lastLearningSignature) {
+            lastLearningSignature = sig
+            plateauStreak = 0
+        } else {
+            plateauStreak++
+        }
     }
 
     /** Promote validated fields to HIGH only when the form value is the validated reading. */
@@ -691,6 +903,8 @@ class LabelScanSession(
         val frameParsed = WineLabelParser.parseLines(ocr.lines, dictionary = dict)
         recordFrameEvidence(frameIndex, frameParsed)
         recomputeValidation()
+        reconcileDomainAndCuvee()
+        noteLearningProgress()
 
         lastActivity = when {
             frameParsed.hasAnySignal || ocr.lines.isNotEmpty() -> ScanActivity.READING
@@ -845,6 +1059,111 @@ class LabelScanSession(
         return OcrFrameMerger.linesCompatible(fa, fb)
     }
 
+    /**
+     * Same bottle reading under OCR noise / truncation. Stricter than token-overlap
+     * [valuesCompatible]: requires equality, fuzzyMatch, or a truncated/confused
+     * compact form (LA LOUI ≈ LA LOUVIERE via one substitution at the cut), not
+     * merely a shared "domaine" token (Alpha vs Beta stay distinct).
+     */
+    private fun sameReading(a: String, b: String): Boolean {
+        if (a.isBlank() || b.isBlank()) return false
+        val fa = WineLabelNormalizer.fold(a)
+        val fb = WineLabelNormalizer.fold(b)
+        if (fa == fb) return true
+        if (WineLabelNormalizer.fuzzyMatch(a, b)) return true
+        val ca = fa.replace(" ", "")
+        val cb = fb.replace(" ", "")
+        if (ca.length < 4 || cb.length < 4) return false
+        if (ca == cb) return true
+        val prefixes = setOf(
+            "chateau", "domaine", "clos", "maison", "cave", "mas", "winery", "estate",
+        )
+        val (shorter, longer) = if (ca.length <= cb.length) ca to cb else cb to ca
+        if (shorter in prefixes) return false
+        // Compact containment with a tiny gap (OCR dropped 1–2 letters). Larger gaps
+        // must NOT reject here — "lalouviere" ⊂ "chateaulalouviere" falls through to
+        // word matching so the estate fragment is not treated as a rival reading.
+        if ((longer.startsWith(shorter) || longer.endsWith(shorter)) &&
+            longer.length - shorter.length <= 2
+        ) {
+            return true
+        }
+        // Truncation + 1 OCR substitution at the cut: "laloui" vs "lalouviere"
+        // (i read for v, rest missing). Exact prefixes with gap>2 (Chardo/Chardonnay)
+        // stay distinct via the fuzzy/word checks below.
+        if (longer.length - shorter.length in 1..4) {
+            val head = longer.take(shorter.length)
+            if (WineLabelNormalizer.fuzzyMatch(shorter, head) ||
+                WineLabelNormalizer.foldOcr(shorter) == WineLabelNormalizer.foldOcr(head)
+            ) {
+                return true
+            }
+            // Single-char substitution relative to the longer head.
+            if (editDistanceOne(shorter, head)) return true
+        }
+        // Match on distinctive estate-name tokens, never on a shared producer
+        // prefix alone ("CHÂTEAU" ⊂ "CHÂTEAU LA LOUVIÈRE" must NOT merge — that
+        // would let every château frame inflate Louvière evidence).
+        val wordsA = WineLabelNormalizer.foldWords(a).filter { it.length >= 4 }
+        val wordsB = WineLabelNormalizer.foldWords(b).filter { it.length >= 4 }
+        if (wordsA.size <= 2 || wordsB.size <= 2) {
+            for (wa in wordsA) {
+                if (wa in prefixes) continue
+                for (wb in wordsB) {
+                    if (wb in prefixes) continue
+                    if (WineLabelNormalizer.fuzzyMatch(wa, wb)) return true
+                    val oa = WineLabelNormalizer.foldOcr(wa)
+                    val ob = WineLabelNormalizer.foldOcr(wb)
+                    if (oa == ob) return true
+                    if (oa.length >= 5 && ob.length >= 5 &&
+                        kotlin.math.abs(oa.length - ob.length) <= 2 &&
+                        levenshteinAtMost(oa, ob, 2)
+                    ) {
+                        return true
+                    }
+                    if (wa.length >= 4 && wb.length >= 4 &&
+                        (wb.startsWith(wa) || wa.startsWith(wb)) &&
+                        kotlin.math.abs(wa.length - wb.length) <= 2
+                    ) {
+                        return true
+                    }
+                }
+            }
+        }
+        return false
+    }
+
+    private fun editDistanceOne(a: String, b: String): Boolean {
+        if (a.length != b.length) return false
+        var diffs = 0
+        for (i in a.indices) {
+            if (a[i] != b[i]) {
+                diffs++
+                if (diffs > 1) return false
+            }
+        }
+        return diffs == 1
+    }
+
+    private fun levenshteinAtMost(a: String, b: String, max: Int): Boolean {
+        if (kotlin.math.abs(a.length - b.length) > max) return false
+        if (a == b) return true
+        val prev = IntArray(b.length + 1) { it }
+        val cur = IntArray(b.length + 1)
+        for (i in 1..a.length) {
+            cur[0] = i
+            var rowMin = cur[0]
+            for (j in 1..b.length) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                cur[j] = minOf(cur[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost)
+                if (cur[j] < rowMin) rowMin = cur[j]
+            }
+            if (rowMin > max) return false
+            for (j in prev.indices) prev[j] = cur[j]
+        }
+        return prev[b.length] <= max
+    }
+
     private fun fingerprint(ocr: OcrResult): Set<String> =
         ocr.lines
             .map { WineLabelNormalizer.fold(it.text) }
@@ -994,6 +1313,16 @@ data class ScanDebugSnapshot(
     /** Whether reading-order assembly or buffer remap changed line geometry/text. */
     val geometryCorrected: Boolean = false,
     val appVersion: String = "",
+    /** PreviewView pixel size used for the overlay mapping. */
+    val previewWidth: Int = 0,
+    val previewHeight: Int = 0,
+    /** Mapping scale type (EXACT_CROP / FILL_CENTER). */
+    val scaleType: String = "",
+    /** Time from analysis start to overlay delivery (ms). */
+    val frameAgeMs: Long = -1L,
+    /** Upright ViewPort crop size (OCR coordinate space). */
+    val uprightCropWidth: Int = 0,
+    val uprightCropHeight: Int = 0,
 )
 
 /**

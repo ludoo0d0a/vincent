@@ -61,6 +61,7 @@ data class WineLabelDictionary(
         val folded = WineLabelNormalizer.fold(text)
         if (folded.isBlank()) return null
         // Exact / contains on word boundaries using pre-folded keys against folded text words.
+        // Also try the raw line alone (single-token appellations like "Bandol").
         val words = WineLabelNormalizer.foldWords(text)
         if (words.isEmpty()) return null
         val joined = words.joinToString(" ")

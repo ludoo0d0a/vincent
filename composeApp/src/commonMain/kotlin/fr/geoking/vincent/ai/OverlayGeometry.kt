@@ -15,6 +15,8 @@ object OverlayGeometry {
     const val CANONICAL_RING_COUNT = 8
     /** Max centroid distance (px) to treat two lines as the same physical line. */
     const val LINE_MATCH_MAX_DIST = 48f
+    /** When texts are compatible (OCR noise), allow a wider match so they replace. */
+    const val LINE_MATCH_TEXT_DIST = 120f
 
     fun signedArea(points: List<OcrPoint>): Float {
         if (points.size < 3) return 0f
@@ -207,16 +209,19 @@ object OverlayGeometry {
                 val pCen = centroid(prev.corners)
                 val dist = hypot(nCen.x - pCen.x, nCen.y - pCen.y)
                 val overlap = iou(nBox, pBox)
-                if (dist > LINE_MATCH_MAX_DIST && overlap < 0.15f) continue
                 val pFold = WineLabelNormalizer.fold(prev.text)
+                val textCompatible = nFold.isNotEmpty() && pFold.isNotEmpty() &&
+                    (nFold == pFold || OcrFrameMerger.linesCompatible(nFold, pFold))
+                val maxDist = if (textCompatible) LINE_MATCH_TEXT_DIST else LINE_MATCH_MAX_DIST
+                if (dist > maxDist && overlap < 0.15f && !textCompatible) continue
                 val textScore = when {
                     nFold.isEmpty() || pFold.isEmpty() -> 0.25f
-                    OcrFrameMerger.linesCompatible(nFold, pFold) -> 1f
-                    nFold == pFold -> 1f
+                    textCompatible -> 1f
                     else -> 0f
                 }
                 // Prefer text + overlap; distance is a penalty.
-                val score = textScore * 2f + overlap * 1.5f + (1f - (dist / LINE_MATCH_MAX_DIST).coerceIn(0f, 1f))
+                val score = textScore * 2f + overlap * 1.5f +
+                    (1f - (dist / maxDist).coerceIn(0f, 1f))
                 cands += Cand(ni, pi, score)
             }
         }

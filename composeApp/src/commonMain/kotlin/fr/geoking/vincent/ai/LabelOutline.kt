@@ -360,6 +360,35 @@ object LabelOutlineDetector {
         }
     }
 
+    /**
+     * True when the outline still hugs the label text cluster.
+     * Rejects huge hulls that spilled onto the table / bottle base (seen on device
+     * as an irregular white octagon covering the lower FOV).
+     */
+    fun isReliable(
+        outline: LabelOutline,
+        lines: List<OcrLine>,
+        imageWidth: Int,
+        imageHeight: Int,
+    ): Boolean {
+        if (outline.isEmpty || imageWidth <= 0 || imageHeight <= 0) return false
+        val textPts = collectSeedPoints(dominantLineCluster(lines, imageWidth, imageHeight))
+        if (textPts.size < 2) return false
+        val textBox = OverlayGeometry.aabb(textPts)
+        val outlineBox = OverlayGeometry.aabb(outline.points)
+        val textArea = (textBox.width * textBox.height).coerceAtLeast(1f)
+        val outlineArea = (outlineBox.width * outlineBox.height).coerceAtLeast(1f)
+        if (outlineArea > textArea * 4.5f) return false
+        // Outline centre should stay near the text cluster, not the table below.
+        val textCen = OverlayGeometry.centroid(textPts)
+        val outCen = OverlayGeometry.centroid(outline.points)
+        val diag = hypot(imageWidth.toFloat(), imageHeight.toFloat()).coerceAtLeast(1f)
+        if (hypot(textCen.x - outCen.x, textCen.y - outCen.y) > diag * 0.28f) return false
+        // Reject when most of the outline sits far below the text block.
+        if (outlineBox.top > textBox.bottom + textBox.height * 0.55f) return false
+        return true
+    }
+
     private fun finalizeOutline(
         points: List<OcrPoint>,
         imageWidth: Int,
