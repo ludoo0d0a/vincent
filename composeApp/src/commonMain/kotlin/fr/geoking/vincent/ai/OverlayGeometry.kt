@@ -12,7 +12,8 @@ import kotlin.math.min
  */
 object OverlayGeometry {
 
-    const val CANONICAL_RING_COUNT = 8
+    /** Fixed vertex count for outline compare / lerp (arc-length resampled). */
+    const val CANONICAL_RING_COUNT = 32
     /** Max centroid distance (px) to treat two lines as the same physical line. */
     const val LINE_MATCH_MAX_DIST = 48f
     /** When texts are compatible (OCR noise), allow a wider match so they replace. */
@@ -154,6 +155,36 @@ object OverlayGeometry {
         val cb = centroid(b)
         return hypot(ca.x - cb.x, ca.y - cb.y)
     }
+
+    /**
+     * Mean Euclidean distance between correspondingly indexed vertices.
+     * Rings must already be aligned ([alignRing] / [cyclicAlign]).
+     */
+    fun meanPointDistance(a: List<OcrPoint>, b: List<OcrPoint>): Float {
+        if (a.isEmpty() || b.isEmpty() || a.size != b.size) return Float.POSITIVE_INFINITY
+        var sum = 0f
+        for (i in a.indices) {
+            val dx = a[i].x - b[i].x
+            val dy = a[i].y - b[i].y
+            sum += hypot(dx, dy)
+        }
+        return sum / a.size
+    }
+
+    /** Max Euclidean distance between correspondingly indexed vertices. */
+    fun maxPointDistance(a: List<OcrPoint>, b: List<OcrPoint>): Float {
+        if (a.isEmpty() || b.isEmpty() || a.size != b.size) return Float.POSITIVE_INFINITY
+        var best = 0f
+        for (i in a.indices) {
+            val dx = a[i].x - b[i].x
+            val dy = a[i].y - b[i].y
+            best = max(best, hypot(dx, dy))
+        }
+        return best
+    }
+
+    fun previewDiagonal(width: Float, height: Float): Float =
+        hypot(width.coerceAtLeast(1f), height.coerceAtLeast(1f))
 
     fun aabb(points: List<OcrPoint>): OcrBox {
         if (points.isEmpty()) return OcrBox(0f, 0f, 0f, 0f)

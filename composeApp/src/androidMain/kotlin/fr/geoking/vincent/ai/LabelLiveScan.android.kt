@@ -556,6 +556,8 @@ actual fun LabelLiveScanScreen(
                                                         nowMs = detection.deliveredAtMs,
                                                         moving = CaptureSteadiness.isMoving(detection.motion),
                                                         motionScore = detection.motion.amount,
+                                                        previewWidth = detection.previewWidth,
+                                                        previewHeight = detection.previewHeight,
                                                     )
                                                 } else if (CaptureSteadiness.isMoving(detection.motion)) {
                                                     // Phone moved and this frame has no fresh geometry —
@@ -1177,6 +1179,8 @@ private data class ScanDetection(
     val outline: LabelOutline?,
     val lines: List<OverlayLineTarget>,
     val deliveredAtMs: Long,
+    val previewWidth: Float = 0f,
+    val previewHeight: Float = 0f,
 )
 
 private fun analyzeFrame(
@@ -1461,6 +1465,8 @@ private fun analyzeFrame(
                             outline = mappedOutline,
                             lines = lineTargets,
                             deliveredAtMs = deliveredAt,
+                            previewWidth = viewW,
+                            previewHeight = viewH,
                         ),
                     )
                 }

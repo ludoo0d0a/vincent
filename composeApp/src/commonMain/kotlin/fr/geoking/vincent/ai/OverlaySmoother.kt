@@ -1,6 +1,7 @@
 package fr.geoking.vincent.ai
 
 import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
@@ -10,6 +11,10 @@ import kotlin.math.min
  *
  * [submit] stores targets (analysis / Main). [animate] eases displayed geometry
  * toward those targets on every display frame (time-based).
+ *
+ * Outline jumps larger than [jumpThresholdFraction] of the preview diagonal are
+ * held as candidates and only applied once a later detection confirms them
+ * (within [candidateTtlMs]). Consistent sliding motion bypasses that delay.
  */
 data class SmoothedOutline(
     val points: List<OcrPoint> = emptyList(),
@@ -57,12 +62,28 @@ class OverlaySmoother(
     private val tauMs: Float = 90f,
     private val fadeMs: Long = FADE_MS,
     private val minGraceMs: Long = MIN_GRACE_MS,
+    private val jumpThresholdFraction: Float = JUMP_THRESHOLD_FRACTION,
+    private val candidateTtlMs: Long = CANDIDATE_TTL_MS,
+    private val slideDotMin: Float = SLIDE_DOT_MIN,
     private val clock: () -> Long = { 0L },
+    private val defaultPreviewWidth: Float = DEFAULT_PREVIEW_WIDTH,
+    private val defaultPreviewHeight: Float = DEFAULT_PREVIEW_HEIGHT,
 ) {
     companion object {
         const val FADE_MS = 280L
         const val MIN_GRACE_MS = 900L
         const val CADENCE_SMOOTH = 0.65f
+        /** Jump if mean vertex displacement exceeds this fraction of the preview diagonal. */
+        const val JUMP_THRESHOLD_FRACTION = 0.04f
+        /**
+         * How long an unconfirmed jump candidate may linger.
+         * ~2 OCR ticks at the typical ~350 ms cadence.
+         */
+        const val CANDIDATE_TTL_MS = 750L
+        /** Min cosine of successive centroid deltas to treat a jump as a slide. */
+        const val SLIDE_DOT_MIN = 0.55f
+        const val DEFAULT_PREVIEW_WIDTH = 1080f
+        const val DEFAULT_PREVIEW_HEIGHT = 1920f
     }
 
     private var displayedOutline: List<OcrPoint> = emptyList()
@@ -82,6 +103,19 @@ class OverlaySmoother(
     private var lastSubmitMs: Long = -1L
     private var cadenceMs: Float = -1f
     private var lastAnimateMs: Long = -1L
+
+    private var previewWidth: Float = defaultPreviewWidth
+    private var previewHeight: Float = defaultPreviewHeight
+
+    private var candidateOutline: List<OcrPoint> = emptyList()
+    private var candidateSource: OutlineSource = OutlineSource.NONE
+    private var candidateCutOff: Boolean = false
+    private var candidateMs: Long = -1L
+
+    /** Centroid delta of the last *accepted* outline (for slide bypass). */
+    private var lastAcceptedDeltaX: Float = 0f
+    private var lastAcceptedDeltaY: Float = 0f
+    private var lastAcceptedDeltaMag: Float = 0f
 
     fun snapshot(): SmoothedOverlay = SmoothedOverlay(
         outline = SmoothedOutline(
@@ -116,7 +150,13 @@ class OverlaySmoother(
         nowMs: Long = clock(),
         moving: Boolean = false,
         motionScore: Float = 0f,
+        previewWidth: Float = this.previewWidth,
+        previewHeight: Float = this.previewHeight,
     ): SmoothedOverlay {
+        if (previewWidth > 1f && previewHeight > 1f) {
+            this.previewWidth = previewWidth
+            this.previewHeight = previewHeight
+        }
         if (lastSubmitMs >= 0L) {
             val interval = (nowMs - lastSubmitMs).toFloat().coerceAtLeast(1f)
             cadenceMs = if (cadenceMs < 0f) {
@@ -126,6 +166,7 @@ class OverlaySmoother(
             }
         }
         lastSubmitMs = nowMs
+        expireCandidate(nowMs)
 
         if (moving) {
             // Snap to the new frame; do not lerp from stale closer-frame boxes.
@@ -136,30 +177,12 @@ class OverlaySmoother(
             targetLines = emptyList()
             lastOutlineMs = -1L
             lastLinesMs = -1L
+            clearCandidate()
+            clearSlideMemory()
         }
 
         if (outline != null && !outline.isEmpty) {
-            val aligned = OverlayGeometry.alignRing(
-                outline.points,
-                reference = if (displayedOutline.size == OverlayGeometry.CANONICAL_RING_COUNT) {
-                    displayedOutline
-                } else {
-                    emptyList()
-                },
-            )
-            // Reject hull jumps from a sudden background cluster (large centroid leap).
-            // Small label motion between detections must still be accepted.
-            val accept = moving || displayedOutline.size < 3 ||
-                OverlayGeometry.centroidDistance(displayedOutline, aligned) <
-                OverlayGeometry.aabb(displayedOutline).let { max(it.width, it.height) * 1.25f + 120f }
-            if (accept) {
-                targetOutline = aligned
-                if (displayedOutline.isEmpty() || moving) displayedOutline = aligned
-                outlineAlpha = 1f
-                outlineSource = outline.source
-                outlineCutOff = outline.cutOff
-                lastOutlineMs = nowMs
-            }
+            acceptOutline(outline, nowMs, moving = moving)
         }
 
         if (lines.isNotEmpty()) {
@@ -261,11 +284,14 @@ class OverlaySmoother(
         targetLines = emptyList()
         lastLinesMs = -1L
         lastAnimateMs = nowMs
+        clearCandidate()
+        clearSlideMemory()
         return snapshot()
     }
 
     /** Ease displayed geometry toward targets and apply grace/fade. */
     fun animate(nowMs: Long = clock()): SmoothedOverlay {
+        expireCandidate(nowMs)
         val dt = if (lastAnimateMs < 0L) 16L else (nowMs - lastAnimateMs).coerceAtLeast(0L)
         // Skip work when already settled and within grace (no fade / no motion).
         if (dt > 0L && lastAnimateMs >= 0L && isSettled(nowMs)) {
@@ -340,6 +366,132 @@ class OverlaySmoother(
         lastSubmitMs = -1L
         cadenceMs = -1f
         lastAnimateMs = -1L
+        previewWidth = defaultPreviewWidth
+        previewHeight = defaultPreviewHeight
+        clearCandidate()
+        clearSlideMemory()
+    }
+
+    /** Jump threshold in preview pixels (fraction of the preview diagonal). */
+    fun jumpThresholdPx(
+        width: Float = previewWidth,
+        height: Float = previewHeight,
+    ): Float = OverlayGeometry.previewDiagonal(width, height) * jumpThresholdFraction
+
+    private fun acceptOutline(outline: LabelOutline, nowMs: Long, moving: Boolean) {
+        val n = OverlayGeometry.CANONICAL_RING_COUNT
+        val aligned = OverlayGeometry.alignRing(
+            outline.points,
+            reference = if (displayedOutline.size == n) displayedOutline else emptyList(),
+            count = n,
+        )
+        if (moving || displayedOutline.size < 3) {
+            applyAcceptedOutline(aligned, outline.source, outline.cutOff, nowMs, snapDisplay = true)
+            return
+        }
+
+        val displacement = OverlayGeometry.meanPointDistance(displayedOutline, aligned)
+        val threshold = jumpThresholdPx()
+        if (displacement <= threshold) {
+            // Small / normal motion: accept and interpolate as today.
+            applyAcceptedOutline(aligned, outline.source, outline.cutOff, nowMs, snapDisplay = false)
+            return
+        }
+
+        // Large jump — confirm against a held candidate, or treat as a slide.
+        if (candidateOutline.size == n) {
+            val toCandidate = OverlayGeometry.meanPointDistance(candidateOutline, aligned)
+            if (toCandidate <= threshold) {
+                applyAcceptedOutline(aligned, outline.source, outline.cutOff, nowMs, snapDisplay = false)
+                return
+            }
+        }
+
+        if (isConsistentSlide(aligned, threshold)) {
+            applyAcceptedOutline(aligned, outline.source, outline.cutOff, nowMs, snapDisplay = false)
+            return
+        }
+
+        // Hold as candidate; keep showing the previous outline.
+        candidateOutline = aligned
+        candidateSource = outline.source
+        candidateCutOff = outline.cutOff
+        candidateMs = nowMs
+    }
+
+    private fun applyAcceptedOutline(
+        aligned: List<OcrPoint>,
+        source: OutlineSource,
+        cutOff: Boolean,
+        nowMs: Long,
+        snapDisplay: Boolean,
+    ) {
+        if (displayedOutline.size == aligned.size && displayedOutline.isNotEmpty()) {
+            val from = OverlayGeometry.centroid(displayedOutline)
+            val to = OverlayGeometry.centroid(aligned)
+            lastAcceptedDeltaX = to.x - from.x
+            lastAcceptedDeltaY = to.y - from.y
+            lastAcceptedDeltaMag = hypot(lastAcceptedDeltaX, lastAcceptedDeltaY)
+        } else {
+            clearSlideMemory()
+        }
+        targetOutline = aligned
+        if (displayedOutline.isEmpty() || snapDisplay) displayedOutline = aligned
+        outlineAlpha = 1f
+        outlineSource = source
+        outlineCutOff = cutOff
+        lastOutlineMs = nowMs
+        clearCandidate()
+    }
+
+    private fun isConsistentSlide(aligned: List<OcrPoint>, jumpThreshold: Float): Boolean {
+        val from = OverlayGeometry.centroid(displayedOutline)
+        val to = OverlayGeometry.centroid(aligned)
+        val dx = to.x - from.x
+        val dy = to.y - from.y
+        val mag = hypot(dx, dy)
+        val minMag = jumpThreshold * 0.5f
+        if (mag < minMag) return false
+
+        // Prior accepted large step in the same direction (continuing pan / rotation).
+        if (lastAcceptedDeltaMag >= minMag) {
+            val dot = (dx * lastAcceptedDeltaX + dy * lastAcceptedDeltaY) /
+                (mag * lastAcceptedDeltaMag).coerceAtLeast(1e-3f)
+            if (dot >= slideDotMin) return true
+        }
+
+        // First large step is still a candidate: a second step along the same
+        // vector confirms a slide without waiting for an exact re-hit.
+        if (candidateOutline.size >= 3) {
+            val cand = OverlayGeometry.centroid(candidateOutline)
+            val cdx = cand.x - from.x
+            val cdy = cand.y - from.y
+            val cmag = hypot(cdx, cdy)
+            if (cmag >= minMag) {
+                val dot = (dx * cdx + dy * cdy) / (mag * cmag).coerceAtLeast(1e-3f)
+                if (dot >= slideDotMin) return true
+            }
+        }
+        return false
+    }
+
+    private fun expireCandidate(nowMs: Long) {
+        if (candidateMs < 0L) return
+        val ttl = candidateTtlMs.coerceAtLeast(1L)
+        if (nowMs - candidateMs > ttl) clearCandidate()
+    }
+
+    private fun clearCandidate() {
+        candidateOutline = emptyList()
+        candidateSource = OutlineSource.NONE
+        candidateCutOff = false
+        candidateMs = -1L
+    }
+
+    private fun clearSlideMemory() {
+        lastAcceptedDeltaX = 0f
+        lastAcceptedDeltaY = 0f
+        lastAcceptedDeltaMag = 0f
     }
 
     private fun applyFade(nowMs: Long) {
