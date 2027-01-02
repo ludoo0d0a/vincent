@@ -136,8 +136,10 @@ class CatalogMatchTest {
     fun rank_e2eGarbledMergedOcr_top1AtZeroThreshold() {
         val catalog = fixtureCatalog()
         val index = CatalogMatchIndex.build(catalog)
-        val cases = mapOf(
-            "louviere" to """
+        val cases = listOf(
+            Triple(
+                "louviere",
+                """
                 L4 LO
                 PESSAC
                 2024
@@ -149,8 +151,12 @@ class CatalogMatchTest {
                 PESSAC LEOGNAN
                 APPELLATION PESSAC-LÉOGNAN CONTROLÉE
                 FAMILLE ANDRÉ LURTON
-            """.trimIndent() to "louviere-2024",
-            "lestage-close" to """
+                """.trimIndent(),
+                "louviere-2024",
+            ),
+            Triple(
+                "lestage-close",
+                """
                 Gháteau
                 LESTA
                 MONTAGNNE-SAINTT-ÉMILION
@@ -162,8 +168,12 @@ class CatalogMatchTest {
                 CHATEAU LESTAGE SCEA LESTA AGE MON TAS
                 LES AGE
                 MONTAGNE-SAINTT-EMILION
-            """.trimIndent() to "lestage-2020",
-            "lestage-far" to """
+                """.trimIndent(),
+                "lestage-2020",
+            ),
+            Triple(
+                "lestage-far",
+                """
                 Ghâteau
                 ESTTAGE
                 AGNE-SAIINT-ÉMILION
@@ -172,10 +182,11 @@ class CatalogMatchTest {
                 CHÂTEAU LESTAGE
                 LES!TAGE
                 MONTAGNES ATNT-ÉMILION
-            """.trimIndent() to "lestage-2020",
+                """.trimIndent(),
+                "lestage-2020",
+            ),
         )
-        for ((name, pair) in cases) {
-            val (ocr, expectedId) = pair
+        for ((name, ocr, expectedId) in cases) {
             val rankedDefault = index.rank(ocr, limit = 5, dictionary = dict)
             val rankedZero = index.rank(ocr, limit = 5, threshold = 0f, dictionary = dict)
             val top = rankedZero.firstOrNull()
